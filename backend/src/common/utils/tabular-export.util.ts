@@ -5,6 +5,7 @@ import {
   buildExcelBuffer,
   sanitizeExcelText,
   type ExcelExportColumn,
+  type ExcelSummaryBlock,
   type ExcelSummaryStat,
 } from './excel-export.util';
 
@@ -27,6 +28,8 @@ export type TabularExportInput = {
   columns: ExcelExportColumn[];
   rows: Array<Record<string, unknown>>;
   summary?: ExcelSummaryStat[];
+  /** More blocks under the summary, each with its own heading. Only in Excel, like the summary. */
+  summaryBlocks?: ExcelSummaryBlock[];
   truncated?: boolean;
 };
 
@@ -77,6 +80,7 @@ export async function buildTabularExport(input: TabularExportInput): Promise<Tab
     columns: input.columns,
     rows: input.rows,
     summary,
+    summaryBlocks: input.summaryBlocks,
   });
   return {
     filename: `${input.baseName}-${stamp}.xlsx`,

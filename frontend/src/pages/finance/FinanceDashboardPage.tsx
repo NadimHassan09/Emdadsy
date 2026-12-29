@@ -5,9 +5,10 @@ import { Link } from 'react-router-dom';
 import { Card, ListPageHeader } from '@ds';
 
 import { CompaniesApi } from '../../api/companies';
-import { SettlementsApi, type FinanceDashboard } from '../../api/settlements';
+import { SettlementsApi, type CurrencyFigure, type FinanceDashboard } from '../../api/settlements';
 import { Column, DataTable } from '../../components/DataTable';
-import { SETTLEMENT_STATUS_LABEL } from '../../lib/settlements';
+import { moneyText } from '../../../../shared/lib/money-text';
+import { figureLines, partStateText, SETTLEMENT_STATUS_LABEL } from '../../lib/settlements';
 import { ClientFilterSelect } from '../../components/ClientFilterSelect';
 
 type OpenRow = FinanceDashboard['open'][number];
@@ -27,25 +28,39 @@ export function FinanceDashboardPage() {
   const d = q.data;
   const withCompany = (path: string) => (companyId ? `${path}${path.includes('?') ? '&' : '?'}companyId=${companyId}` : path);
 
-  const cards: Array<{ key: string; label: string; amount: string; count?: number; to: string; hint: string }> = d
+  const cards: Array<{ key: string; label: string; figure: CurrencyFigure; count?: number; to: string; hint: string }> = d
     ? [
-        { key: 'emdad-owes', label: t('Emdad owes clients', 'إمداد تدين للعملاء'), amount: d.emdadOwesClients.amount, count: d.emdadOwesClients.count, to: withCompany('/finance/settlements?status=issued'), hint: t('Issued settlements', 'تسويات صادرة') },
-        { key: 'clients-owe', label: t('Clients owe Emdad', 'العملاء يدينون لإمداد'), amount: d.clientsOweEmdad.amount, count: d.clientsOweEmdad.count, to: withCompany('/finance/settlements?status=issued'), hint: t('Issued settlements', 'تسويات صادرة') },
-        { key: 'available', label: t('Available COD not on a settlement', 'تحصيل متاح غير مضاف لتسوية'), amount: d.availableUnsettledCod.amount, count: d.availableUnsettledCod.count, to: withCompany('/oms/cod?status=available'), hint: t('Ready to settle', 'جاهز للتسوية') },
-        { key: 'on-open', label: t('COD on open settlements', 'تحصيل على تسويات مفتوحة'), amount: d.codOnOpenSettlements.amount, count: d.codOnOpenSettlements.count, to: withCompany('/finance/settlements?status=draft'), hint: t('Draft and Issued', 'مسودة وصادرة') },
-        { key: 'pending', label: t('Pending COD', 'تحصيل معلق'), amount: d.pendingCod.amount, count: d.pendingCod.count, to: withCompany('/oms/cod?status=pending'), hint: t('Not available yet', 'غير متاح بعد') },
-        { key: 'subscriptions', label: t('Unsettled subscriptions', 'اشتراكات غير مسددة'), amount: d.unsettledSubscriptions.amount, to: withCompany('/finance/settlements?status=issued'), hint: t('On open settlements', 'على تسويات مفتوحة') },
-        { key: 'adjustments', label: t('Open adjustments', 'تعديلات مفتوحة'), amount: d.openAdjustments.amount, to: withCompany('/finance/settlements?status=draft'), hint: t('Custom and correction lines', 'سطور مخصصة وتصحيحية') },
+        { key: 'emdad-owes', label: t('Emdad owes clients', 'إمداد تدين للعملاء'), figure: d.emdadOwesClients, count: d.emdadOwesClients.count, to: withCompany('/finance/settlements?status=issued'), hint: t('Issued settlements', 'تسويات صادرة') },
+        { key: 'clients-owe', label: t('Clients owe Emdad', 'العملاء يدينون لإمداد'), figure: d.clientsOweEmdad, count: d.clientsOweEmdad.count, to: withCompany('/finance/settlements?status=issued'), hint: t('Issued settlements', 'تسويات صادرة') },
+        { key: 'available', label: t('Available COD not on a settlement', 'تحصيل متاح غير مضاف لتسوية'), figure: d.availableUnsettledCod, count: d.availableUnsettledCod.count, to: withCompany('/oms/cod?status=available'), hint: t('Ready to settle', 'جاهز للتسوية') },
+        { key: 'on-open', label: t('COD on open settlements', 'تحصيل على تسويات مفتوحة'), figure: d.codOnOpenSettlements, count: d.codOnOpenSettlements.count, to: withCompany('/finance/settlements?status=draft'), hint: t('Draft and Issued', 'مسودة وصادرة') },
+        { key: 'pending', label: t('Pending COD', 'تحصيل معلق'), figure: d.pendingCod, count: d.pendingCod.count, to: withCompany('/oms/cod?status=pending'), hint: t('Not available yet', 'غير متاح بعد') },
+        { key: 'subscriptions', label: t('Unsettled subscriptions', 'اشتراكات غير مسددة'), figure: d.unsettledSubscriptions, to: withCompany('/finance/settlements?status=issued'), hint: t('On open settlements', 'على تسويات مفتوحة') },
+        { key: 'adjustments', label: t('Open adjustments', 'تعديلات مفتوحة'), figure: d.openAdjustments, to: withCompany('/finance/settlements?status=draft'), hint: t('Custom and correction lines', 'سطور مخصصة وتصحيحية') },
       ]
     : [];
+
+  /** Dollars alone: the plain number. With SYP: a line per currency, and which one is paid. */
+  const perCurrency = (r: OpenRow, amount: 'codTotal' | 'chargesTotal' | 'adminAmount') =>
+    r.parts.every((p) => p.currency === 'USD')
+      ? r.parts[0]?.[amount]
+      : r.parts.map((p) => {
+          const state = amount === 'adminAmount' ? partStateText(r, p.paid, isArabic) : null;
+          return (
+            <span key={p.currency} className="block whitespace-nowrap">
+              <bdi>{moneyText(p[amount], p.currency, isArabic ? 'ar' : 'en')}</bdi>
+              {state ? ` · ${state}` : ''}
+            </span>
+          );
+        });
 
   const columns: Column<OpenRow>[] = [
     { header: t('Number', 'الرقم'), accessor: (r) => <Link className="text-brand-600 underline" to={`/finance/settlements/${r.id}`}>{r.number}</Link> },
     { header: t('Client', 'العميل'), accessor: (r) => r.company.name },
     { header: t('Status', 'الحالة'), accessor: (r) => t(SETTLEMENT_STATUS_LABEL[r.status].en, SETTLEMENT_STATUS_LABEL[r.status].ar) },
-    { header: t('COD', 'التحصيل'), accessor: (r) => r.codTotal },
-    { header: t('Charges', 'الرسوم'), accessor: (r) => r.chargesTotal },
-    { header: t('Amount (+ client owes Emdad)', 'المبلغ (+ العميل يدين لإمداد)'), accessor: (r) => r.adminAmount },
+    { header: t('COD', 'التحصيل'), accessor: (r) => perCurrency(r, 'codTotal') },
+    { header: t('Charges', 'الرسوم'), accessor: (r) => perCurrency(r, 'chargesTotal') },
+    { header: t('Amount (+ client owes Emdad)', 'المبلغ (+ العميل يدين لإمداد)'), accessor: (r) => perCurrency(r, 'adminAmount') },
   ];
 
   return (
@@ -77,7 +92,14 @@ export function FinanceDashboardPage() {
             <Card>
               <div className="p-3">
                 <div className="text-sm text-text-muted">{c.label}</div>
-                <div className="text-2xl font-semibold" data-testid={`dashboard-amount-${c.key}`}>${c.amount}</div>
+                <div className="text-2xl font-semibold" data-testid={`dashboard-amount-${c.key}`}>
+                  {figureLines(c.figure, isArabic).map(({ text, note }) => (
+                    <span key={text + note} className="block">
+                      <bdi>{text}</bdi>
+                      {note ? <small className="block text-xs font-normal text-text-muted">{note}</small> : null}
+                    </span>
+                  ))}
+                </div>
                 <div className="text-xs text-text-muted">
                   {c.count != null ? `${c.count} · ` : ''}
                   {c.hint}

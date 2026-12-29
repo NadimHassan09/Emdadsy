@@ -20,7 +20,7 @@ import {
 } from '../../lib/carrier-costs-view';
 import { useDebouncedValue } from '../../../../shared/design-system-next/lib/use-debounced-value';
 
-/** A carrier fee as the carrier charged it: "3.80 USD", "425.00 new SYP". */
+/** A carrier fee as the carrier charged it: "3.80 USD", "425.00 SYP". */
 const feeText = (amount: string, currency: string | null | undefined) =>
   carrierFeeCell(null, { amount, currency: currency ?? null }, isArabicUi()).text;
 
@@ -99,7 +99,11 @@ export function CarrierCostsPage() {
   };
   const costCell = (row: CarrierCostRow) =>
     // Owner rule 2026-12-12: in the carrier's own currency (it said "$425" for a 425 SYP fee).
-    row.shippingCost ? feeText(row.shippingCost, row.currency) : tr('Pending quote', 'بانتظار التسعير');
+    row.shippingCost
+      ? feeText(row.shippingCost, row.currency)
+      : row.shippingCostHidden
+        ? tr('Super admin only', 'لمدير النظام فقط')
+        : tr('Pending quote', 'بانتظار التسعير');
   const orderLine = (row: CarrierCostRow) =>
     // Owner 2026-12-16: name the OMS order (OMS-2026-…); a direct outbound order keeps its own number.
     row.omsOrderNumber

@@ -52,7 +52,7 @@ const EXPECTED = {
   'FIN-0049': 'A manual correction needs a reason (at least 3 characters, never a default) and is refused on a paid out, settled, returned or invalidated COD; the original amount never changes. Correction lines inside an Issued settlement follow D-003 in Milestone 10.',
   'FIN-0006': 'One audit pattern (recordFinanceAudit): who, when, why, before and after, written in the same transaction as the change; manual corrections need a reason. COD changes and missing-value corrections use it; later milestones (charges, plans, settlements) use the same helper.',
   'FIN-0009': 'A missing financial value gets a safe default and a marker (finance_missing_values), finance writers are notified, and the Needs attention page lists, filters and bulk-corrects them (value checked, reason required, audited). Fields become correctable when their milestone registers them.',
-  'FIN-0004': 'Every client-facing amount is USD; a new order, price or COD in another currency is refused with a clear message. Carrier costs may be USD or SYP (FIN-0213).',
+  'FIN-0004': 'Every client-facing amount is USD; a new order, price or COD in another currency is refused with a clear message. Carrier costs may be USD or SYP (FIN-0213). D-160, D-162: new orders are in the currency of the switch, dollars or new lira; a request in another currency is refused, and an order keeps its currency.',
   'FIN-0005': 'Half-up to 2 decimals per line; totals = sum of rounded lines; one shared money helper used by every calculation.',
   'FIN-0032': 'Fixed when the order leaves the warehouse (D-004); edits before that recalculate; afterwards only an admin edit with a reason inside a Draft or Issued settlement (FIN-0214) or a correction line.',
   'FIN-0033': 'The shipping fee charged to the client is USD only (D-008, FIN-0004); non-USD carrier costs are handled by FIN-0213.',
@@ -70,7 +70,7 @@ const EXPECTED = {
   'FIN-0102': 'Admins may edit an Issued settlement; every edit is audited and the client sees the change history; no finalize step besides Settled.',
   'FIN-0103': 'No carried-forward amounts: every settlement stands alone; once Settled nothing about its orders or fees can be edited; a later correction is a manual correction line in a new settlement. The dashboard shows no carried-forward figure.',
   'FIN-0151': 'Consumption = on-hand stock x product volume (stored, or L x W x H / 1e6); a product without a positive length, width and height counts 0 m3 and is listed by name and SKU (D-009 marker) in the admin plan storage panel, the admin invoice storage view and the client billing page; no rate, amount or invoice line is derived from volume (D-060).',
-  'FIN-0221': 'No rate is fetched from the internet: no automatic mode, no custom source, no source test endpoint, no refresh; every SYP conversion uses the rate a super admin entered; an old automatic rate is shown as read-only history and never used (D-061).',
+  'FIN-0221': 'No rate is fetched from the internet: no automatic mode, no custom source, no source test endpoint, no refresh; every SYP conversion uses the rate a super admin entered; an old automatic rate is shown as read-only history and never used (D-061). D-160, D-161: the client asked for an API again (2026-12-27). The retired module stays gone; the money module may read the rate from the Central Bank page or an own service, only when a super admin chooses it.',
   'FIN-0150': 'Volume is informational only and never charged (Q-20): consumption shown from stock; reserved-volume and excess-volume fees are not used in any charge.',
   'FIN-0023': 'The custom weight thresholds of a pricing group (included kg, increment kg, charge per increment) are saved and used by the fee calculation for that group; the default policy stays the global one.',
   'FIN-0050': 'A partial return reduces the current COD to the collected amount; the order shows a "partially delivered" marker (not a status) in both portals (FIN-0222).',
@@ -735,7 +735,7 @@ const TESTS = {
     ]),
     M15DB(['FIN-0221 FIN-0034 an SYP carrier cost converts with the rate an admin entered; an old automatic rate is history only']),
     { file: 'frontend/src/components/billing/m15-resource-volume.unit.spec.tsx', kind: 'unit', gate: 'frontend', cases: [
-      'FIN-0221 the exchange-rate card offers only the manual rate',
+      'FIN-0221, changed by D-160: the retired source test stays gone; a rate comes from the money module only',
     ] },
   ],
   // FIN-0034 closes with FIN-0221: SYP carrier cost conversion with the admin rate, on one database.
@@ -1149,9 +1149,9 @@ const TESTS = {
     ] },
     db(['FIN-0003 client invoice list never shows drafts or internal fields']),
   ],
-  'FIN-0004': [{ file: 'backend/src/common/money/usd-only.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
-    'FIN-0004 orders in another currency are refused with a clear message',
-    'FIN-0004 USD in any letter case, or no currency, is accepted',
+  'FIN-0004': [{ file: 'backend/src/common/money/request-currency.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
+    'FIN-0004 a currency or none reaches the service, which compares it with the switch or the order',
+    'FIN-0004 something that is no text, or a long text, is refused',
   ] }],
   'FIN-0005': [{ file: 'backend/src/common/money/money.unit.spec.ts', kind: 'unit', gate: 'backend', cases: [
     'FIN-0005 half-up to 2 decimals, including the binary edge cases',

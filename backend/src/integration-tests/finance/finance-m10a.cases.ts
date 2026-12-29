@@ -58,6 +58,7 @@ class TestEligibilitySource implements EligibilitySource {
       ...ref,
       lineType: 'oms_order',
       companyId,
+      currency: 'USD',
       description: `Order ${order.orderNumber}`,
       occurredAt: cod.availableAt ?? new Date(),
       codRecordId: cod.id,

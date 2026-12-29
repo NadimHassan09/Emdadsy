@@ -370,6 +370,8 @@ export function OmsOrderTrackingPanel({ order }: Props): ReactElement {
 
                     {isShippingFeeAdjusted ? (
                       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-body">
+                        {/* D-182: without a new fee the server left the dollars out. */}
+                        {payload.newShippingFee != null ? (
                         <span>
                           <span className="text-text-muted">{tr('Fee:', 'الرسوم:')}</span>{' '}
                           <span className="line-through text-text-muted">
@@ -377,6 +379,7 @@ export function OmsOrderTrackingPanel({ order }: Props): ReactElement {
                           </span>{' '}
                           → <strong className="text-text-strong">{payload.newShippingFee}</strong>
                         </span>
+                        ) : null}
                         {payload.difference != null ? (
                           <span
                             className={`font-semibold ${

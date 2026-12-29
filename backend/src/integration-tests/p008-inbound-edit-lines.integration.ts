@@ -131,6 +131,7 @@ async function main() {
     async function clientOrder(status: InboundOrderStatus, plan?: Prisma.InputJsonValue) {
       const o = await prisma.inboundOrder.create({
         data: {
+          currency: 'USD',
           companyId,
           status,
           expectedArrivalDate: new Date(Date.now() + 2 * 86_400_000),

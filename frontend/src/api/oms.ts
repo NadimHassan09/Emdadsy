@@ -432,6 +432,11 @@ export interface OmsOrderListItem {
   total?: string | null;
   currency?: string | null;
   shippingFee?: string | number | null;
+  /** D-160, lira orders: the shipping fee in lira, and whether it is an estimate, final, or not known yet. */
+  shippingFeeLira?: string | null;
+  shippingFeeState?: 'estimate' | 'final' | 'at_settlement' | null;
+  /** D-182: the dollars of this order (our fee, the carrier's cost, the margin) were left out for this person. */
+  shippingFeeHidden?: boolean;
   /** Owner 2026-12-12: the COD amount of the order (list column). */
   codAmount?: string | null;
   /** Owner 2026-12-12: what EMDAD pays the carrier, in USD (admin only; null when unknown). */
@@ -667,6 +672,15 @@ export interface OmsStockReservation {
   status: string;
 }
 
+/** The amounts are absent for the roles without money. */
+export type OmsCurrencyTotals = {
+  currency: string;
+  codPendingAmount?: string;
+  codCollectedAmount?: string;
+  todaysRevenue?: string;
+  revenueTrend?: number | null;
+};
+
 export interface OmsDashboardSummary {
   totalOrders?: number;
   ordersToday: number;
@@ -688,6 +702,8 @@ export interface OmsDashboardSummary {
   codPendingAmount?: string;
   codCollectedAmount?: string;
   todaysRevenue?: string;
+  /** D-184: the amounts above are dollars only; here is one row per currency. */
+  byCurrency?: OmsCurrencyTotals[];
   trends?: {
     ordersToday?: number | null;
     pendingApproval?: number | null;
@@ -704,6 +720,7 @@ export interface OmsDashboardSummary {
     revenue?: string;
     codPending?: string;
     codCollected?: string;
+    byCurrency?: Array<{ currency: string; revenue?: string; codPending?: string; codCollected?: string }>;
   }>;
   liveActivity?: Array<{
     id: string;
@@ -802,6 +819,8 @@ export interface OmsEditContext {
   stockStage: 'lines_only' | 'before_picking' | 'reserved' | 'sent';
   money: {
     state: 'none' | 'draft' | 'issued' | 'settled';
+    /** D-170: where the COD is, when the order's fees were settled as a returned order; else the same as `state`. */
+    codState?: 'none' | 'draft' | 'issued' | 'settled';
     settlementNumber: string | null;
     codFeePercent: string | null;
   };
@@ -813,12 +832,15 @@ export interface OmsEditContext {
 export interface OmsEditResult {
   codKeptManual?: boolean;
   stockInstructions?: OmsStockInstruction[];
-  editMoney?: {
-    state: string;
-    settlementNumber: string | null;
-    nextSettlementAmount: string | null;
-    draftNumber: string | null;
-  } | null;
+  editMoney?: OmsEditMoney | null;
+}
+
+/** D-151: what a change did to the settlement the order is on. */
+export interface OmsEditMoney {
+  state: string;
+  settlementNumber: string | null;
+  nextSettlementAmount: string | null;
+  draftNumber: string | null;
 }
 
 export type OmsOrdersNavCounts = {
@@ -907,6 +929,7 @@ export type OmsAdjustShippingFeeResponse = {
   status: string;
   invoiceNumber?: string | null;
   isInvoiceClosed?: boolean;
+  editMoney?: OmsEditMoney | null;
 };
 
 export type OmsBulkShippingFeeResultItem = {
@@ -919,6 +942,7 @@ export type OmsBulkShippingFeeResultItem = {
   status: string;
   invoiceNumber?: string | null;
   isInvoiceClosed?: boolean;
+  editMoney?: OmsEditMoney | null;
 };
 
 export type OmsBulkShippingFeeFailure = {
@@ -1433,7 +1457,7 @@ export const OmsApi = {
       .then((r) => r.data);
   },
 
-  /** FIN-0039 / FIN-0213: USD or SYP (with the admin rate), or only the rate for the carrier's SYP cost. */
+  /** FIN-0039 / FIN-0213: USD or SYP. D-183: a SYP cost needs no rate. */
   adjustCarrierCost(
     id: string,
     input: {
@@ -1800,6 +1824,7 @@ export const CodApi = {
     createdTo?: string;
     amountMin?: number;
     amountMax?: number;
+    amountCurrency?: 'USD' | 'SYP';
     limit?: number;
     offset?: number;
   } = {}): Promise<PageResult<CodRecord>> {
@@ -1822,7 +1847,14 @@ export const CodApi = {
   statusCounts(params: Record<string, string | number | undefined> = {}) {
     const { status: _ignored, limit: _l, offset: _o, ...rest } = params;
     return api
-      .get<Record<CodRecordStatus | 'all', number> & { amounts?: Partial<Record<CodRecordStatus | 'allValid', string>> }>(
+      .get<
+        Record<CodRecordStatus | 'all', number> & {
+          /** Dollars only. */
+          amounts?: Partial<Record<CodRecordStatus | 'allValid', string>>;
+          /** D-165: every currency on its own. */
+          byCurrency?: Array<{ status: CodRecordStatus; currency: string; count: number; amount: string }>;
+        }
+      >(
         '/cod/records/status-counts',
         { params: rest },
       )

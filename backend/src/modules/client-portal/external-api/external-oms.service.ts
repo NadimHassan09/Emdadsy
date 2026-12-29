@@ -1,7 +1,11 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
 import { ClientPrincipal } from '../../../common/auth/client-principal.types';
+import { shownCode } from '../../../common/money/currency-totals';
+import { isWholeLira, outsideCode, parseOrderCurrency, type OrderCurrency } from '../../../common/money/order-currency';
+import { withShopFees } from '../../../common/money/shipping-fee-view';
+import { PrismaService } from '../../../common/prisma/prisma.service';
 import { calendarTodayYmdServerLocal } from '../../../common/utils/order-planning-date';
 import { bboxCentroid } from '../../shipping/geo-polygon.util';
 import { ShippingGeoService } from '../../shipping/shipping-geo.service';
@@ -46,12 +50,42 @@ function parseApiShipDate(raw: string): { ok: true; ymd: string } | { ok: false;
 
 const internalResolver = new AddressResolveService();
 
+const SEND: Record<OrderCurrency, string> = {
+  SYP_NEW: 'New orders are in new Syrian pounds. Send "currency": "SYP" with every order, and unitPrice in new Syrian pounds (a whole number).',
+  USD: 'New orders are in US dollars. Send "currency": "USD", or leave currency out, and unitPrice in US dollars.',
+};
+
+/** D-167: why this currency cannot be used now, or null. In lira an order must name it: 45 dollars must never become 45 lira. */
+function apiCurrencyProblem(given: unknown, current: OrderCurrency): string | null {
+  const empty = given === undefined || given === null || (typeof given === 'string' && given.trim() === '');
+  if (empty) return current === 'USD' ? null : `currency is missing. ${SEND[current]}`;
+  if (parseOrderCurrency(given) === current) return null;
+  return `currency ${JSON.stringify(given).slice(0, 20)} cannot be used. ${SEND[current]}`;
+}
+
+/**
+ * What a shop reads (D-167): the currency by its outside code. The shipping fee of a lira order is kept in dollars, so
+ * it is left empty here until the serializer gives it in lira with its state.
+ */
+function shopAnswer<T extends { currency: string | null; shippingFee?: string | null }>(view: T): T {
+  if (!view.currency) return view;
+  const hideFee = view.currency === 'SYP_NEW' && 'shippingFee' in view && !('shippingFeeState' in view);
+  return { ...view, currency: shownCode(view.currency), ...(hideFee ? { shippingFee: null } : {}) };
+}
+
 @Injectable()
 export class ExternalOmsService {
   constructor(
     private readonly oms: ClientOmsOrdersService,
     private readonly geo: ShippingGeoService,
+    private readonly prisma?: PrismaService,
   ) {}
+
+  /** D-181: a lira order says its shipping fee in lira, with its state. */
+  private async shopOrder(order: Parameters<typeof publicOmsOrder>[0]) {
+    const [shown] = await withShopFees(this.prisma, [order]);
+    return shopAnswer(publicOmsOrder(shown));
+  }
 
   async create(client: ClientPrincipal, dto: ExternalCreateOmsOrderDto) {
     const orderNumberResult = validateImportOrderNumber(dto.externalOrderId);
@@ -65,11 +99,15 @@ export class ExternalOmsService {
     const existing = await this.oms.findByExternalReference(client, externalOrderId);
     if (existing) {
       const order = await this.oms.findOne(client, existing.id);
-      return { ...publicOmsOrder(order), idempotentReplay: true };
+      return { ...(await this.shopOrder(order)), idempotentReplay: true };
     }
 
     // D-148: collect every problem of the order and refuse once, naming each field and its fix.
     const problems = new ApiOrderProblems();
+
+    const currency = await this.oms.newOrderCurrency();
+    const currencyProblem = apiCurrencyProblem(dto.currency, currency);
+    if (currencyProblem) problems.invalid('currency', currencyProblem);
 
     const shipDate = parseApiShipDate(dto.requiredShipDate);
     if (!shipDate.ok) {
@@ -142,6 +180,14 @@ export class ExternalOmsService {
           'unitPrice',
           `Unit price is required and must be a whole number ≥ 0 (line ${index + 1}, SKU "${line.sku}").`,
         );
+      } else if (currency === 'SYP_NEW' && price != null) {
+        const total = new Prisma.Decimal(price).times(line.quantity);
+        if (!isWholeLira(total)) {
+          problems.invalid(
+            'unitPrice',
+            `quantity x unitPrice is ${total.toString()} (line ${index + 1}, SKU "${line.sku}"), and amounts in SYP are whole numbers. Change the price or the quantity.`,
+          );
+        }
       }
     });
 
@@ -187,7 +233,7 @@ export class ExternalOmsService {
         notes: dto.notes,
         storeChannel: dto.storeChannel,
         paymentMethod: dto.paymentMethod,
-        currency: 'USD',
+        currency: outsideCode(currency),
         externalReference: externalOrderId,
         clientReference: externalOrderId,
         shippingReceiverLat: coords.lat,
@@ -199,14 +245,19 @@ export class ExternalOmsService {
         })),
       });
       // Creation initial status aligns with Manual and Import: waiting_for_confirmation.
-      return { ...publicOmsOrder(created), idempotentReplay: false };
+      return { ...(await this.shopOrder(created)), idempotentReplay: false };
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
         const again = await this.oms.findByExternalReference(client, externalOrderId);
         if (again) {
           const order = await this.oms.findOne(client, again.id);
-          return { ...publicOmsOrder(order), idempotentReplay: true };
+          return { ...(await this.shopOrder(order)), idempotentReplay: true };
         }
+      }
+      // The switch moved between our check and the save.
+      if (err instanceof BadRequestException && (err.getResponse() as { code?: string }).code === 'ORDER_CURRENCY_CHANGED') {
+        problems.invalid('currency', SEND[await this.oms.newOrderCurrency()]);
+        problems.throwIfAny();
       }
       throw err;
     }
@@ -214,8 +265,9 @@ export class ExternalOmsService {
 
   async list(client: ClientPrincipal, query: ListClientOmsOrdersQueryDto) {
     const page = await this.oms.list(client, query);
+    const items = await withShopFees(this.prisma, page.items);
     return {
-      items: page.items.map((row) => publicOmsOrderListItem(row as never)),
+      items: items.map((row) => shopAnswer(publicOmsOrderListItem(row as never))),
       total: page.total,
       limit: page.limit,
       offset: page.offset,
@@ -224,21 +276,21 @@ export class ExternalOmsService {
 
   async findOne(client: ClientPrincipal, id: string) {
     const order = await this.oms.findOne(client, id);
-    return publicOmsOrder(order);
+    return this.shopOrder(order);
   }
 
   async findByExternalOrderId(client: ClientPrincipal, externalOrderId: string) {
     const existing = await this.oms.findByExternalReference(client, externalOrderId.trim());
     if (!existing) return null;
     const order = await this.oms.findOne(client, existing.id);
-    return publicOmsOrder(order);
+    return this.shopOrder(order);
   }
 
   async findByOrderNumber(client: ClientPrincipal, orderNumber: string) {
     const existing = await this.oms.findByOrderNumber(client, orderNumber.trim());
     if (!existing) return null;
     const order = await this.oms.findOne(client, existing.id);
-    return publicOmsOrder(order);
+    return this.shopOrder(order);
   }
 
   /** Single-mode lookup: UUID id, portal orderNumber, or externalOrderId. */

@@ -11,6 +11,9 @@ export type SettlementLine = {
   lineType: 'oms_order' | 'inbound_order' | 'outbound_order' | 'subscription_cycle' | 'custom' | 'correction';
   sourceType: string | null;
   sourceId: string | null;
+  currency?: SettlementCurrency;
+  /** D-172: on a lira line, for super admins only. */
+  feesUsd?: FeesUsd;
   /** The COD this line settles (OMS orders with an Available COD only). */
   codRecordId?: string | null;
   description: string;
@@ -37,7 +40,9 @@ export type SettlementLine = {
 
 /** D-143: the money amounts of a line an admin can edit. */
 export type LineAmountField = 'codAmount' | 'codFee' | 'fulfillmentFee' | 'shippingFee' | 'carrierCost' | 'subscriptionFee' | 'adjustment';
-export type LineAmountsBody = Partial<Record<LineAmountField, string>> & { reason: string };
+/** D-176: the typed amounts of a SYP line that can go back to the calculated price. */
+export type CalculatedField = Exclude<LineAmountField, 'codAmount' | 'adjustment'>;
+export type LineAmountsBody = Partial<Record<LineAmountField, string>> & { calculated?: CalculatedField[]; reason: string };
 
 export type SettlementEvent = {
   id: string;
@@ -46,17 +51,14 @@ export type SettlementEvent = {
   lineId: string | null;
   details: Record<string, unknown> | null;
   actorId: string | null;
+  /** Only on a special rate (D-174). */
+  actorName?: string;
   createdAt: string;
 };
 
-export type Settlement = {
-  id: string;
-  companyId: string;
-  number: string;
-  status: SettlementStatus;
-  periodFrom: string | null;
-  periodTo: string | null;
-  notes: string | null;
+/** The totals of one currency. */
+export type SettlementMoney = {
+  currency: SettlementCurrency;
   codTotal: string;
   chargesTotal: string;
   adjustmentsTotal: string;
@@ -65,6 +67,26 @@ export type Settlement = {
   /** Admin view: + = the client owes Emdad. */
   adminAmount: string;
   whoOwes: WhoOwes;
+};
+export type SettlementCurrency = 'USD' | 'SYP_NEW';
+/** D-172: the fees of lira orders in dollars. */
+export type FeesUsd = { codFee: string; shipping: string; packing: string; subscription: string };
+/** D-172: the rate the lira amounts are at (`newSypPerUsd`) and the one in use today (`now`, null when there is none). */
+export type SettlementRate = { newSypPerUsd: string; from: 'global' | 'settlement'; fixedAt: string | null; moved: boolean; now: string | null };
+export type SettlementPart = SettlementMoney & { lines: number; payment: { reference: string; paidAt: string } | null };
+
+/** The single totals are for a settlement in dollars alone. With lira on it they are null: read `parts`. */
+type SingleTotals = Omit<SettlementMoney, 'currency'>;
+type NoSingleTotals = { [K in keyof SingleTotals]: null };
+
+type SettlementRow = (SingleTotals | NoSingleTotals) & {
+  id: string;
+  companyId: string;
+  number: string;
+  status: SettlementStatus;
+  periodFrom: string | null;
+  periodTo: string | null;
+  notes: string | null;
   paymentReference: string | null;
   createdAt: string;
   issuedAt: string | null;
@@ -73,7 +95,12 @@ export type Settlement = {
   cancelReason: string | null;
   company?: { id: string; name: string };
   lineCount?: number;
+  /** D-174: the special exchange rate of this settlement, null when it follows the global one. */
+  ownSypPerUsd?: string | null;
 };
+
+/** D-171: `parts` has the totals of each currency, lira first. */
+export type Settlement = SettlementRow & { parts: SettlementPart[] };
 
 /** FIN-0127: what an admin should look at on a line. */
 export type LineFlag = 'zero_fee' | 'missing_carrier_cost' | 'negative_margin' | 'source_changed';
@@ -114,9 +141,35 @@ export type Statement = {
   reconciles: boolean;
 };
 
-export type SettlementDetail = Settlement & { lines: SettlementLine[]; events: SettlementEvent[]; statement: Statement };
+export type SettlementDetail = SettlementRow & {
+  lines: SettlementLine[];
+  events: SettlementEvent[];
+  /** Null when there is lira on the settlement: every part has its own. */
+  statement: Statement | null;
+  parts: Array<SettlementPart & { statement: Statement; feesUsd?: FeesUsd }>;
+  /** Null without lira orders. */
+  rate?: SettlementRate | null;
+  /** D-174: what a draft can use. Null when it has no SYP orders and no special rate. */
+  rateChoice?: { special: string | null; global: string | null } | null;
+  /** Only for a super admin, and only with SYP orders. */
+  profit?: SettlementProfit | null;
+};
 
-export type SettlementTotals = { count: number; codTotal: string; chargesTotal: string; adjustmentsTotal: string; net: string };
+/** D-183: what shipping earned, in dollars, for both currencies together. */
+export type SettlementProfit = { feeUsd: string; costUsd: string; profitUsd: string; ordersWithoutCost: number };
+
+/** Why an order is left out: no plan rule (D-111), no exchange rate (D-172), or saved with the old code SYP (D-171). */
+export type LeftOutItem = {
+  sourceType: string;
+  sourceId: string;
+  code: 'fee_rule_missing' | 'no_rate' | 'old_currency';
+  description: string;
+  reason: { en: string; ar: string };
+};
+
+type TotalAmounts = { codTotal: string; chargesTotal: string; adjustmentsTotal: string; net: string };
+/** Admin sign. As on a settlement, the single amounts are null when there is lira: read `parts` (lira first). */
+export type SettlementTotals = { count: number; parts: Array<TotalAmounts & { currency: SettlementCurrency }> } & (TotalAmounts | { [K in keyof TotalAmounts]: null });
 
 export type SettlementsPage = { items: Settlement[]; total: number; page: number; limit: number; totals?: SettlementTotals };
 
@@ -124,6 +177,7 @@ export type EligibleItem = {
   sourceType: string;
   sourceId: string;
   lineType: string;
+  currency?: SettlementCurrency;
   description: string;
   occurredAt?: string;
   codAmount?: string | number;
@@ -133,17 +187,22 @@ export type EligibleItem = {
   subscriptionFee?: string | number;
   /** Milestone 9 flags, e.g. `fee_not_fixed` (D-108: the builder leaves those out). */
   ruleSnapshot?: { flags?: string[] } & Record<string, unknown>;
+  /** D-170: only the COD and COD fee of an order whose other fees were settled when it came back. */
+  lateCod?: { settlementNumber: string };
 };
 
-type Bucket = { amount: string; count: number };
+/** D-179: one amount per currency, lira first, never added together. The code `SYP` is a row saved before the change. */
+export type CurrencyFigure = { byCurrency: Array<{ currency: SettlementCurrency | 'SYP'; amount: string }> };
+/** `count` counts a settlement with both currencies once. */
+export type CountedFigure = CurrencyFigure & { count: number };
 export type FinanceDashboard = {
-  emdadOwesClients: Bucket;
-  clientsOweEmdad: Bucket;
-  availableUnsettledCod: Bucket;
-  codOnOpenSettlements: Bucket;
-  pendingCod: Bucket;
-  unsettledSubscriptions: { amount: string };
-  openAdjustments: { amount: string };
+  emdadOwesClients: CountedFigure;
+  clientsOweEmdad: CountedFigure;
+  availableUnsettledCod: CountedFigure;
+  codOnOpenSettlements: CountedFigure;
+  pendingCod: CountedFigure;
+  unsettledSubscriptions: CurrencyFigure;
+  openAdjustments: CurrencyFigure;
   carriedForward: null;
   drafts: number;
   issued: number;
@@ -152,10 +211,7 @@ export type FinanceDashboard = {
     number: string;
     status: SettlementStatus;
     company: { id: string; name: string };
-    codTotal: string;
-    chargesTotal: string;
-    adjustmentsTotal: string;
-    adminAmount: string;
+    parts: Array<Pick<SettlementMoney, 'currency' | 'codTotal' | 'chargesTotal' | 'adjustmentsTotal' | 'adminAmount'> & { paid: boolean }>;
   }>;
 };
 
@@ -165,7 +221,7 @@ export const SettlementsApi = {
   features() {
     return api.get<{ settlementsEnabled: boolean }>('/finance/features').then((r) => r.data);
   },
-  list(params: { companyId?: string; status?: SettlementStatus; page?: number; limit?: number }) {
+  list(params: { companyId?: string; status?: SettlementStatus; currency?: 'SYP' | 'USD'; page?: number; limit?: number }) {
     const clean = Object.fromEntries(Object.entries(params).filter(([, v]) => v !== '' && v !== undefined));
     return api.get<SettlementsPage>('/finance/settlements', { params: clean }).then((r) => r.data);
   },
@@ -181,6 +237,10 @@ export const SettlementsApi = {
   pdfLayout(id: string) {
     return api.get<SettlementPdfDefault>(`/finance/settlements/${id}/pdf-layout`).then((r) => r.data);
   },
+  /** D-174: a special exchange rate for this draft, or null for the global one. */
+  setRate(id: string, body: { newSypPerUsd: string | null; confirmBigChange?: boolean }) {
+    return api.put<SettlementDetail>(`/finance/settlements/${id}/rate`, body).then((r) => r.data);
+  },
   savePdfLayout(id: string, layout: SettlementPdfLayout) {
     return api.put<SettlementPdfDefault>(`/finance/settlements/${id}/pdf-layout`, layout).then((r) => r.data);
   },
@@ -194,10 +254,10 @@ export const SettlementsApi = {
       Array.isArray(r.data) ? r.data : r.data.items ?? [],
     );
   },
-  /** D-111: orders left out because the plan has no rule for their type. */
+  /** Orders that no settlement takes by itself, with the reason. */
   leftOut(id: string) {
     return api
-      .get<Array<{ sourceType: string; sourceId: string; description: string; reason: { en: string; ar: string } }>>(`/finance/settlements/${id}/left-out`)
+      .get<LeftOutItem[]>(`/finance/settlements/${id}/left-out`)
       .then((r) => r.data);
   },
   addItems(id: string, items: Array<{ sourceType: string; sourceId: string }>, reason?: string) {
@@ -210,10 +270,15 @@ export const SettlementsApi = {
   },
   create(body: { companyId: string; periodFrom?: string; periodTo?: string; notes?: string; build?: boolean }) {
     return api
-      .post<SettlementDetail & { built?: { added: number; skippedWithoutPrice: number; skippedNoRule?: number } }>('/finance/settlements', body)
+      .post<
+        SettlementDetail & {
+          built?: { added: number; skippedWithoutPrice: number; skippedNoRule?: number; skippedCorrected?: number; skippedNoRate?: number; skippedOldCurrency?: number };
+        }
+      >('/finance/settlements', body)
       .then((r) => r.data);
   },
-  addCustomLine(id: string, body: { description: string; amount: string; reason: string }) {
+  /** D-176: `currency` when the settlement has SYP on it. */
+  addCustomLine(id: string, body: { description: string; amount: string; reason: string; currency?: 'SYP' | 'USD' }) {
     return api.post<SettlementDetail>(`/finance/settlements/${id}/custom-lines`, body).then((r) => r.data);
   },
   addCorrectionLine(id: string, body: { correctsLineId: string; amount: string; reason: string; description?: string }) {
@@ -237,11 +302,13 @@ export const SettlementsApi = {
   refresh(id: string) {
     return api.post<SettlementDetail>(`/finance/settlements/${id}/refresh`).then((r) => r.data);
   },
-  issue(id: string) {
-    return api.post<SettlementDetail>(`/finance/settlements/${id}/issue`).then((r) => r.data);
+  /** D-173: with SYP orders on it, `seen` is the amount and the rate the person read. */
+  issue(id: string, seen?: { expectedNetSyp: string; expectedRate: string }) {
+    return api.post<SettlementDetail>(`/finance/settlements/${id}/issue`, seen).then((r) => r.data);
   },
-  settle(id: string, paymentReference: string) {
-    return api.post<SettlementDetail>(`/finance/settlements/${id}/settle`, { paymentReference }).then((r) => r.data);
+  /** D-175: `currency` when the settlement has two of them; each is paid on its own. */
+  settle(id: string, paymentReference: string, currency?: 'SYP' | 'USD') {
+    return api.post<SettlementDetail>(`/finance/settlements/${id}/settle`, { paymentReference, currency }).then((r) => r.data);
   },
   cancel(id: string, reason: string) {
     return api.post<SettlementDetail>(`/finance/settlements/${id}/cancel`, { reason }).then((r) => r.data);

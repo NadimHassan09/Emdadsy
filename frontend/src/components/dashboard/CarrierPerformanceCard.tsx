@@ -4,8 +4,9 @@ import type { Tone } from '@ds5';
 
 import type { CarrierInsightKind, CarrierPerformance, CarrierPerformanceRow } from '../../api/business-dashboard';
 import { sortCarrierRows, type CarrierSortKey } from '../../lib/carrier-performance';
+import { moneyText } from '../../../../shared/lib/money-text';
 import { formatMoney } from '../../lib/money';
-import { tr } from '../../lib/ui-text';
+import { isArabicUi, tr } from '../../lib/ui-text';
 
 const INSIGHTS: Record<CarrierInsightKind, { label: () => string; tone: Tone }> = {
   best_success: { label: () => tr('Best success rate', 'أعلى نسبة نجاح'), tone: 'success' },
@@ -23,7 +24,7 @@ function CostCell({ row }: { row: CarrierPerformanceRow }) {
     <>
       {cost.averages.map((a) => (
         <span key={a.currency} className="ed-dash-line" dir="ltr">
-          {a.currency === 'USD' ? usd(a.average) : `${Number(a.average).toLocaleString('en-US')} ${a.currency}`}
+          {moneyText(a.average, a.currency, isArabicUi() ? 'ar' : 'en')}
           <small> ({a.count})</small>
         </span>
       ))}
@@ -89,6 +90,7 @@ export function CarrierPerformanceCard({ data, open }: {
                   'التكلفة لكل شحنة لها تكلفة (العدد بين قوسين)، ولا تُجمع العملات. الطلبات بلا أجرة لا تدخل في متوسط الأجرة.',
                 )}`
               : ''}
+            {data.dollarOrdersOnly ? ` ${tr('Amounts cover USD orders only.', 'المبالغ تشمل طلبات الدولار فقط.')}` : ''}
           </p>
         </div>
       </div>

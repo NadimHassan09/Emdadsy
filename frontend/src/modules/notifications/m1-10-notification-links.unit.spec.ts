@@ -27,6 +27,7 @@ describe('M1-10 Admin notification deep-links (unified topbar + page)', () => {
     ['oms_return', { referenceType: 'oms_return', referenceId: 'ret-456' }, '/oms/returns/ret-456'],
     ['inbound_order', { referenceType: 'inbound_order', referenceId: 'inb-789' }, '/orders/inbound/inb-789'],
     ['outbound_order', { referenceType: 'outbound_order', referenceId: 'out-1' }, '/orders/outbound/out-1'],
+    ['exchange_rate', { referenceType: 'exchange_rate', referenceId: 'fx-1' }, '/shipping/companies?tab=rate'],
     ['product', { referenceType: 'product', referenceId: 'SKU-1' }, '/products/SKU-1'],
     ['warehouse_task', { referenceType: 'warehouse_task', referenceId: 'tsk-1' }, '/tasks/tsk-1'],
     ['invoice', { referenceType: 'invoice', referenceId: 'inv-1' }, '/billing/invoices/inv-1'],

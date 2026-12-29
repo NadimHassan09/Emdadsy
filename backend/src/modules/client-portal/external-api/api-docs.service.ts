@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ApiCredentialScope } from '@prisma/client';
 
+import { currentOrderCurrency } from '../../../common/money/money-settings';
+import { PrismaService } from '../../../common/prisma/prisma.service';
 import { resolveBranding } from '../../../pdf/branding';
 import { brandContext, footerContext } from '../../../pdf/pdf-context.util';
 import { buildLabels, formatDocDate } from '../../../pdf/i18n';
@@ -19,6 +21,7 @@ export class ApiDocsService {
   constructor(
     private readonly pdf: PdfService,
     private readonly config: ConfigService,
+    private readonly prisma: PrismaService,
   ) {}
 
   async render(scope: ApiCredentialScope): Promise<Buffer> {
@@ -28,7 +31,7 @@ export class ApiDocsService {
     const baseUrl =
       this.config.get<string>('PUBLIC_API_BASE_URL')?.replace(/\/$/, '') ||
       'https://client.emdadsy.com/api/v1';
-    const docs = canonicalApiDocs(scope);
+    const docs = canonicalApiDocs(scope, await currentOrderCurrency(this.prisma));
 
     return this.pdf.render(
       'api_docs',

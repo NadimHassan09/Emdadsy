@@ -2,6 +2,7 @@ import type { ReactElement, ReactNode } from 'react';
 
 import { Alert, Badge, Button } from '@ds';
 
+import { bilingualPart } from '../../../../shared/lib/bilingual';
 import {
   choicePrompt,
   correctionsNotice,
@@ -82,11 +83,12 @@ export function OmsImportPreviewPanel({ preview, lang, picks, busy, onPick, onUn
                   {order.problems.map((p, i) => {
                     const column = p.field ? importFieldLabel(p.field, lang) : t('Order', 'الطلب');
                     // "Recipient name: Recipient name is required." says the column twice.
-                    const named = p.message.toLowerCase().startsWith(column.toLowerCase());
+                    const message = bilingualPart(p.message, lang === 'ar');
+                    const named = message.toLowerCase().startsWith(column.toLowerCase());
                     const prefix = `${multiRow ? `${rowsLabel([p.rowNumber], lang)} · ` : ''}${named ? '' : `${column}:`}`;
                     return (
                       <li key={i}>
-                        {prefix ? <span className="font-medium">{prefix}</span> : null} {isolateQuotes(p.message)}
+                        {prefix ? <span className="font-medium">{prefix}</span> : null} {isolateQuotes(message)}
                       </li>
                     );
                   })}

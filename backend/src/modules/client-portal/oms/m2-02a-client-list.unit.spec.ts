@@ -23,7 +23,10 @@ const SEEDED_NAMES = [
   ...readFileSync(join(__dirname, '../../shipping/shipping.service.ts'), 'utf8').matchAll(
     /\{\s*code:\s*\w+,\s*name:\s*'([^']+)'\s*\}/g,
   ),
-].map((m) => m[1]);
+]
+  .map((m) => m[1])
+  // Retired (D-169), no longer seeded: old orders still carry its name.
+  .concat('شركة سينا (SENA Express)');
 const CARRIER_CODES = Object.entries(ShippingConstants)
   .filter(([k, v]) => k.endsWith('_CODE') && typeof v === 'string' && v !== ShippingConstants.MANUAL_SHIPPING_CODE)
   .map(([, v]) => v as string);

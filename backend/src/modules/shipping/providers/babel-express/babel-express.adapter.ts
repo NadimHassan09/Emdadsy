@@ -1,3 +1,4 @@
+import { OLD_SYP_PER_NEW_SYP } from '../../../../common/money/currency';
 import { babelDeleteSucceeded } from '../../babel-delete-shipment';
 import * as crypto from 'crypto';
 import { Injectable, Logger } from '@nestjs/common';
@@ -305,16 +306,11 @@ export class BabelExpressAdapter implements ShippingProvider {
       throw new BabelApiError('Babel Express calculatePrice missing price.', undefined, raw);
     }
     const rawCurrency = typeof raw?.currency === 'string' ? raw.currency : 'SYP';
-    // Babel states the pound unit itself (isNewSYP); that answer beats any assumption we hold.
-    const currency =
-      rawCurrency.trim().toUpperCase() === 'SYP' && typeof raw?.isNewSYP === 'boolean'
-        ? raw.isNewSYP
-          ? 'SYP_NEW'
-          : 'SYP_OLD'
-        : rawCurrency;
+    // D-160: SYP is the new lira. Only Babel states the unit itself: an old-lira answer is brought to the new one.
+    const pounds = rawCurrency.trim().toUpperCase() === 'SYP';
     return {
-      price,
-      currency,
+      price: pounds && raw?.isNewSYP === false ? price / OLD_SYP_PER_NEW_SYP : price,
+      currency: pounds ? 'SYP_NEW' : rawCurrency,
       details: raw?.details,
       effectiveDeliveryType,
       serviceName: deliveryTypeLabel(effectiveDeliveryType),

@@ -16,7 +16,11 @@ import {
   parsePackedShipmentError,
   ShipmentErrorActions,
 } from './ShipmentErrorActions';
-import { tr } from '../../lib/ui-text';
+import { isArabicUi, tr } from '../../lib/ui-text';
+import { sumPerCurrency, totalTexts } from '../../../../shared/lib/currency-totals';
+import { bilingualPart } from '../../../../shared/lib/bilingual';
+import { moneyText } from '../../../../shared/lib/money-text';
+import { formCurrency } from '../../../../shared/lib/order-form-currency';
 
 type Step = 'review' | 'confirm' | 'progress' | 'results';
 
@@ -25,13 +29,6 @@ type Props = {
   outboundOrderIds: string[];
   onClose: () => void;
 };
-
-function fmtMoney(amount: number | string | null | undefined, currency: string | null | undefined) {
-  if (amount == null || amount === '') return '—';
-  const n = typeof amount === 'number' ? amount : Number(amount);
-  if (!Number.isFinite(n)) return '—';
-  return `${n.toLocaleString(undefined, { maximumFractionDigits: 2 })} ${currency ?? ''}`.trim();
-}
 
 export function BulkShippingProcessingModal({ open, outboundOrderIds, onClose }: Props) {
   const toast = useToast();
@@ -157,24 +154,15 @@ export function BulkShippingProcessingModal({ open, outboundOrderIds, onClose }:
 
   const preview = previewQuery.data;
   const estimated = useMemo(() => {
-    if (!preview) return { total: null as number | null, currency: null as string | null };
-    let total = 0;
-    let currency: string | null = null;
-    let any = false;
-    for (const line of preview.lines) {
+    const chosen = (preview?.lines ?? []).flatMap((line) => {
       const code = selections[line.outboundOrderId] ?? line.selectedProviderCode;
       const quote = line.quotes.find((q) => q.providerCode === code);
-      if (quote) {
-        total += quote.price;
-        currency = quote.currency;
-        any = true;
-      } else if (code === line.recommendedProviderCode && line.recommendedPrice != null) {
-        total += line.recommendedPrice;
-        currency = line.recommendedCurrency;
-        any = true;
-      }
-    }
-    return { total: any ? total : null, currency };
+      if (quote) return [{ currency: quote.currency, amount: quote.price }];
+      return code === line.recommendedProviderCode && line.recommendedPrice != null
+        ? [{ currency: line.recommendedCurrency ?? 'USD', amount: line.recommendedPrice }]
+        : [];
+    });
+    return totalTexts(sumPerCurrency(chosen), isArabicUi());
   }, [preview, selections]);
 
   const buildConfirmItems = () => {
@@ -192,7 +180,7 @@ export function BulkShippingProcessingModal({ open, outboundOrderIds, onClose }:
         recommendedProviderCode: line.recommendedProviderCode,
         serviceId: quote?.serviceId ?? null,
         deliveryType: quote?.deliveryType ?? null,
-        ...(collectionFilter !== 'all' ? { codCollectionCurrency: collectionFilter } : {}),
+        ...(collectionFilter !== 'all' && formCurrency(line.codCurrency) === 'USD' ? { codCollectionCurrency: collectionFilter } : {}),
       };
     });
   };
@@ -308,7 +296,7 @@ export function BulkShippingProcessingModal({ open, outboundOrderIds, onClose }:
         <p className="text-sm text-text-body">{tr('You are about to create shipments for ', 'أنت على وشك إنشاء شحنات لعدد ')}<strong>{outboundOrderIds.length}</strong>{tr(' order', ' طلب')}{outboundOrderIds.length === 1 ? '' : 's'}.
         </p>
         <p className="mt-2 text-sm text-text-body">{tr('Estimated total shipping cost:', 'إجمالي تكلفة الشحن التقديرية:')}{' '}
-          <strong>{fmtMoney(estimated.total, estimated.currency)}</strong>
+          <strong data-testid="bulk-estimate">{estimated.length ? estimated.map((text) => <bdi key={text} className="block">{text}</bdi>) : '—'}</strong>
         </p>
         <p className="mt-2 text-sm text-text-muted">{tr('The system will send these orders to their selected carriers. Orders already Waiting for Dispatch stay in that state — Dispatch is separate.', 'سيرسل النظام هذه الطلبات إلى الناقلين المحددين لها. الطلبات التي بانتظار الإرسال تبقى كذلك — الإرسال خطوة منفصلة.')}</p>
       </ConfirmModal>
@@ -321,7 +309,7 @@ function ReviewStep(props: {
   error: Error | null;
   preview?: BulkShippingPreviewResult;
   selections: Record<string, string>;
-  estimated: { total: number | null; currency: string | null };
+  estimated: string[];
   onChangeProvider: (orderId: string, code: string) => void;
   onRetryPreview: () => void;
   collectionFilter: 'all' | 'USD' | 'SYP';
@@ -374,7 +362,7 @@ function ReviewStep(props: {
                 : 'border-border-subtle text-text-muted'
             }`}
           >
-            {value === 'all' ? tr('All', 'الكل') : value === 'SYP' ? tr('New SYP', 'ليرة سورية جديدة') : value}
+            {value === 'all' ? tr('All', 'الكل') : value === 'SYP' ? tr('SYP', 'ل.س') : value}
           </button>
         ))}
       </div>
@@ -406,7 +394,7 @@ function ReviewStep(props: {
 
       <p className="text-sm text-text-body">
         {preview.lines.length}{tr(' Orders · Estimated Shipping Cost:', ' طلبات · تكلفة الشحن التقديرية:')}{' '}
-        <strong>{fmtMoney(estimated.total, estimated.currency)}</strong>
+        <strong data-testid="bulk-estimate">{estimated.length ? estimated.map((text) => <bdi key={text} className="block">{text}</bdi>) : '—'}</strong>
       </p>
     </div>
   );
@@ -466,15 +454,15 @@ function ReviewRow(props: {
           })}
         </select>
         {line.codAmount != null ? (
-          <div className="mt-1 text-xs text-text-faint">{tr('Order COD ', 'دفع الطلب عند الاستلام ')}{line.codAmount} {line.codCurrency ?? ''}
-            {collectionFilter !== 'all' ? tr(` · send ${collectionFilter}`, ` · إرسال ${collectionFilter}`) : ''}
+          <div className="mt-1 text-xs text-text-faint">{tr('Order COD ', 'دفع الطلب عند الاستلام ')}<bdi>{moneyText(line.codAmount, line.codCurrency, isArabicUi() ? 'ar' : 'en')}</bdi>
+            {collectionFilter !== 'all' && formCurrency(line.codCurrency) === 'USD' ? tr(` · send ${collectionFilter}`, ` · إرسال ${collectionFilter}`) : ''}
           </div>
         ) : null}
         {line.recommendationNote && !line.recommendedProviderCode ? (
-          <div className="mt-1 text-xs text-text-faint">{line.recommendationNote}</div>
+          <div className="mt-1 text-xs text-text-faint">{bilingualPart(line.recommendationNote, isArabicUi())}</div>
         ) : null}
       </td>
-      <td className="px-3 py-2 whitespace-nowrap">{fmtMoney(price, currency)}</td>
+      <td className="px-3 py-2 whitespace-nowrap">{moneyText(price, currency, isArabicUi() ? 'ar' : 'en')}</td>
     </tr>
   );
 }

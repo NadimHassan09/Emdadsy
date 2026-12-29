@@ -1,5 +1,7 @@
 import { BillingChargeKind, OutboundOrderStatus, Prisma } from '@prisma/client';
 
+import { currentOrderCurrency } from '../../../common/money/money-settings';
+import type { OrderCurrency } from '../../../common/money/order-currency';
 import { FINANCE_AUDIT_ACTIONS, recordFinanceAudit } from '../../../common/finance/finance-audit';
 
 import {
@@ -9,6 +11,7 @@ import {
   resolveOpenMissingValue,
 } from '../../finance/missing-values/missing-values.service';
 import { OUTBOUND_LEFT_STATUSES } from '../../finance/eligibility/eligibility-rules';
+import { PAID_LINE } from '../../settlements/settlement-parts';
 import { buildRateSnapshotFromPlan } from '../billing-rate-snapshot.util';
 import {
   ORDER_TYPE_KIND,
@@ -131,7 +134,7 @@ export async function writePlanRules(
 /**
  * D-111: once the client's active plan has rules, every fee that was fixed without one (so at 0,
  * `missingRule` / `missingPlan`) is fixed now from the stored weight and units, with an audit row.
- * A snapshot that had a rule is never changed (D-004), nor is an order already on a Settled settlement.
+ * A snapshot that had a rule is never changed (D-004), nor is an order whose settlement line is already paid (D-175).
  */
 async function fixSnapshotsWithoutRule(
   tx: Tx,
@@ -154,7 +157,7 @@ async function fixSnapshotsWithoutRule(
   const settled = new Set(
     (
       await tx.settlementLine.findMany({
-        where: { companyId: plan.companyId, removedAt: null, sourceId: { in: snapshots.map((s) => s.orderId) }, settlement: { status: 'settled' } },
+        where: { companyId: plan.companyId, removedAt: null, sourceId: { in: snapshots.map((s) => s.orderId) }, ...PAID_LINE },
         select: { sourceId: true },
       })
     ).map((l) => l.sourceId),
@@ -238,6 +241,7 @@ export async function createPlanWithFirstCycle(
     data: {
       companyId,
       billingPlanId: plan.id,
+      currency: await currentOrderCurrency(tx),
       startsAt,
       endsAt,
       status: 'active',
@@ -419,7 +423,7 @@ export async function subscriptionItems(tx: Tx, companyId: string, asOf = new Da
   const cycles = await tx.billingCycle.findMany({
     where: { companyId, startsAt: { lte: asOf } },
     orderBy: { startsAt: 'asc' },
-    select: { id: true, startsAt: true, endsAt: true, status: true, rateSnapshot: true },
+    select: { id: true, startsAt: true, endsAt: true, status: true, currency: true, rateSnapshot: true },
   });
   return cycles.map((c) => {
     const snap = (c.rateSnapshot ?? {}) as Record<string, unknown>;
@@ -429,6 +433,8 @@ export async function subscriptionItems(tx: Tx, companyId: string, asOf = new Da
       startsAt: c.startsAt,
       endsAt: c.endsAt,
       status: c.status,
+      /** Of the settlement part it goes in (the database allows only these two). The fee itself is a dollar price. */
+      currency: c.currency as OrderCurrency,
       subscriptionFee: new Prisma.Decimal(fee).toFixed(2),
     };
   });

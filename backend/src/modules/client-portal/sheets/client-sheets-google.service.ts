@@ -1,8 +1,10 @@
 import { ForbiddenException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { OAuth2Client } from 'google-auth-library';
 
 import type { ClientPrincipal } from '../../../common/auth/client-principal.types';
 import { shownOrderAmount } from '../../../common/finance/order-payment';
+import { shownCode } from '../../../common/money/currency-totals';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import { SettingsService } from '../../settings/settings.service';
 
@@ -12,10 +14,36 @@ const SHEETS_SCOPES = [
 ];
 
 const SHEET_TAB = 'OMS Orders';
-const SHEET_HEADERS = [
+/** D-166: a shop has dollar and lira orders side by side, so the currency is a column (last: the others keep their places). */
+export const SHEET_HEADERS = [
   'Order #', 'Status', 'Recipient', 'Phone', 'City', 'Required Ship Date',
-  'Payment', 'Subtotal (USD)', 'Lines', 'External Ref', 'Created At',
+  'Payment', 'Subtotal', 'Lines', 'External Ref', 'Created At', 'Currency',
 ];
+
+type SheetOrder = Prisma.OmsOrderGetPayload<{
+  select: {
+    orderNumber: true; status: true; recipientName: true; recipientPhone: true; city: true; requiredShipDate: true;
+    paymentMethod: true; subtotal: true; currency: true; externalReference: true; clientReference: true; createdAt: true;
+    lines: { select: { id: true } };
+  };
+}>;
+
+export function sheetRow(o: SheetOrder): string[] {
+  return [
+    o.orderNumber ?? '',
+    o.status,
+    o.recipientName ?? '',
+    o.recipientPhone ?? '',
+    o.city ?? '',
+    o.requiredShipDate ? new Date(o.requiredShipDate as unknown as string).toISOString().slice(0, 10) : '',
+    o.paymentMethod ?? '',
+    String(shownOrderAmount(o.paymentMethod, o.subtotal) ?? ''),
+    String(o.lines.length),
+    o.externalReference ?? o.clientReference ?? '',
+    o.createdAt.toISOString(),
+    shownCode(o.currency),
+  ];
+}
 
 @Injectable()
 export class ClientSheetsGoogleService {
@@ -174,6 +202,7 @@ export class ClientSheetsGoogleService {
         requiredShipDate: true,
         paymentMethod: true,
         subtotal: true,
+        currency: true,
         externalReference: true,
         clientReference: true,
         createdAt: true,
@@ -181,19 +210,7 @@ export class ClientSheetsGoogleService {
       },
     });
 
-    const rows: string[][] = orders.map((o) => [
-      o.orderNumber ?? '',
-      o.status,
-      o.recipientName ?? '',
-      o.recipientPhone ?? '',
-      o.city ?? '',
-      o.requiredShipDate ? new Date(o.requiredShipDate as unknown as string).toISOString().slice(0, 10) : '',
-      o.paymentMethod ?? '',
-      String(shownOrderAmount(o.paymentMethod, o.subtotal) ?? ''),
-      String(o.lines.length),
-      o.externalReference ?? o.clientReference ?? '',
-      o.createdAt.toISOString(),
-    ]);
+    const rows = orders.map(sheetRow);
 
     const values = [SHEET_HEADERS, ...rows];
 

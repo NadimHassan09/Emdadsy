@@ -12,6 +12,7 @@ import { readCompanyIdFilter } from '../../common/auth/company-read-scope';
 import { assertInternalAdmin } from '../../common/auth/internal-rbac';
 import { AuthPrincipal } from '../../common/auth/current-user.types';
 import { CompanyAccessService } from '../../common/company-access/company-access.service';
+import { canSeeDollars } from '../../common/money/money-settings';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import {
   AuditLogPolicyConfig,
@@ -39,6 +40,8 @@ export type AuditLogSummary = {
   createdAt: string;
   previousState: unknown;
   newState: unknown;
+  /** D-182: SYP_NEW when the record is about something in lira (only for staff who may not read its dollars). */
+  orderCurrency?: 'SYP_NEW';
 };
 
 export type AuditLogDetail = AuditLogSummary & {
@@ -147,7 +150,7 @@ export class AuditLogsService {
       ? { count: BigInt(0), capped: false }
       : await this.countCapped(baseFrom);
 
-    const items = rows.map((row) => this.toSummary(row));
+    const items = await this.markLira(user, rows.map((row) => this.toSummary(row)));
     const total = useCursor ? items.length : Number(countResult.count);
     const nextCursor =
       items.length === query.limit
@@ -196,7 +199,32 @@ export class AuditLogsService {
 
     this.assertRowVisible(user, row);
     this.assertWithinRetention(row.created_at);
-    return this.toDetail(row);
+    const [detail] = await this.markLira(user, [this.toDetail(row)]);
+    return detail;
+  }
+
+  /**
+   * D-182: a record keeps the old and new dollar price of an order, without its currency. The rows about a lira order say
+   * so here, and about a plan while new orders are in lira; the answer filter then takes the prices out.
+   */
+  private async markLira<T extends AuditLogSummary>(user: AuthPrincipal, rows: T[]): Promise<T[]> {
+    if (canSeeDollars(user)) return rows;
+    const ids = [...new Set(rows.map((r) => r.resourceId).filter((id) => UUID_RE.test(id)))];
+    if (!ids.length) return rows;
+    const found = await this.prisma.$queryRaw<Array<{ id: string }>>`
+      SELECT id::text FROM oms_orders WHERE id = ANY(${ids}::uuid[]) AND currency = 'SYP_NEW'
+      UNION SELECT id::text FROM outbound_orders WHERE id = ANY(${ids}::uuid[]) AND currency = 'SYP_NEW'
+      UNION SELECT s.id::text FROM carrier_shipments s JOIN outbound_orders w ON w.id = s.outbound_order_id
+             WHERE s.id = ANY(${ids}::uuid[]) AND w.currency = 'SYP_NEW'
+      UNION SELECT l.id::text FROM settlement_lines l WHERE l.id = ANY(${ids}::uuid[]) AND l.currency = 'SYP_NEW'
+      UNION SELECT m.id::text FROM finance_missing_values m JOIN oms_orders o ON o.id = m.entity_id
+             WHERE m.id = ANY(${ids}::uuid[]) AND o.currency = 'SYP_NEW'
+      UNION SELECT f.id::text FROM order_fee_snapshots f JOIN oms_orders o ON o.id = f.order_id
+             WHERE f.id = ANY(${ids}::uuid[]) AND o.currency = 'SYP_NEW'
+      UNION SELECT p.id::text FROM billing_plans p JOIN money_settings g ON g.id = 'default'
+             WHERE p.id = ANY(${ids}::uuid[]) AND g.order_currency = 'SYP_NEW'`;
+    const lira = new Set(found.map((f) => f.id));
+    return rows.map((r) => (lira.has(r.resourceId.toLowerCase()) ? { ...r, orderCurrency: 'SYP_NEW' as const } : r));
   }
 
   async export(user: AuthPrincipal, query: ExportAuditLogsQueryDto): Promise<AuditLogExportResult> {

@@ -193,8 +193,9 @@ case "$cmd" in
   logs)        live=$(current_release); [ -n "$live" ] || die "no live release"; dc "$live" logs -f --tail=100 ${2:-} ;;
   approve)     approve "${2:-}" ;;
   rollback)    rollback "${2:-}" ;;
+  lira-check)  live=$(current_release); [ -n "$live" ] || die "no live release"; lira_check "$live" ;;
   maintenance) shift; maintenance_cmd "$@" ;;
   *)
-    is_sha "$cmd" || die "usage: emdad-staging <40-hex commit> | status | logs [service] | approve <commit> | rollback [--with-database] | maintenance ..."
+    is_sha "$cmd" || die "usage: emdad-staging <40-hex commit> | status | logs [service] | approve <commit> | rollback [--with-database] | lira-check | maintenance ..."
     deploy "$cmd" ;;
 esac

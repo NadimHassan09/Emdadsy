@@ -545,14 +545,24 @@ describe('tool loop limits', () => {
 });
 
 describe('system prompt: money and formatting rules', () => {
-  it('says COD, fees and settlements are USD only and never another currency', () => {
+  // D-160, D-184: the rule was "USD only"; now COD is in the order's currency.
+  it("says COD is in the order's currency and two currencies are never added", () => {
     const { svc } = setup();
-    const p = svc.buildSystemPrompt(superAdmin, 'en', null, 0);
-    expect(p).toContain('COD, fees and settlements are always USD only');
-    expect(p).toContain('There is no other COD currency');
-    expect(p).toContain('A currency column on COD or settlement data always means USD');
-    expect(p).toContain('Never say COD can be in another currency');
-    expect(p).toContain('SYP exists only in carrier costs');
+    for (const user of [superAdmin, owner]) {
+      const p = svc.buildSystemPrompt(user, 'en', null, 0);
+      expect(p).toContain("COD is in the order's currency, USD or SYP");
+      expect(p).toContain('never add two currencies');
+      expect(p).toContain('give one amount per currency');
+      expect(p).toContain('fees of a SYP order are on its settlement');
+      expect(p).not.toMatch(/USD only|There is no other COD currency/);
+    }
+  });
+
+  it('tells everyone but a super admin that dollars and profit of SYP orders are not for them', () => {
+    const { svc } = setup();
+    const rule = 'Only a super admin sees dollar prices, carrier cost and profit of SYP orders';
+    expect(svc.buildSystemPrompt({ ...superAdmin, role: UserRole.wh_manager }, 'en', null, 0)).toContain(`${rule}: this user is not one`);
+    expect(svc.buildSystemPrompt(superAdmin, 'en', null, 0)).toContain(`${rule}: this user is one`);
   });
 
   it('asks for simple Markdown and forbids LaTeX, HTML, images and links', () => {

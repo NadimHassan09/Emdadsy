@@ -92,6 +92,10 @@ async function statusEvent(
   });
 }
 
+/** Part of a weighed line can come out uneven; a lira COD stays whole. */
+const wholeInLira = (amount: Prisma.Decimal, currency: string) =>
+  currency === 'SYP_NEW' ? amount.toDecimalPlaces(0, Prisma.Decimal.ROUND_HALF_UP) : amount;
+
 /** The old client ledger still mirrors pending COD until it is retired (D-001, Milestone 13). */
 function ledgerAmount(rec: { accountAmount: Prisma.Decimal | null; currency: string; originalAmount: Prisma.Decimal }) {
   return rec.accountAmount ?? (isSyrianPound(rec.currency) ? new Prisma.Decimal(0) : rec.originalAmount);
@@ -214,7 +218,7 @@ export async function applyReturnAdjustmentInTx(
     throw new Error('This COD order has no COD record, so the return cannot lower it. Generate the COD first.');
   }
   if (LOCKED.includes(rec.status)) throw new CodLockedError(rec.status);
-  const signed = params.amount.isPositive() ? params.amount.negated() : params.amount;
+  const signed = wholeInLira(params.amount.isPositive() ? params.amount.negated() : params.amount, rec.currency);
   await tx.codAdjustment.create({
     data: {
       codRecordId: rec.id,

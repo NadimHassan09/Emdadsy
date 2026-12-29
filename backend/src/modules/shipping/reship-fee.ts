@@ -3,7 +3,10 @@ import { Prisma } from '@prisma/client';
 import { AuthPrincipal } from '../../common/auth/current-user.types';
 import { FINANCE_AUDIT_ACTIONS, recordFinanceAudit } from '../../common/finance/finance-audit';
 import { resolveOpenMissingValue } from '../finance/missing-values/missing-values.service';
+import { applyOrderEditMoney } from '../settlements/order-edit-money';
 import { SHIPPING_FEE_FIELD } from './shipping-fee.service';
+
+const RESHIP_REASON = 'Re-ship fee added: one more shipping attempt';
 
 /**
  * D-138 (A2.2): the client shipping fee is charged per shipping attempt. When a returned order is
@@ -39,7 +42,11 @@ export function decideReshipFee(order: {
   return { add: true, attemptFee: attempt, newFee: current.add(attempt) };
 }
 
-/** Adds one attempt's fee inside the rollback transaction, with the finance audit row and an order event. */
+/**
+ * Adds one attempt's fee inside the rollback transaction, with the finance audit row and an order event.
+ * D-151: the settlement the order is on follows; after payment the fee goes to the client's next one.
+ * The caller locks that settlement, then the order, before it changes anything.
+ */
 export async function addReshipFeeInTx(
   tx: Prisma.TransactionClient,
   params: { omsOrderId: string; omsReturnId: string; actor: AuthPrincipal },
@@ -105,9 +112,17 @@ export async function addReshipFeeInTx(
     resourceType: 'oms_order',
     resourceId: order.id,
     companyId: order.companyId,
-    reason: 'Re-ship fee added: one more shipping attempt',
+    reason: RESHIP_REASON,
     before: { shippingFee: previousFee.toFixed(2), fixedAt: order.clientShippingRateAppliedAt?.toISOString() ?? null },
     after: { shippingFee: decision.newFee.toFixed(2), mode: 'reship' },
+  });
+  await applyOrderEditMoney(tx, params.actor, {
+    sourceType: 'oms_order',
+    sourceId: order.id,
+    companyId: order.companyId,
+    orderNumber: order.orderNumber,
+    shippingFee: { before: previousFee, after: decision.newFee },
+    reason: RESHIP_REASON,
   });
   await resolveOpenMissingValue(tx, {
     entityType: 'oms_order',

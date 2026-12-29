@@ -2,13 +2,15 @@ import ExcelJS from 'exceljs';
 
 import hierarchyJson from '../../../data/syria-locations/syria-address-hierarchy.json';
 import { excelColumnLetter } from './excel-column-letter';
+import { outsideCode, type OrderCurrency } from '../../../common/money/order-currency';
 import {
+  OMS_CURRENCY_TEMPLATE_VERSION,
   OMS_TEMPLATE_FILENAME,
   OMS_TEMPLATE_STAMP,
   OMS_TEMPLATE_STAMP_SHEET,
   OMS_TEMPLATE_VERSION,
 } from './oms-import-template-stamp';
-import { OMS_TEMPLATE_COLUMNS, OMS_TEMPLATE_HEADER_ROW, type OmsTemplateColumnKey } from './oms-import-template.columns';
+import { OMS_TEMPLATE_COLUMNS, OMS_TEMPLATE_HEADER_ROW, omsTemplateColumns, type OmsTemplateColumnKey } from './oms-import-template.columns';
 
 /**
  * M2-04 — the online-orders Excel template a trader downloads.
@@ -139,24 +141,26 @@ function addLists(
   return { governorateCount: governorates.length, cityCount, areaCount: areaRow - 1 };
 }
 
-function drawHeader(ws: ExcelJS.Worksheet): void {
+function drawHeader(ws: ExcelJS.Worksheet, currency: OrderCurrency): void {
+  const columns = omsTemplateColumns(currency);
   ws.getRow(1).height = 22;
-  ws.getRow(OMS_TEMPLATE_HEADER_ROW).height = 32;
+  // The lira price heading has two lines.
+  ws.getRow(OMS_TEMPLATE_HEADER_ROW).height = currency === 'SYP_NEW' ? 38 : 32;
   // Column styles first: ExcelJS copies a column style onto every existing cell in it.
-  OMS_TEMPLATE_COLUMNS.forEach((f, i) => {
+  columns.forEach((f, i) => {
     const col = ws.getColumn(i + 1);
     col.width = f.width;
     col.font = { name: FONT, size: 11, color: { argb: f.kind === 'auto' ? C.muted : C.ink }, italic: f.kind === 'auto' };
     col.alignment = { vertical: 'middle', horizontal: align(f.kind), indent: align(f.kind) === 'left' ? 1 : 0 };
     if (f.kind === 'text') col.numFmt = '@';
-    if (f.kind === 'money') col.numFmt = '#,##0.00';
+    if (f.kind === 'money') col.numFmt = currency === 'SYP_NEW' ? '#,##0' : '#,##0.00';
     if (f.kind === 'number' || f.kind === 'date') col.numFmt = '0';
     if (f.kind === 'auto') col.fill = solid(C.autoFill);
   });
   // Section band.
   let start = 1;
   const sections: Array<{ title: string; count: number }> = [];
-  for (const f of OMS_TEMPLATE_COLUMNS) {
+  for (const f of columns) {
     const last = sections[sections.length - 1];
     if (last && last.title === f.section) last.count++;
     else sections.push({ title: f.section, count: 1 });
@@ -175,7 +179,7 @@ function drawHeader(ws: ExcelJS.Worksheet): void {
     start = end + 1;
   }
   // Column headers.
-  OMS_TEMPLATE_COLUMNS.forEach((f, i) => {
+  columns.forEach((f, i) => {
     const h = ws.getCell(OMS_TEMPLATE_HEADER_ROW, i + 1);
     h.value = f.required
       ? {
@@ -187,13 +191,18 @@ function drawHeader(ws: ExcelJS.Worksheet): void {
       : f.label;
     h.font = { name: FONT, size: 11, bold: true, italic: false, color: { argb: f.required ? C.ink : C.muted } };
     h.fill = solid(C.headerFill);
-    h.alignment = { vertical: 'middle', horizontal: align(f.kind), indent: align(f.kind) === 'left' ? 1 : 0 };
+    h.alignment = {
+      vertical: 'middle',
+      horizontal: align(f.kind),
+      indent: align(f.kind) === 'left' ? 1 : 0,
+      ...(f.label.includes('\n') ? { wrapText: true } : {}),
+    };
     h.border = { bottom: { style: 'medium', color: { argb: C.brand } }, right: thin };
     h.note = `${f.required ? 'Required.' : 'Optional.'} ${f.what}\n\n${f.ar}`;
   });
 }
 
-function addRules(orders: ExcelJS.Worksheet, hasProducts: boolean): void {
+function addRules(orders: ExcelJS.Worksheet, hasProducts: boolean, currency: OrderCurrency): void {
   const range = (key: OmsTemplateColumnKey) => `${COL[key]}${FIRST}:${COL[key]}${LAST}`;
   const stop = (errorTitle: string, error: string) => ({
     showErrorMessage: true,
@@ -233,12 +242,18 @@ function addRules(orders: ExcelJS.Worksheet, hasProducts: boolean): void {
     formulae: [0],
     ...stop('Quantity', 'Quantity must be a number above 0.\nالكمية رقم أكبر من صفر.'),
   });
+  const lira = currency === 'SYP_NEW';
   rules.add(range('unit_price'), {
-    type: 'decimal',
+    type: lira ? 'whole' : 'decimal',
     operator: 'greaterThanOrEqual',
     allowBlank: true,
     formulae: [0],
-    ...stop('Unit price', 'Price must be a number, 0 or more.\nالسعر رقم صفر أو أكثر.'),
+    ...stop(
+      'Unit price',
+      lira
+        ? 'The price is in new Syrian pounds: a whole number, 0 or more.\nالسعر بالليرة السورية الجديدة: رقم صحيح بدون كسور.'
+        : 'Price must be a number, 0 or more.\nالسعر رقم صفر أو أكثر.',
+    ),
   });
   rules.add(range('recipient_phone'), {
     type: 'custom',
@@ -313,7 +328,7 @@ function addRules(orders: ExcelJS.Worksheet, hasProducts: boolean): void {
   });
 }
 
-function addGuide(guide: ExcelJS.Worksheet, hasProducts: boolean): void {
+function addGuide(guide: ExcelJS.Worksheet, hasProducts: boolean, currency: OrderCurrency): void {
   const W = { col: 18, req: 11, what: 62, ex: 22, ar: 46 };
   [2, W.col, W.req, W.what, W.ex, W.ar].forEach((w, i) => (guide.getColumn(i + 1).width = w));
   const put = (addr: string, value: ExcelJS.CellValue, font: Partial<ExcelJS.Font> = {}, alignment: Partial<ExcelJS.Alignment> = {}) => {
@@ -381,11 +396,11 @@ function addGuide(guide: ExcelJS.Worksheet, hasProducts: boolean): void {
     };
   });
   guide.getRow(r).height = 26;
-  for (const f of OMS_TEMPLATE_COLUMNS) {
+  for (const f of omsTemplateColumns(currency)) {
     r++;
     const what = f.key === 'sku' && !hasProducts ? 'Add your products in EMDAD first, then download this template again.' : f.what;
     const example = f.key === 'ship_year' ? String(new Date().getFullYear() + 1) : f.example;
-    const cells = [f.label, f.required ? 'Yes' : f.kind === 'auto' ? 'Auto' : 'No', what, example, f.ar];
+    const cells = [f.label.split('\n')[0]!, f.required ? 'Yes' : f.kind === 'auto' ? 'Auto' : 'No', what, example, f.ar];
     cells.forEach((v, i) => {
       const cell = guide.getCell(r, i + 2);
       cell.value = v;
@@ -409,6 +424,7 @@ function addGuide(guide: ExcelJS.Worksheet, hasProducts: boolean): void {
     'Upload this file as it is. Other files, CSV files and older versions of this template are not accepted.',
     'Pick governorate, then city, then neighborhood. Each list only shows what belongs to the one before it.',
     'Do not rename the column headers or the sheets, and do not copy the rows into another file.',
+    ...(currency === 'SYP_NEW' ? ['Prices in this file are in new Syrian pounds. Do not copy dollar prices from an older file.'] : []),
   ]) {
     r++;
     put(`B${r}`, `•  ${t}`);
@@ -416,7 +432,8 @@ function addGuide(guide: ExcelJS.Worksheet, hasProducts: boolean): void {
   }
 }
 
-function addExample(example: ExcelJS.Worksheet, products: TemplateProduct[], nextYear: number): void {
+function addExample(example: ExcelJS.Worksheet, products: TemplateProduct[], nextYear: number, currency: OrderCurrency): void {
+  const [first, second] = currency === 'SYP_NEW' ? [1500, 800] : [12.5, 8];
   const [p1, p2, p3] = [0, 1, 2].map((i) => products[i] ?? products[0] ?? SAMPLE_PRODUCTS[i]!);
   const base = {
     recipient_name: 'أحمد علي',
@@ -428,8 +445,8 @@ function addExample(example: ExcelJS.Worksheet, products: TemplateProduct[], nex
     payment_method: 'COD',
   };
   const rows: Array<Partial<Record<OmsTemplateColumnKey, string | number>>> = [
-    { ...base, order_ref: 'A-1042', sku: p1!.sku, product_name: p1!.name, quantity: 2, unit_price: 12.5 },
-    { ...base, order_ref: 'A-1042', sku: p2!.sku, product_name: p2!.name, quantity: 1, unit_price: 8 },
+    { ...base, order_ref: 'A-1042', sku: p1!.sku, product_name: p1!.name, quantity: 2, unit_price: first },
+    { ...base, order_ref: 'A-1042', sku: p2!.sku, product_name: p2!.name, quantity: 1, unit_price: second },
     {
       ...base,
       recipient_name: 'سارة حسن',
@@ -463,7 +480,7 @@ function addExample(example: ExcelJS.Worksheet, products: TemplateProduct[], nex
   example.getRow(tipRow).height = 34;
 }
 
-export async function buildOmsImportTemplateXlsx(products: TemplateProduct[]): Promise<{
+export async function buildOmsImportTemplateXlsx(products: TemplateProduct[], currency: OrderCurrency = 'USD'): Promise<{
   filename: string;
   buffer: Buffer;
   meta: { governorateCount: number; cityCount: number; areaCount: number };
@@ -498,9 +515,9 @@ export async function buildOmsImportTemplateXlsx(products: TemplateProduct[]): P
   wb.views = [{ x: 0, y: 0, width: 20000, height: 12000, firstSheet: 0, activeTab: 1, visibility: 'visible' }];
 
   const meta = addLists(wb, products, [thisYear, thisYear + 1]);
-  drawHeader(orders);
-  drawHeader(example);
-  addRules(orders, products.length > 0);
+  drawHeader(orders, currency);
+  drawHeader(example, currency);
+  addRules(orders, products.length > 0, currency);
   orders.pageSetup = {
     orientation: 'landscape',
     fitToPage: true,
@@ -508,14 +525,16 @@ export async function buildOmsImportTemplateXlsx(products: TemplateProduct[]): P
     fitToHeight: 0,
     printTitlesRow: `1:${OMS_TEMPLATE_HEADER_ROW}`,
   };
-  addGuide(guide, products.length > 0);
-  addExample(example, products, thisYear + 1);
+  addGuide(guide, products.length > 0, currency);
+  addExample(example, products, thisYear + 1, currency);
 
   const mark = wb.addWorksheet(OMS_TEMPLATE_STAMP_SHEET, { state: 'veryHidden' });
   mark.getCell('A1').value = 'stamp';
   mark.getCell('B1').value = OMS_TEMPLATE_STAMP;
   mark.getCell('A2').value = 'version';
-  mark.getCell('B2').value = OMS_TEMPLATE_VERSION;
+  mark.getCell('B2').value = currency === 'USD' ? OMS_TEMPLATE_VERSION : OMS_CURRENCY_TEMPLATE_VERSION;
+  mark.getCell('A3').value = 'currency';
+  mark.getCell('B3').value = outsideCode(currency);
 
   const buffer = Buffer.from(await wb.xlsx.writeBuffer());
   return { filename: OMS_TEMPLATE_FILENAME, buffer, meta };

@@ -1,4 +1,5 @@
 import { statusLabel } from '../../../../shared/design-system-next/lib/statusMeta';
+import { currencyMark, formCurrency } from '../../../../shared/lib/order-form-currency';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactElement, type ReactNode } from 'react';
 
@@ -10,6 +11,7 @@ import { QK } from '../../constants/query-keys';
 import { useToast } from '../ToastProvider';
 import { useAuth } from '../../auth/AuthContext';
 import { canSeeMoney } from '../../lib/rbac';
+import { shippingFeeText } from '../../lib/order-money-cell';
 import { tr, isArabicUi } from '../../lib/ui-text';
 
 type TabId = 'order' | 'customer' | 'financial' | 'shipment' | 'allocation' | 'timeline';
@@ -122,7 +124,7 @@ export function OutboundOmsPanel({
         <dl className="ed-facts">
           <Field label={tr('Client reference', 'مرجع العميل')} value={order.clientReference ?? '—'} />
           <Field label={tr('Payment', 'الدفع')} value={order.paymentMethod ?? '—'} />
-          <Field label={tr('Currency', 'العملة')} value={order.currency ?? '—'} />
+          <Field label={tr('Currency', 'العملة')} value={order.currency ? currencyMark(formCurrency(order.currency), isArabicUi()) : '—'} />
           <Field label={tr('Notes', 'ملاحظات')} value={order.notes ? <span style={{ whiteSpace: 'pre-wrap' }}>{order.notes}</span> : '—'} />
         </dl>
       )}
@@ -155,7 +157,7 @@ export function OutboundOmsPanel({
         <div className="ed-stack">
           <dl className="ed-facts">
             <Field label={tr('Subtotal', 'المجموع الفرعي')} value={order.subtotal ?? '—'} />
-            <Field label={tr('Shipping', 'الشحن')} value={order.shippingFee ?? '—'} />
+            <Field label={tr('Shipping', 'الشحن')} value={order.currency === 'SYP_NEW' ? shippingFeeText(order, isArabicUi()) : (order.shippingFee ?? '—')} />
             <Field label={tr('COD amount', 'مبلغ الدفع عند الاستلام')} value={order.codAmount ?? '—'} />
             <Field label={tr('COD status', 'حالة الدفع عند الاستلام')} value={(isArabicUi() && order.codStatus ? statusLabel(order.codStatus, true) : order.codStatus) ?? '—'} />
           </dl>

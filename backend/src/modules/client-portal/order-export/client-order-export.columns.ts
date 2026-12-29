@@ -2,6 +2,7 @@ import { expandLegacyTotalColumns } from '../../oms/admin-order-export.columns';
 
 /**
  * Client Portal — exportable columns (must match what the client can see in UI).
+ * No tracking number: it is the carrier's, and the client never learns of the carrier. An old saved choice of it is ignored.
  */
 
 export type ClientExportColumnDef = {
@@ -23,11 +24,12 @@ export const CLIENT_OMS_EXPORT_COLUMNS: ClientExportColumnDef[] = [
   // Owner 2026-12-16: COD and EMDAD's shipping fee are separate (the old "Total" added the fee to the COD).
   { id: 'cod_amount', labelEn: 'COD amount', labelAr: 'مبلغ التحصيل (COD)' },
   { id: 'shipping_fee', labelEn: 'EMDAD shipping fee', labelAr: 'أجور شحن إمداد' },
+  // D-181: only a SYP order has a state; a dollar order leaves it empty.
+  { id: 'shipping_fee_state', labelEn: 'Shipping fee: estimate or final', labelAr: 'أجور الشحن: تقديرية أو نهائية' },
   { id: 'product_name', labelEn: 'Product name', labelAr: 'اسم المنتج' },
   { id: 'product_weight', labelEn: 'Product weight (kg)', labelAr: 'وزن المنتج (كغ)' },
   { id: 'currency', labelEn: 'Currency', labelAr: 'العملة' },
   { id: 'payment_method', labelEn: 'Payment method', labelAr: 'طريقة الدفع' },
-  { id: 'tracking_number', labelEn: 'Tracking number', labelAr: 'رقم التتبع' },
   { id: 'warehouse_status', labelEn: 'Warehouse status', labelAr: 'حالة المستودع' },
   { id: 'incomplete', labelEn: 'Incomplete', labelAr: 'غير مكتمل' },
   { id: 'created_at', labelEn: 'Created', labelAr: 'تاريخ الإنشاء' },
@@ -57,7 +59,6 @@ export const CLIENT_OUTBOUND_EXPORT_COLUMNS: ClientExportColumnDef[] = [
   { id: 'destination', labelEn: 'Destination', labelAr: 'الوجهة' },
   { id: 'recipient_name', labelEn: 'Recipient', labelAr: 'المستلم' },
   { id: 'required_ship_date', labelEn: 'Required ship date', labelAr: 'تاريخ الشحن المطلوب' },
-  { id: 'tracking_number', labelEn: 'Tracking number', labelAr: 'رقم التتبع' },
   { id: 'lines', labelEn: 'Lines', labelAr: 'البنود' },
   { id: 'product_name', labelEn: 'Product name', labelAr: 'اسم المنتج' },
   { id: 'product_weight', labelEn: 'Product weight (kg)', labelAr: 'وزن المنتج (كغ)' },

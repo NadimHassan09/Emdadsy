@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { newApi, login, auth, itemsOf, unwrap } from '../../lib/api';
+import { currencyLeaks } from '../../lib/client-money';
 import { note, blocked } from '../../lib/tags';
 
 /**
@@ -44,18 +45,19 @@ test.describe('SYS money invariants', () => {
     expect(bad).toEqual([]);
   });
 
-  test('[SYS-CUR-001] client-facing responses never expose SYP amounts or currency codes @blocking @P0', async () => {
-    note('S: owner 15 Nov A-03 (USD only for clients)', 'no "SYP"/"syp"/"ل.س" in client finance/invoice/order payloads');
+  test('[SYS-CUR-001] a shop reads each order in its own currency: a lira order without dollars or a rate, a dollar order without SYP (D-160) @blocking @P0', async () => {
+    note('S: D-160, D-169 (before: owner 15 Nov A-03, USD only for clients)', 'no leak in the shop answers; every address answers');
     const api = await newApi();
     const t = await login(api, 'CLIENTADMIN');
     if (!t) blocked('QA_CLIENTADMIN_* not set');
     const leaks: string[] = [];
-    for (const p of ['client/finances/summary', 'client/billing/invoices', 'client/ecommerce-orders?limit=50', 'client/cod-reports']) {
+    for (const p of ['client/oms/orders?limit=50', 'client/oms/cod-report', 'client/billing/summary', 'client/billing/invoices']) {
       const r = await api.get(p, { headers: auth(t!) });
-      if (r.status() >= 400) continue;
-      if (/\bSYP\b|ل\.س|new_syp/i.test(await r.text())) leaks.push(p);
+      // An address that does not answer was skipped before, so three of the four were never checked.
+      if (r.status() >= 400) leaks.push(`${p}: answered ${r.status()}, so it was not checked`);
+      else leaks.push(...currencyLeaks(unwrap(await r.json())).map((x) => `${p} ${x}`));
     }
-    expect(leaks, 'client endpoints leaking SYP').toEqual([]);
+    expect(leaks.slice(0, 20), 'what a shop must not read').toEqual([]);
   });
 
   test('[SYS-ORD-001] OMS orders: recipient COD never includes the shipping fee when payer = sender @blocking @P0', async () => {

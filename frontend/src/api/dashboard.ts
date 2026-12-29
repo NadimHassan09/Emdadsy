@@ -100,8 +100,10 @@ export type DashboardOmsStats = {
   cancelled: number;
   /** M1-01 (D-127): Out for delivery orders with at least one failed attempt (not a status). */
   outForDeliveryFailedAttempt: number;
+  /** Dollars only; `byCurrency` has one row per currency (D-184). */
   codPendingAmount: string;
   codCollectedAmount: string;
+  byCurrency?: Array<{ currency: string; codPendingAmount?: string; codCollectedAmount?: string }>;
 };
 
 export type DashboardDailyPoint = {

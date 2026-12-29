@@ -1,8 +1,10 @@
-import { isSyrianPound } from '../../common/money/currency';
 import { readManagedUsdToSypRate } from '../financial/account-currency';
-import { carrierPriceCurrency, carrierSypUnit } from './carrier-currency';
-import { toComparableUsd } from './currency-conversion';
+import { totalsByCurrency } from '../../common/money/currency-totals';
+import { carrierPriceCurrency } from './carrier-currency';
+import { FX_SOURCE_NONE } from './currency-conversion';
 import { carrierConstraintViolation } from './carrier-constraints';
+import { codForCarrier } from './carrier-money';
+import { assertCollectionChoice } from './cod-collection';
 import {
   BadRequestException,
   Injectable,
@@ -28,7 +30,9 @@ import {
 } from './bulk-shipping.eligibility';
 import {
   BULK_SHIPPING_CONCURRENCY,
+  isRetiredCarrier,
   MANUAL_SHIPPING_CODE,
+  RETIRED_CARRIER_MESSAGE,
 } from './shipping.constants';
 import { ShippingProviderRegistry } from './shipping-provider.registry';
 import { bulkSelectionPatch } from './bulk-shipping.selection';
@@ -68,6 +72,14 @@ type PreviewLine = {
   codCurrency: string | null;
   supportedCodCurrencies: string[];
 };
+
+/** What the chosen prices come to: a line per currency, and one number only when there is one currency. */
+export function estimateTotals(prices: Array<{ price: Prisma.Decimal | number | null | undefined; currency: string | null | undefined }>) {
+  const known = prices.filter((p) => p.price != null && Number.isFinite(Number(p.price)));
+  const estimatedTotals = totalsByCurrency(known.map((p) => ({ currency: carrierPriceCurrency(null, p.currency), amount: new Prisma.Decimal(p.price!) })));
+  const only = estimatedTotals.length === 1 ? estimatedTotals[0] : null;
+  return { estimatedTotals, estimatedTotalCost: only ? Number(only.amount) : null, estimatedCurrency: only?.currency ?? null };
+}
 
 @Injectable()
 export class BulkShippingService {
@@ -150,6 +162,8 @@ export class BulkShippingService {
    */
   async preview(outboundOrderIds: string[]): Promise<{
     lines: PreviewLine[];
+    /** D-168: one estimate per currency. The single total is set only when all prices are in one currency. */
+    estimatedTotals: Array<{ currency: string; amount: string }>;
     estimatedTotalCost: number | null;
     estimatedCurrency: string | null;
     selectableProviders: Array<{
@@ -174,6 +188,9 @@ export class BulkShippingService {
       (p) => p.code !== MANUAL_SHIPPING_CODE && p.connected && p.supportsQuote,
     );
 
+    // Dollars and lira are compared by the managed rate only; without one nothing is recommended across them.
+    const managed = await readManagedUsdToSypRate(this.prisma);
+    const comparison = { usdToSypRate: managed?.rate ?? 0, source: managed?.source ?? FX_SOURCE_NONE, timestamp: new Date().toISOString() };
     const lines: PreviewLine[] = [];
     for (const order of orders) {
       const quotes: PreviewQuote[] = [];
@@ -188,6 +205,7 @@ export class BulkShippingService {
           price: q.price,
           currency: q.currency,
         })),
+        comparison,
       );
 
       const selectedProviderCode = resolveBulkProviderSelection({
@@ -220,7 +238,9 @@ export class BulkShippingService {
         selectedProviderCode,
         recommendationNote: recommended
           ? null
-          : 'No automatic recommendation available',
+          : quotes.length > 0
+            ? 'Prices are in dollars and in lira, and no exchange rate is set, so none is recommended. / الأسعار بالدولار وبالليرة ولا يوجد سعر صرف، لذلك لا يوجد اقتراح.'
+            : 'No automatic recommendation available / لا يوجد اقتراح تلقائي',
         labelDeliveryHint:
           adapterCaps?.labelDelivery === 'api'
             ? 'Available to print (carrier API)'
@@ -241,39 +261,8 @@ export class BulkShippingService {
       });
     }
 
-    const priced = lines.filter((l) => l.recommendedPrice != null);
-    // Recommended prices come in different currencies (dollar, new or old pound): add them in USD.
-    const managedRate = await readManagedUsdToSypRate(this.prisma);
-    const fxSnapshot = { usdToSypRate: managedRate?.rate ?? 0, source: managedRate?.source ?? 'none', timestamp: new Date().toISOString() };
-    const canTotalInUsd = priced.every(
-      (l) => !isSyrianPound(l.recommendedCurrency) || fxSnapshot.usdToSypRate > 0,
-    );
-    const currency = canTotalInUsd ? 'USD' : (priced.find((l) => l.recommendedCurrency)?.recommendedCurrency ?? null);
-    const estimatedTotalCost =
-      priced.length === 0
-        ? null
-        : canTotalInUsd
-          ? Math.round(
-              priced.reduce(
-                (sum, l) =>
-                  sum +
-                  toComparableUsd(
-                    l.recommendedPrice ?? 0,
-                    l.recommendedCurrency ?? 'USD',
-                    fxSnapshot,
-                    carrierSypUnit(l.recommendedProviderCode),
-                  ),
-                0,
-              ) * 100,
-            ) / 100
-          : priced.reduce((sum, l) => sum + (l.recommendedPrice ?? 0), 0);
-
-    return {
-      lines,
-      estimatedTotalCost,
-      estimatedCurrency: currency,
-      selectableProviders,
-    };
+    const totals = estimateTotals(lines.map((l) => ({ price: l.recommendedPrice, currency: l.recommendedCurrency })));
+    return { lines, ...totals, selectableProviders };
   }
 
   /**
@@ -298,23 +287,17 @@ export class BulkShippingService {
     this.assertAllEligible(orders, uniqueIds);
     const byId = new Map(orders.map((o) => [o.id, o]));
 
-    let estimatedTotal = 0;
-    let estimatedCurrency: string | null = null;
-    let hasEstimate = false;
-
     for (const item of items) {
       const code = item.providerCode.trim().toUpperCase();
+      if (isRetiredCarrier(code)) throw new BadRequestException(RETIRED_CARRIER_MESSAGE);
       if (code !== MANUAL_SHIPPING_CODE && !this.registry.has(code)) {
         throw new BadRequestException(`Unsupported shipping provider: ${code}`);
       }
-      if (item.quotedPrice != null && Number.isFinite(Number(item.quotedPrice))) {
-        estimatedTotal += Number(item.quotedPrice);
-        hasEstimate = true;
-        if (item.quotedCurrency) estimatedCurrency = item.quotedCurrency;
-      }
-      if (!byId.has(item.outboundOrderId)) {
+      const order = byId.get(item.outboundOrderId);
+      if (!order) {
         throw new BadRequestException(`Order not found: ${item.outboundOrderId}`);
       }
+      if (item.codCollectionCurrency?.trim()) assertCollectionChoice(order.omsOrder?.currency ?? order.currency);
     }
 
     for (const item of items) {
@@ -340,12 +323,13 @@ export class BulkShippingService {
       }
     }
 
+    const { estimatedTotalCost, estimatedCurrency } = estimateTotals(items.map((i) => ({ price: i.quotedPrice, currency: i.quotedCurrency })));
     const job = await this.prisma.bulkShippingJob.create({
       data: {
         status: BulkShippingJobStatus.pending,
         triggeredByUserId: userId,
         totalCount: items.length,
-        estimatedTotalCost: hasEstimate ? estimatedTotal : null,
+        estimatedTotalCost,
         estimatedCurrency,
         items: {
           create: items.map((item) => ({
@@ -986,6 +970,9 @@ export class BulkShippingService {
       shippingWeightKg: Prisma.Decimal | null;
       shippingDeliveryType: string | null;
       shippingPickupType: string | null;
+      codAmount?: Prisma.Decimal | null;
+      currency?: string | null;
+      omsOrder?: { codAmount: Prisma.Decimal | null; currency: string | null } | null;
     },
     providerCode: string,
   ): Promise<PreviewQuote | null> {
@@ -1019,8 +1006,17 @@ export class BulkShippingService {
 
       const provider = await this.prisma.shippingProvider.findUnique({
         where: { code: providerCode },
-        select: { name: true },
+        select: { name: true, liraCodAllowed: true },
       });
+      // D-168: an option that would be refused for its COD is not recommended. Prepaid orders have no COD here.
+      const cod = codForCarrier({
+        providerCode,
+        courierName: `${result.serviceName ?? ''} ${provider?.name ?? ''}`,
+        codAmount: order.omsOrder?.codAmount ?? order.codAmount ?? null,
+        orderCurrency: order.omsOrder?.currency ?? order.currency ?? null,
+        liraAllowed: provider?.liraCodAllowed ?? null,
+      });
+      if (!cod.ok) return null;
 
       const deliveryType = result.effectiveDeliveryType ?? order.shippingDeliveryType;
       return {
@@ -1109,6 +1105,7 @@ export class BulkShippingService {
       progressPercent: job.progressPercent,
       estimatedTotalCost: job.estimatedTotalCost?.toString() ?? null,
       estimatedCurrency: job.estimatedCurrency,
+      estimatedTotals: estimateTotals(job.items.map((i) => ({ price: i.quotedPrice, currency: i.quotedCurrency }))).estimatedTotals,
       errorMessage: job.errorMessage,
       startedAt: job.startedAt?.toISOString() ?? null,
       completedAt: job.completedAt?.toISOString() ?? null,

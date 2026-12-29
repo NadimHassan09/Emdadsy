@@ -43,7 +43,7 @@ export function createFatih(store) {
       return { shipping_fee: { amount: null, currency: 'SYP' }, pending_manual_pricing: true, manual_pricing_reasons: ['weight_over_limit'], breakdown: { currency: 'SYP' }, expected_delivery: { available: false, label: null, average_days: null } };
     }
     const base = city.id === 1 ? 12000 : 20000;
-    const total = Math.round(base * (1 + (w.surcharge_percentage || 0) / 100) * (1 + (s.surcharge_percentage || 0) / 100) / 100) * 100;
+    const total = Math.round(base * (1 + (w.surcharge_percentage || 0) / 100) * (1 + (s.surcharge_percentage || 0) / 100) / 100); // D-160: SYP is the new lira
     return { shipping_fee: { amount: total, currency: 'SYP' }, pending_manual_pricing: false, manual_pricing_reasons: [], breakdown: { currency: 'SYP', base_fee: base, total }, expected_delivery: { available: true, label: city.id === 1 ? 'خلال يوم' : '2-3 أيام', average_days: city.id === 1 ? 1 : 2.5 } };
   }
 

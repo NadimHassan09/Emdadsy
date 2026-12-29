@@ -1,4 +1,5 @@
-import { isSyrianPound } from '../../../../common/money/currency';
+import { isSyrianPound, wireCurrencyCode } from '../../../../common/money/currency';
+import { CodRefusedError, codForCarrier } from '../../carrier-money';
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 
 import type {
@@ -638,15 +639,17 @@ export class SilaSyAdapter implements ShippingProvider {
     };
 
     const fetchMergedQuotes = async (p: string, d: string): Promise<SilaCourier[]> => {
-      const [usdRes, defaultRes] = await Promise.all([
+      const preferSyp = isSyrianPound(input.currency);
+      const [usdRes, asked] = await Promise.all([
         fetchQuoteSingle(p, d, 'USD'),
-        fetchQuoteSingle(p, d, undefined),
+        fetchQuoteSingle(p, d, preferSyp ? 'SYP' : undefined),
       ]);
+      // Sila's own answer, which is usually in lira, when it does not accept the question for lira prices.
+      const defaultRes = preferSyp && asked.couriers.length === 0 ? await fetchQuoteSingle(p, d, undefined) : asked;
 
       if (usdRes.areaId) resolvedAreaId = usdRes.areaId;
       if (defaultRes.areaId && !resolvedAreaId) resolvedAreaId = defaultRes.areaId;
 
-      const preferSyp = isSyrianPound(input.currency);
       const courierMap = new Map<string, SilaCourier>();
 
       // Populate secondary currency first, then overwrite with preferred currency
@@ -1031,13 +1034,23 @@ export class SilaSyAdapter implements ShippingProvider {
       (pickup?.city ?? '').trim() || (pickup?.neighborhood ?? '').trim() || pickupProvince;
     const pickupAddress = pickup?.address?.trim() || '';
 
+    const codCurrency = wireCurrencyCode(input.currency, 'USD').toUpperCase();
     const quotedCourier = await this.lookupQuotedCourier(
       credentials,
       courierId,
       province,
       district,
-      (input.currency ?? 'USD').trim().toUpperCase(),
+      codCurrency,
     );
+    // D-168: only this live answer names a courier we did not know before, e.g. one that collects dollars only.
+    const cod = codForCarrier({
+      providerCode: this.code,
+      courierName: quotedCourier?.name,
+      codAmount: input.codAmount,
+      orderCurrency: codCurrency === 'SYP' ? 'SYP_NEW' : 'USD',
+      liraAllowed: true,
+    });
+    if (!cod.ok) throw new CodRefusedError(cod);
     const hubResolution = resolveSilaHubOptions(
       (quotedCourier?.branches ?? [])
         .map((branch) => ({
@@ -1074,7 +1087,6 @@ export class SilaSyAdapter implements ShippingProvider {
       })?.id ?? null;
     }
 
-    const codCurrency = (input.currency ?? 'USD').trim().toUpperCase();
     const quoteCurrency = (quotedCourier?.currency ?? '').trim().toUpperCase();
 
     // Sila payload fields are observed (no checked-in OpenAPI). Do not change them from a guess.
@@ -1141,7 +1153,7 @@ export class SilaSyAdapter implements ShippingProvider {
       service_type: branchId || input.deliveryType === 'hub' ? 'pickup_at_branch' : 'home_delivery',
       pay_on_delivery: {
         amount: payOnDeliveryAmount,
-        currency: (input.currency ?? 'USD').toUpperCase(),
+        currency: codCurrency,
       },
       shipping_paid_by: shippingPaidBy,
       merchant_pays_shipping: shippingPaidBy === 'merchant',

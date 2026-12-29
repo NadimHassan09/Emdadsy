@@ -4,29 +4,22 @@
  * timed out) must never pick that cancelled one.
  */
 import { FatihCargoAdapter } from './fatih-cargo/fatih-cargo.adapter';
-import { SenaExpressAdapter } from './sena-express/sena-express.adapter';
 import { SilaSyAdapter } from './sila-sy/sila-sy.adapter';
 
 const creds = { username: 'u', password: 'p' };
 
 describe('find shipment by reference skips cancelled shipments', () => {
-  it('SENA: finds the live re-send (<ref>-R2), not the cancelled first send', async () => {
+  it('Fatih: finds the live re-send, not the canceled first send', async () => {
     const http = {
       get: jest.fn().mockResolvedValue({
         data: [
-          { id: 1, shipment_number: 'OLD-1', reference: 'OMS-1', status: 'cancelled' },
-          { id: 2, shipment_number: 'NEW-2', reference: 'OMS-1-R2', status: 'pending' },
-          { id: 3, shipment_number: 'OTHER', reference: 'OMS-10', status: 'pending' },
+          { id: 1, tracking_number: 'OLD-1', reference: 'OMS-1', status: 'canceled' },
+          { id: 2, tracking_number: 'NEW-2', reference: 'OMS-1', status: 'pending' },
+          { id: 3, tracking_number: 'OTHER', reference: 'OMS-10', status: 'pending' },
         ],
       }),
     };
-    const found = await new SenaExpressAdapter(http as never).findShipmentByReference(creds, 'OMS-1');
-    expect(found?.awb).toBe('NEW-2');
-  });
-
-  it('SENA: only a cancelled one -> nothing found', async () => {
-    const http = { get: jest.fn().mockResolvedValue({ data: [{ id: 1, shipment_number: 'OLD-1', reference: 'OMS-1', status: 'cancelled' }] }) };
-    expect(await new SenaExpressAdapter(http as never).findShipmentByReference(creds, 'OMS-1')).toBeNull();
+    expect((await new FatihCargoAdapter(http as never).findShipmentByReference(creds, 'OMS-1'))?.awb).toBe('NEW-2');
   });
 
   it('Fatih: a canceled shipment is skipped, and an unrelated first row is never taken', async () => {

@@ -1,5 +1,7 @@
-import { useMemo, useState, type ReactElement } from 'react';
-import { notificationText } from '../../../shared/design-system-next/lib/notification-text';
+import { useMemo, useState, type ReactElement, type ReactNode } from 'react';
+import { clientNotificationText } from '../../../shared/design-system-next/lib/notification-text-client';
+import { sumPerCurrency, totalTexts, type CurrencyAmount } from '../../../shared/lib/currency-totals';
+import { moneyText } from '../../../shared/lib/money-text';
 import { useLegacyMoney } from '../components/LegacyMoney';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
@@ -9,6 +11,7 @@ import { StatusBadge, Card, Alert, AdvancedFilterSection, Button, ListPageHeader
 
 import { useAuth } from '../auth/AuthContext';
 import { useClientOperationalAccess } from '../hooks/useClientOperationalAccess';
+import { isLiraOrder } from '../lib/client-order-money';
 import { isClientArabic } from '../lib/client-ui-language';
 import {
   clientNotificationHref,
@@ -104,16 +107,11 @@ function pct(part: number, total: number): string {
   return `${((part / total) * 100).toFixed(1)}%`;
 }
 
-function sumAmounts(items: Array<{ codAmount: string | null }>): number {
-  return items.reduce((acc, row) => acc + (Number(row.codAmount) || 0), 0);
-}
+type CodReport = { items: Array<{ codAmount: string | null; currency?: string | null }>; summary?: { totals?: CurrencyAmount[] } };
 
-/** The server's total for the whole filtered set; the item sum only as a fallback. */
-function codTotal(
-  data: { items: Array<{ codAmount: string | null }>; summary?: { totalCodAmount?: string } } | undefined,
-): number {
-  const n = Number(data?.summary?.totalCodAmount);
-  return Number.isFinite(n) && data?.summary?.totalCodAmount != null ? n : sumAmounts(data?.items ?? []);
+/** D-181: one total per currency, never added. The server's cover the whole filtered set; the rows only as a fallback. */
+function codTotal(data: CodReport | undefined): CurrencyAmount[] {
+  return data?.summary?.totals ?? sumPerCurrency((data?.items ?? []).map((r) => ({ currency: r.currency || 'USD', amount: Number(r.codAmount) || 0 })));
 }
 
 function formatMoney(amount: number, currency: string | null | undefined, locale: string): string {
@@ -220,7 +218,7 @@ function TopKpi({
   to,
 }: {
   label: string;
-  value: string;
+  value: ReactNode;
   hint: string;
   icon: string;
   tone: 'emerald' | 'amber' | 'slate';
@@ -305,7 +303,7 @@ function FinanceCard({
   to,
 }: {
   label: string;
-  value: string;
+  value: ReactNode;
   hint: string;
   icon: string;
   iconBg: string;
@@ -562,11 +560,6 @@ export function DashboardPage(): ReactElement {
 
   const totalOrders = statusSummaryQuery.data?.total ?? 0;
 
-  const codCurrency =
-    codCollectedQuery.data?.items.find((i) => i.currency)?.currency ||
-    codPendingQuery.data?.items.find((i) => i.currency)?.currency ||
-    'USD';
-
   // Client report 2026-12-07: only delivered orders count (the API filters them), split into
   // collected and ready to withdraw, collected but still with the courier, and already transferred.
   // The server total covers every matching row (the lists below are capped at 500 rows).
@@ -574,7 +567,14 @@ export function DashboardPage(): ReactElement {
   const collectedCod = codTotal(codCollectedQuery.data);
   // 'settled' = transferred through a settlement or paid out before settlements (both portal statuses).
   const remittedCod = codTotal(codRemittedQuery.data);
-  const totalCod = pendingCod + collectedCod + remittedCod;
+  const totalCod = sumPerCurrency([...pendingCod, ...collectedCod, ...remittedCod]);
+  // Dollars alone look as before; with SYP every amount is written with its own currency.
+  const codTexts = (totals: CurrencyAmount[]): string[] => {
+    const rows = totals.length ? totals : totalCod.length === 1 ? [{ ...totalCod[0], amount: 0 }] : [];
+    if (!rows.length) return ['0'];
+    return totalCod.every((c) => c.currency === 'USD') ? rows.map((c) => formatMoney(Number(c.amount), 'USD', locale)) : totalTexts(rows, isArabic);
+  };
+  const codLines = (totals: CurrencyAmount[]) => codTexts(totals).map((text) => <div key={text}><bdi>{text}</bdi></div>);
 
   const activityItems = useMemo(() => {
     const items: Array<{
@@ -612,8 +612,8 @@ export function DashboardPage(): ReactElement {
       items.push({
         id: `n-${n.id}`,
         kind: n.type.includes('cod') || n.type.includes('payment') ? t('Payment') : t('Order'),
-        title: notificationText(n, isArabic).title,
-        subtitle: notificationText(n, isArabic).body,
+        title: clientNotificationText(n, isArabic).title,
+        subtitle: clientNotificationText(n, isArabic).body,
         at: n.createdAt,
         href: clientNotificationHref(n),
       });
@@ -722,8 +722,8 @@ export function DashboardPage(): ReactElement {
         />
         <TopKpi
           label={t('Cash on delivery')}
-          value={formatMoney(collectedCod, codCurrency, locale)}
-          hint={`${t('Collected, with the courier')}: ${formatMoney(pendingCod, codCurrency, locale)}`}
+          value={codLines(collectedCod)}
+          hint={`${t('Collected, with the courier')}: ${codTexts(pendingCod).join(' · ')}`}
           icon="fa-money-bill-wave"
           tone="slate"
           loading={loadingCod}
@@ -1015,7 +1015,7 @@ export function DashboardPage(): ReactElement {
                         <StatusBadge status={o.status} />
                       </td>
                       <td className="px-5 py-3 text-end font-semibold tabular-nums text-text-strong">
-                        {o.total != null ? `${o.total} ${o.currency || ''}`.trim() : '—'}
+                        {o.total == null ? '—' : isLiraOrder(o.currency) ? <bdi>{moneyText(o.total, o.currency, isArabic ? 'ar' : 'en')}</bdi> : `${o.total} ${o.currency || ''}`.trim()}
                       </td>
                     </tr>
                   ))
@@ -1029,7 +1029,7 @@ export function DashboardPage(): ReactElement {
         <div className="xl:col-span-4 flex flex-col gap-3">
           <FinanceCard
             label={t('Collected, ready to withdraw')}
-            value={formatMoney(collectedCod, codCurrency, locale)}
+            value={codLines(collectedCod)}
             hint={t('Delivered, collected and ready to transfer to you')}
             icon="fa-sack-dollar"
             iconBg="bg-brand-50 dark:bg-white/5"
@@ -1040,7 +1040,7 @@ export function DashboardPage(): ReactElement {
           />
           <FinanceCard
             label={t('Total COD')}
-            value={formatMoney(totalCod, codCurrency, locale)}
+            value={codLines(totalCod)}
             hint={t('Delivered orders only')}
             icon="fa-money-bill-wave"
             iconBg="bg-brand-50 dark:bg-white/5"
@@ -1050,7 +1050,7 @@ export function DashboardPage(): ReactElement {
           />
           <FinanceCard
             label={t('Collected, with the courier')}
-            value={formatMoney(pendingCod, codCurrency, locale)}
+            value={codLines(pendingCod)}
             hint={t('Still with the courier')}
             icon="fa-truck"
             iconBg="bg-surface-sunken"
@@ -1060,7 +1060,7 @@ export function DashboardPage(): ReactElement {
           />
           <FinanceCard
             label={t('Collected and transferred')}
-            value={formatMoney(remittedCod, codCurrency, locale)}
+            value={codLines(remittedCod)}
             hint={t('Delivered, collected and already transferred to you')}
             icon="fa-building-columns"
             iconBg="bg-surface-sunken"

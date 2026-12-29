@@ -1,12 +1,14 @@
 import { useState } from 'react';
 
-import type { LineAmountField, LineAmountsBody, SettlementLine } from '../../api/settlements';
-import { reasonProblem } from '../../lib/settlements';
+import type { CalculatedField, LineAmountField, LineAmountsBody, SettlementLine } from '../../api/settlements';
+import { isTypedAmount, reasonProblem, signedAmountProblem } from '../../lib/settlements';
 import { Button } from '../Button';
 import { Modal } from '../Modal';
 
 /** D-143: the amounts each line type has (the server checks the same list). */
 export function LINE_AMOUNT_FIELDS(line: Pick<SettlementLine, 'lineType' | 'codRecordId'>): LineAmountField[] {
+  // D-170: a correction line that pays a COD has only that COD and its fee.
+  if (line.lineType === 'correction' && line.codRecordId) return ['codAmount', 'codFee'];
   switch (line.lineType) {
     case 'oms_order':
       return line.codRecordId
@@ -45,12 +47,18 @@ const HINT: Partial<Record<LineAmountField, { en: string; ar: string }>> = {
   carrierCost: { en: 'Internal: never shown to the client, not part of net.', ar: 'داخلية: لا تظهر للعميل ولا تدخل في الصافي.' },
 };
 
+/** D-176: on a SYP line the fee stays on the settlement. */
+const LIRA_SHIPPING_HINT = { en: 'Only on this settlement. The order keeps its own price.', ar: 'في هذه التسوية فقط. يحتفظ الطلب بسعره.' };
+
 const UNSIGNED = /^\d+(\.\d{1,2})?$/;
-const SIGNED = /^-?\d+(\.\d{1,2})?$/;
+
+/** On a SYP line every amount is whole lira, except the carrier cost, which is in dollars. */
+const inLira = (line: SettlementLine, f: LineAmountField) => line.currency === 'SYP_NEW' && f !== 'carrierCost';
 
 const initialOf = (line: SettlementLine, f: LineAmountField) => {
   const v = line[f];
-  return v == null ? '' : String(v);
+  if (v == null) return '';
+  return inLira(line, f) ? String(Number(v)) : String(v);
 };
 
 const same = (a: string, b: string) => (a.trim() === '' && b.trim() === '') || (a.trim() !== '' && b.trim() !== '' && Number(a) === Number(b));
@@ -58,24 +66,29 @@ const same = (a: string, b: string) => (a.trim() === '' && b.trim() === '') || (
 /**
  * D-143 (owner 2026-12-17): edit every money amount of one settlement line in a modal, with a required
  * reason inside it. Problems are shown inline next to the field (not only in a tooltip). Only the
- * amounts that change are sent.
+ * amounts that change are sent. D-176: on a SYP line a typed fee can go back to the calculated price.
  */
 export function LineAmountsModal({
   line,
   isArabic,
   pending,
+  showCarrierCost = true,
   onClose,
   onSave,
 }: {
   line: SettlementLine;
   isArabic: boolean;
   pending: boolean;
+  /** False: this person does not read the dollars of a SYP line. */
+  showCarrierCost?: boolean;
   onClose: () => void;
   onSave: (body: LineAmountsBody) => Promise<unknown> | unknown;
 }) {
   const t = (en: string, ar: string) => (isArabic ? ar : en);
-  const fields = LINE_AMOUNT_FIELDS(line);
+  const lira = line.currency === 'SYP_NEW';
+  const fields = LINE_AMOUNT_FIELDS(line).filter((f) => f !== 'carrierCost' || showCarrierCost);
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(fields.map((f) => [f, initialOf(line, f)])));
+  const [calculated, setCalculated] = useState<CalculatedField[]>([]);
   const [reason, setReason] = useState('');
   const [tried, setTried] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -83,17 +96,14 @@ export function LineAmountsModal({
   const fieldProblem = (f: LineAmountField): string | null => {
     const v = (values[f] ?? '').trim();
     if (v === '') return null;
-    if (f === 'adjustment') {
-      if (!SIGNED.test(v)) return t('Enter an amount like 12.50 or -12.50.', 'أدخل مبلغاً مثل 12.50 أو ‎-12.50.');
-      if (Number(v) === 0) return t('The amount cannot be 0.', 'لا يمكن أن يكون المبلغ 0.');
-      return null;
-    }
+    if (f === 'adjustment') return signedAmountProblem(v, isArabic, line.currency);
+    if (inLira(line, f)) return /^\d+$/.test(v) ? null : t('Enter a whole number of SYP, like 300.', 'أدخل عدداً صحيحاً من الليرات، مثل 300.');
     return UNSIGNED.test(v) ? null : t('Enter an amount like 3.50 (0 or more, at most 2 decimals).', 'أدخل مبلغاً مثل 3.50 (0 أو أكثر، منزلتان عشريتان كحد أقصى).');
   };
   const changed = fields.filter((f) => !same(values[f] ?? '', initialOf(line, f)) && (values[f] ?? '').trim() !== '');
   const reasonError = reasonProblem(reason, true, isArabic);
   const anyFieldProblem = fields.some((f) => fieldProblem(f));
-  const nothing = changed.length === 0 ? t('Nothing changed: enter a new amount.', 'لم يتغير شيء: أدخل مبلغاً جديداً.') : null;
+  const nothing = changed.length === 0 && calculated.length === 0 ? t('Nothing changed: enter a new amount.', 'لم يتغير شيء: أدخل مبلغاً جديداً.') : null;
 
   const save = async () => {
     setTried(true);
@@ -101,12 +111,23 @@ export function LineAmountsModal({
     if (reasonError || anyFieldProblem || nothing) return;
     const body: LineAmountsBody = { reason: reason.trim() };
     for (const f of changed) body[f] = values[f].trim();
+    if (calculated.length) body.calculated = calculated;
     try {
       await onSave(body);
     } catch (err) {
       setServerError(err instanceof Error ? err.message : t('The change was refused.', 'تم رفض التغيير.'));
     }
   };
+
+  const edit = (f: LineAmountField, value: string) => {
+    setValues((v) => ({ ...v, [f]: value }));
+    setCalculated((c) => c.filter((x) => x !== f));
+  };
+  const goBack = (f: CalculatedField) => {
+    setValues((v) => ({ ...v, [f]: '' }));
+    setCalculated((c) => [...c.filter((x) => x !== f), f]);
+  };
+  const unit = (f: LineAmountField) => (!lira ? '' : inLira(line, f) ? t(' (SYP)', ' (ل.س)') : t(' (USD)', ' (دولار)'));
 
   const input = 'w-full rounded-md border bg-surface px-2 py-1 tabular-nums';
   return (
@@ -128,26 +149,41 @@ export function LineAmountsModal({
       <div className="space-y-3 text-sm" data-testid="line-amounts-modal">
         {fields.map((f) => {
           const problem = tried ? fieldProblem(f) : null;
-          const hint = HINT[f];
+          const hint = lira && f === 'shippingFee' ? LIRA_SHIPPING_HINT : HINT[f];
+          const label = t(LABEL[f].en, LABEL[f].ar);
+          const isBack = calculated.some((x) => x === f);
           return (
-            <label key={f} className="flex flex-col gap-1">
-              <span className="font-medium">{t(LABEL[f].en, LABEL[f].ar)}</span>
-              <input
-                data-testid={`line-amount-${f}`}
-                inputMode="decimal"
-                className={`${input} ${problem ? 'border-red-500' : 'border-border-subtle'}`}
-                aria-invalid={problem ? 'true' : undefined}
-                value={values[f] ?? ''}
-                placeholder={f === 'carrierCost' ? t('Not known', 'غير معروفة') : undefined}
-                onChange={(e) => setValues((v) => ({ ...v, [f]: e.target.value }))}
-              />
-              {hint && <span className="text-xs text-text-muted">{t(hint.en, hint.ar)}</span>}
-              {problem && (
-                <span className="text-xs text-red-600 dark:text-red-300" data-testid={`line-amount-${f}-error`}>
-                  {problem}
-                </span>
+            <div key={f} className="flex flex-col items-start gap-1">
+              <label className="flex w-full flex-col gap-1">
+                <span className="font-medium">{label}{unit(f)}</span>
+                <input
+                  data-testid={`line-amount-${f}`}
+                  inputMode="decimal"
+                  className={`${input} ${problem ? 'border-red-500' : 'border-border-subtle'}`}
+                  aria-invalid={problem ? 'true' : undefined}
+                  value={values[f] ?? ''}
+                  placeholder={isBack ? t('Calculated when you save', 'يُحسب عند الحفظ') : f === 'carrierCost' ? t('Not known', 'غير معروفة') : undefined}
+                  onChange={(e) => edit(f, e.target.value)}
+                />
+                {hint && <span className="text-xs text-text-muted">{t(hint.en, hint.ar)}</span>}
+                {problem && (
+                  <span className="text-xs text-red-600 dark:text-red-300" data-testid={`line-amount-${f}-error`}>
+                    {problem}
+                  </span>
+                )}
+              </label>
+              {lira && !isBack && isTypedAmount(line, f) && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  data-testid={`line-amount-${f}-calculated`}
+                  aria-label={`${t('Back to the calculated price', 'العودة إلى السعر المحسوب')}: ${label}`}
+                  onClick={() => goBack(f as CalculatedField)}
+                >
+                  {t('Back to the calculated price', 'العودة إلى السعر المحسوب')}
+                </Button>
               )}
-            </label>
+            </div>
           );
         })}
         <label className="flex flex-col gap-1">

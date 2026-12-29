@@ -1,4 +1,6 @@
-import { normalizeCurrency } from '../../common/money/currency';
+import { currentOrderCurrency } from '../../common/money/money-settings';
+import { storedCurrency } from '../../common/money/order-currency';
+import { assertRequestCurrency, assertSameCurrency, assertWholeLiraAmount, assertWholeLiraLines } from '../../common/money/request-currency';
 import { currentCreatedShipment } from './current-created-shipment';
 import { dispatchKeyForAttempt } from '../oms/oms-cancellation.rules';
 import {
@@ -97,6 +99,7 @@ import {
   calculateOrderVolume,
   shippingPrismaData,
 } from '../shipping/shipping-config.util';
+import { assertCollectionChoice } from '../shipping/cod-collection';
 import { shippingFailureFields, type ShippingFailure } from '../shipping/shipping-error';
 import { ShippingService } from '../shipping/shipping.service';
 import { toAvatarPublicUrl } from '../media/avatar-url';
@@ -442,9 +445,15 @@ export class OutboundService {
       throw new BadRequestException('Admin execution requires executionPlan on create.');
     }
 
+    // D-162: a warehouse form has no currency field, so a plain order takes the one of the moment.
+    const current = await currentOrderCurrency(tx);
+    const currency = opts?.oms ? assertRequestCurrency(opts.oms.currency, current) : current;
+    assertWholeLiraLines(currency, opts?.oms?.lineExtras ?? []);
+
     const created = await tx.outboundOrder.create({
       data: {
         companyId,
+        currency,
         status: opts?.pendingClientApproval ? OutboundOrderStatus.pending_approval : undefined,
         destinationAddress: dto.destinationAddress,
         requiredShipDate: new Date(dto.requiredShipDate),
@@ -1540,6 +1549,7 @@ export class OutboundService {
     },
   ): Promise<any> {
     const order = await this.findById(orderId, user);
+    assertSameCurrency(body.currency, order.currency);
     if (
       order.status !== OutboundOrderStatus.waiting_for_shipping_method &&
       order.status !== ('waiting_for_shipping_method' as OutboundOrderStatus)
@@ -1625,12 +1635,6 @@ export class OutboundService {
           ...(body.addressLine2 !== undefined
             ? { addressLine2: body.addressLine2?.trim() || null }
             : {}),
-          ...(body.currency !== undefined
-            ? {
-                currency:
-                  normalizeCurrency(body.currency),
-              }
-            : {}),
           ...(body.shippingPackages !== undefined
             ? { shippingPackages: shippingPackagesPrisma(body.shippingPackages) }
             : {}),
@@ -1657,11 +1661,6 @@ export class OutboundService {
         await tx.omsOrder.update({
           where: { id: order.omsOrder.id },
           data: {
-            ...(body.currency !== undefined
-              ? {
-                  currency: normalizeCurrency(body.currency),
-                }
-              : {}),
             ...(body.shippingPayer ? { shippingPayer: body.shippingPayer } : {}),
             ...(nextCity !== undefined ? { city: nextCity } : {}),
             ...(nextDistrict !== undefined ? { district: nextDistrict } : {}),
@@ -1694,8 +1693,12 @@ export class OutboundService {
     dto: UpdateShippingDetailsDto,
   ): Promise<any> {
     const order = await this.findById(orderId, user);
+    // D-163: they never change the currency of the order either.
+    assertSameCurrency(dto.currency, order.currency);
+    assertWholeLiraAmount(storedCurrency(order.currency), 'codAmount', dto.codAmount);
     // D-159: a prepaid order has no COD; the shipping details never write one.
     const prepaid = effectivePaymentMethod(order.omsOrder, order) === 'PREPAID';
+    if (dto.codCollectionCurrency && !prepaid) assertCollectionChoice(order.omsOrder?.currency ?? order.currency);
     if (order.status !== OutboundOrderStatus.waiting_for_shipping_details) {
       if (
         order.status === OutboundOrderStatus.waiting_for_shipping_method ||
@@ -1844,11 +1847,6 @@ export class OutboundService {
           ...(dto.addressLine2 !== undefined
             ? { addressLine2: dto.addressLine2?.trim() || null }
             : {}),
-          ...(dto.currency !== undefined
-            ? {
-                currency: normalizeCurrency(dto.currency),
-              }
-            : {}),
           ...(!prepaid && dto.codAmount != null
             ? { codAmount: new Prisma.Decimal(dto.codAmount) }
             : {}),
@@ -1895,11 +1893,6 @@ export class OutboundService {
         await tx.omsOrder.update({
           where: { id: order.omsOrder.id },
           data: {
-            ...(dto.currency !== undefined
-              ? {
-                  currency: normalizeCurrency(dto.currency),
-                }
-              : {}),
             ...(dto.shippingPayer ? { shippingPayer: dto.shippingPayer } : {}),
             ...(!prepaid && dto.codAmount != null
               ? { codAmount: new Prisma.Decimal(dto.codAmount) }
@@ -3122,6 +3115,7 @@ export class OutboundService {
       const order = await tx.outboundOrder.create({
         data: {
           companyId,
+          currency: await currentOrderCurrency(tx),
           destinationAddress: `Quick directed outbound — ${warehouse.name}`,
           requiredShipDate: new Date(shipDate),
           requiresPacking: false,

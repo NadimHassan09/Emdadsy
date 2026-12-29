@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * Milestone 15: resource volume is informational (FIN-0151) and the automatic exchange rate is
- * retired (FIN-0221).
+ * retired (FIN-0221); D-160 replaced it with the rate of the money module.
  */
 import '@testing-library/jest-dom/vitest';
 import { cleanup, render, screen } from '@testing-library/react';
@@ -59,11 +59,10 @@ describe('Milestone 15 admin views', () => {
     expect(src('pages/billing/BillingOnDemandInvoicePage.tsx')).not.toMatch(/rateUsd|r\.amount/);
   });
 
-  it('FIN-0221 the exchange-rate card offers only the manual rate', () => {
-    const page = src('pages/shipping/ShippingCompaniesPage.tsx');
-    expect(page).toMatch(/Save manual rate/);
-    expect(page).not.toMatch(/mode: 'automatic'/);
-    expect(page).not.toMatch(/testFxSource|Test source|Use built-in source|Custom HTTPS JSON API/);
+  it('FIN-0221, changed by D-160: the retired source test stays gone; a rate comes from the money module only', () => {
+    const page = src('components/shipping/ExchangeRatePanel.tsx');
+    expect(page).toMatch(/MoneyApi\.saveRate/);
+    expect(page).not.toMatch(/ShippingApi|testFxSource/);
     expect(src('api/shipping.ts')).not.toMatch(/test-source/);
   });
 });

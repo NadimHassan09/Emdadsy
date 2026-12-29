@@ -35,8 +35,7 @@ import { omsOperationalStageLabel, orderOperationalStage, orderMainStatus } from
 import { canCompleteDispatch } from '../lib/oms-shipping-actions';
 import { useBulkShippingWindowOrders } from '../lib/bulk-shipping-eligibility';
 import {
-  carrierSypUnit,
-  toComparableUsd,
+  quoteTotals,
 } from '../lib/shipping-compare';
 
 const CHUNK = 100;
@@ -239,6 +238,7 @@ export function OmsBatchDetailPage() {
   });
 
   const managedFx = useManagedFxSnapshot();
+  const noRate = isArabic ? 'لا يوجد سعر صرف' : 'No exchange rate';
   const shippingAnalysis = useMemo(() => {
     const fx = managedFx;
     const byProvider = new Map<
@@ -247,6 +247,8 @@ export function OmsBatchDetailPage() {
     >();
     let assigned = 0;
     let unassigned = 0;
+    /** D-182: assigned SYP orders whose carrier price the server left out for this person. */
+    let hidden = 0;
     let sypTotal = 0;
     let usdTotal = 0;
 
@@ -276,6 +278,7 @@ export function OmsBatchDetailPage() {
       const label = order.shippingCarrierName || order.carrier || code;
 
       assigned++;
+      if (order.shippingFeeHidden) hidden++;
       const price = Number(order.linkedOutboundOrder?.shippingQuotedPrice);
       const currency = (order.linkedOutboundOrder?.shippingQuotedCurrency || 'USD').toUpperCase();
       const bucket = byProvider.get(code) ?? { label, count: 0, syp: 0, usd: 0 };
@@ -304,12 +307,7 @@ export function OmsBatchDetailPage() {
       }))
       .sort((a, b) => b.count - a.count);
 
-    // Each carrier's SYP is converted in that carrier's own pound unit before summing.
-    const totalUsdNorm = [...byProvider.entries()].reduce(
-      (sum, [code, v]) => sum + v.usd + toComparableUsd(v.syp, 'SYP', fx, carrierSypUnit(code)),
-      0,
-    );
-    const totalSypNorm = totalUsdNorm * fx.usdToSypRate;
+    const totals = quoteTotals(usdTotal, sypTotal, fx);
 
     // Visible only in shipping-details stage after soft-assign (monitoring, not controls).
     return {
@@ -317,10 +315,10 @@ export function OmsBatchDetailPage() {
       cards,
       unassigned,
       assigned,
+      hidden,
       sypTotal,
       usdTotal,
-      totalUsdNorm,
-      totalSypNorm,
+      totals,
       show: inShippingStage && assigned > 0,
     };
   }, [orders, isArabic, inShippingStage, managedFx]);
@@ -625,6 +623,13 @@ export function OmsBatchDetailPage() {
                 <div className="text-sm font-semibold text-text-strong">
                   {isArabic ? 'تكلفة الشحن للدفعة' : 'Batch shipping cost'}
                 </div>
+                {shippingAnalysis.hidden > 0 ? (
+                  <div className="mt-1 text-[11px] text-text-muted" data-testid="batch-costs-hidden">
+                    {isArabic
+                      ? `بدون ${shippingAnalysis.hidden} من طلبات الليرة: تكلفتها يراها مدير النظام فقط`
+                      : `Without ${shippingAnalysis.hidden} SYP orders: only a super admin sees their cost`}
+                  </div>
+                ) : null}
                 <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4 text-xs">
                   <div className="rounded-lg bg-surface-sunken px-3 py-2">
                     <div className="text-text-muted">{isArabic ? 'مجموع الليرة' : 'SYP quotes'}</div>
@@ -641,26 +646,32 @@ export function OmsBatchDetailPage() {
                   <div className="rounded-lg bg-surface-sunken px-3 py-2">
                     <div className="text-text-muted">{isArabic ? 'الإجمالي (USD)' : 'Total (USD)'}</div>
                     <div className="mt-0.5 font-bold tabular-nums">
-                      ${shippingAnalysis.totalUsdNorm.toFixed(2)}
+                      {shippingAnalysis.totals.usd === null ? noRate : `$${shippingAnalysis.totals.usd.toFixed(2)}`}
                     </div>
                   </div>
                   <div className="rounded-lg bg-surface-sunken px-3 py-2">
                     <div className="text-text-muted">{isArabic ? 'الإجمالي (SYP)' : 'Total (SYP)'}</div>
                     <div className="mt-0.5 font-bold tabular-nums">
-                      {Math.round(shippingAnalysis.totalSypNorm).toLocaleString()} SYP
+                      {shippingAnalysis.totals.syp === null ? noRate : `${Math.round(shippingAnalysis.totals.syp).toLocaleString()} SYP`}
                     </div>
                   </div>
                 </div>
                 <div className="mt-3 rounded-lg border border-sky-200 bg-sky-50/80 px-3 py-2 text-[11px] text-sky-900 dark:bg-sky-950/40 dark:text-sky-100 dark:border-sky-800">
                   <div className="font-semibold">{isArabic ? 'سعر الصرف المستخدم' : 'Exchange rate used'}</div>
-                  <div className="mt-0.5">
-                    1 USD = {shippingAnalysis.fx.usdToSypRate.toLocaleString()} SYP · 1 SYP ={' '}
-                    {(1 / shippingAnalysis.fx.usdToSypRate).toFixed(8)} USD
-                  </div>
-                  <div className="mt-0.5 text-sky-800/80 dark:text-sky-200/80">
-                    {isArabic ? 'المصدر' : 'Source'}: {shippingAnalysis.fx.source} ·{' '}
-                    {new Date(shippingAnalysis.fx.timestamp).toLocaleString()}
-                  </div>
+                  {shippingAnalysis.totals.newSypPerUsd === null ? (
+                    <div className="mt-0.5">{noRate}</div>
+                  ) : (
+                    <>
+                      <div className="mt-0.5">
+                        1 USD = {shippingAnalysis.totals.newSypPerUsd.toLocaleString()} SYP · 1 SYP ={' '}
+                        {(1 / shippingAnalysis.totals.newSypPerUsd).toFixed(8)} USD
+                      </div>
+                      <div className="mt-0.5 text-sky-800/80 dark:text-sky-200/80">
+                        {isArabic ? 'المصدر' : 'Source'}: {shippingAnalysis.fx.source} ·{' '}
+                        {new Date(shippingAnalysis.fx.timestamp).toLocaleString()}
+                      </div>
+                    </>
+                  )}
                 </div>
               </div>
             </div>

@@ -285,7 +285,7 @@ flowchart LR
 - Kind / status: leaf · done · broken
 - Parent: FIN-0001
 - Why it matters: Fees refuse orders whose currency differs from the fee currency, so those orders are never charged.
-- Expected behaviour: Every client-facing amount is USD; a new order, price or COD in another currency is refused with a clear message. Carrier costs may be USD or SYP (FIN-0213).
+- Expected behaviour: Every client-facing amount is USD; a new order, price or COD in another currency is refused with a clear message. Carrier costs may be USD or SYP (FIN-0213). D-160, D-162: new orders are in the currency of the switch, dollars or new lira; a request in another currency is refused, and an order keeps its currency.
 - Needed by: FIN-0033
 - Affects: SVC.shipping-fee, SVC.cod, SVC.settlements
 - Decisions: D-008
@@ -295,7 +295,7 @@ flowchart LR
 - requirement (owner: DECISIONS.md D-008 (approved, P8)): Client-facing amounts USD only; carrier fees USD or SYP, internal.
 - requirement (owner: TARGET.md Q-11 (answered, owner P9, 2026-12-02)): Every amount between Emdad and the trader is USD only (new orders in another currency are refused). Carrier costs may be USD or SYP; an SYP cost keeps its original SYP amount plus a USD equivalent from a reliable exchange-rate source, both stored. Admins compare the shipping fee charged with the USD carrier cost per order and may edit the shipping fee during settlement processing. Never shown to the trader.
 - Verification: Unit tests of conversion with a recorded rate; database test of a non-USD order reaching a settlement.
-- Test (unit, gate backend): `backend/src/common/money/usd-only.unit.spec.ts`: FIN-0004 orders in another currency are refused with a clear message; FIN-0004 USD in any letter case, or no currency, is accepted
+- Test (unit, gate backend): `backend/src/common/money/request-currency.unit.spec.ts`: FIN-0004 a currency or none reaches the service, which compares it with the switch or the order; FIN-0004 something that is no text, or a long text, is refused
 
 ### FIN-0005 One rounding rule for every financial amount
 
@@ -673,7 +673,7 @@ flowchart LR
 - Kind / status: leaf · done · partial
 - Parent: FIN-0034
 - Why it matters: Rates are entered by hand (owner P10); an automatic source adds complexity.
-- Expected behaviour: No rate is fetched from the internet: no automatic mode, no custom source, no source test endpoint, no refresh; every SYP conversion uses the rate a super admin entered; an old automatic rate is shown as read-only history and never used (D-061).
+- Expected behaviour: No rate is fetched from the internet: no automatic mode, no custom source, no source test endpoint, no refresh; every SYP conversion uses the rate a super admin entered; an old automatic rate is shown as read-only history and never used (D-061). D-160, D-161: the client asked for an API again (2026-12-27). The retired module stays gone; the money module may read the rate from the Central Bank page or an own service, only when a super admin chooses it.
 - Affects: SVC.shipping-fx
 - Decisions: D-023, D-061
 - capability (code: backend/src/modules/shipping/shipping-fx.service.ts; backend/src/modules/shipping/fx-source.ts): Shipping FX service and source exist.
@@ -681,7 +681,7 @@ flowchart LR
 - Verification: Unit tests (gate backend) for the rule + Finance database suite (gate backend-db, FIN-0007).
 - Test (unit, gate backend): `backend/src/modules/shipping/m15-fx-retired.unit.spec.ts`: FIN-0221 reading the settings never fetches a rate, even for an old automatic row; FIN-0221 conversions use the rate an admin entered, never the last automatic rate; FIN-0221 switching to automatic is refused and the source test endpoint is gone; FIN-0221 no application code imports the retired rate fetchers
 - Test (integration, gate backend-db, test:integration:finance): `backend/src/integration-tests/finance/finance-m15.cases.ts`: FIN-0221 FIN-0034 an SYP carrier cost converts with the rate an admin entered; an old automatic rate is history only
-- Test (unit, gate frontend): `frontend/src/components/billing/m15-resource-volume.unit.spec.tsx`: FIN-0221 the exchange-rate card offers only the manual rate
+- Test (unit, gate frontend): `frontend/src/components/billing/m15-resource-volume.unit.spec.tsx`: FIN-0221, changed by D-160: the retired source test stays gone; a rate comes from the money module only
 
 ### FIN-0036 Late or repeated carrier cost updates are idempotent
 
@@ -2427,8 +2427,7 @@ flowchart LR
 - defect (code: backend/src/modules/shipping/providers/fatih-cargo/fatih-cargo.mapper.ts:160-185): Fatih pending -> in_transit; lost / damaged -> unknown.
 - defect (code: backend/src/modules/shipping/providers/sena-express/sena-express.mapper.ts:150-190): Sena pending / awaiting_pickup -> in_transit; lost / damaged -> delivery failed; real codes shipment_lost, refused_receipt, failed_delivery unknown.
 - Verification: Unit test per documented status (gate backend).
-- Test (unit, gate backend): `backend/src/modules/shipping/m6-carrier-event-classification.unit.spec.ts`: FIN-0207 Fatih and Sena map their documented statuses
-- Test (unit, gate backend): `backend/src/modules/shipping/providers/sena-express/sena-express.mapper.unit.spec.ts`: FIN-0207 maps lost, damaged and problem outcomes to unknown (recorded and flagged)
+- Test (unit, gate backend): `backend/src/modules/shipping/m6-carrier-event-classification.unit.spec.ts`: FIN-0207 Fatih maps its documented statuses
 
 ### FIN-0208 Carrier corrections of Delivered are applied through the normal lifecycle
 

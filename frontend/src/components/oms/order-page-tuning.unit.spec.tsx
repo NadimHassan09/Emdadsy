@@ -52,6 +52,22 @@ function order(partial: Partial<OmsOrderDetail> = {}): OmsOrderDetail {
   } as unknown as OmsOrderDetail;
 }
 
+function renderPanel(events: OmsShipmentMovementEvent[]): void {
+  vi.spyOn(OmsApi, 'getShippingMovement').mockResolvedValue({
+    events,
+    canAddEntry: true,
+    staffLabels: [{ key: 'left_main_warehouse', ar: 'a', en: 'b' }],
+  } as never);
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={qc}>
+      <ToastProvider>
+        <OmsShipmentMovementPanel order={order()} />
+      </ToastProvider>
+    </QueryClientProvider>,
+  );
+}
+
 describe('Owner 2026-12-12 shipment movement: each built-in status has its own colour and icon', () => {
   it('every staff built-in label has a style, and no two of them look the same', () => {
     const looks = STAFF_KEYS.map((k) => {
@@ -62,6 +78,22 @@ describe('Owner 2026-12-12 shipment movement: each built-in status has its own c
     expect(movementStyle('generic_delivered').tone).toBe('emerald');
     expect(movementStyle('something_new')).toEqual({ tone: 'slate', icon: 'fa-circle-info' });
     expect(movementStyle(null)).toEqual({ tone: 'slate', icon: 'fa-circle-info' });
+  });
+
+  it.each([
+    ['babel_arrived_departure_centre', 'teal', 'fa-building-flag'],
+    ['babel_arrived_delivery_city', 'sky', 'fa-city'],
+    ['babel_en_route', 'blue', 'fa-truck-fast'],
+    ['babel_out_for_delivery', 'violet', 'fa-truck'],
+    ['babel_delivery_contact', 'teal', 'fa-phone'],
+    ['babel_delivered', 'emerald', 'fa-circle-check'],
+    ['babel_returned_to_warehouse', 'orange', 'fa-warehouse'],
+    ['babel_arrived_delivery_point', 'sky', 'fa-location-dot'],
+  ])('%s keeps its look (the shared styles name no carrier, the admin removes the prefix)', async (labelKey, tone, icon) => {
+    expect(movementStyle(labelKey)).toEqual({ tone, icon });
+    renderPanel([{ timestamp: '2026-12-02T10:00:00.000Z', title: 'x', labelKey } as OmsShipmentMovementEvent]);
+    expect((await screen.findByTestId('movement-card')).dataset.tone).toBe(tone);
+    expect(screen.getByTestId('movement-icon').innerHTML).toContain(icon);
   });
 
   it('a movement row shows its icon and colour; an automatic entry is tagged Automatic', async () => {
@@ -79,19 +111,7 @@ describe('Owner 2026-12-12 shipment movement: each built-in status has its own c
         removable: true,
       } as OmsShipmentMovementEvent,
     ];
-    vi.spyOn(OmsApi, 'getShippingMovement').mockResolvedValue({
-      events,
-      canAddEntry: true,
-      staffLabels: [{ key: 'left_main_warehouse', ar: 'a', en: 'b' }],
-    } as never);
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={qc}>
-        <ToastProvider>
-          <OmsShipmentMovementPanel order={order()} />
-        </ToastProvider>
-      </QueryClientProvider>,
-    );
+    renderPanel(events);
     const card = await screen.findByTestId('movement-card');
     expect(card).toHaveAttribute('data-tone', 'indigo');
     expect(card.className).toContain('bg-indigo-50');

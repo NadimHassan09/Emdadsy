@@ -17,6 +17,7 @@ import {
 import { CodRecordStatus } from '@prisma/client';
 
 import { PaginationDto } from '../../../common/dto/pagination.dto';
+import { IsOrderCurrencyCode } from '../../../common/money/request-currency';
 import { EmptyToUndefined } from '../../../common/transformers/query-transform';
 import { IsUuidLoose } from '../../../common/validators/is-uuid-loose';
 import { REPORT_DIRECTIONS } from '../../../pdf/report-order';
@@ -67,6 +68,12 @@ export class ListCodRecordsQueryDto extends PaginationDto {
   @Type(() => Number)
   @IsNumber()
   amountMax?: number;
+
+  /** D-165: the currency of `amountMin` and `amountMax`; without it they are dollars. */
+  @EmptyToUndefined()
+  @IsOptional()
+  @IsOrderCurrencyCode()
+  amountCurrency?: string;
 
   /** Export only: `xlsx` (default) or `csv`. Declared because the global pipe forbids unknown query keys. */
   @EmptyToUndefined()

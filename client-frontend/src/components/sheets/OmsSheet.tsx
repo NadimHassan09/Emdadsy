@@ -1,7 +1,16 @@
+import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { Alert, Button, Skeleton } from '@ds';
 
+import { bilingualPart } from '../../../../shared/lib/bilingual';
+import {
+  CURRENCY_UNKNOWN,
+  currencyMark,
+  liraLineProblem,
+  pricesClearedText,
+  useOrderFormCurrency,
+} from '../../../../shared/lib/order-form-currency';
 import { listCities, listDistricts, listNeighborhoods } from '../../data/syria-address';
 import { SearchableSelect, type SelectOption } from './SearchableSelect';
 import {
@@ -13,6 +22,7 @@ import {
   type ClientOmsOrderStatus,
   type ClientOmsPaymentMethod,
 } from '../../services/clientOmsOrdersService';
+import { ORDER_CURRENCY_QUERY } from '../../services/clientMoneyService';
 import { fetchClientProducts, type ClientProductRow } from '../../services/clientProductsService';
 
 /** Same lock as the server: after the warehouse approves, the order leaves this sheet. */
@@ -69,6 +79,16 @@ export function OmsSheet({ isArabic }: { isArabic: boolean }) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState('');
+  // D-162: the unsaved rows are priced in the currency of the switch.
+  const live = useQuery(ORDER_CURRENCY_QUERY);
+  const money = useOrderFormCurrency({
+    live: live.data,
+    hasPrices: rows.some((r) => !r.id && r.unitPrice !== ''),
+    clearPrices: useCallback(() => setRows((rs) => rs.map((r) => (r.id ? r : { ...r, unitPrice: '' }))), []),
+    reload: live.refetch,
+  });
+  const { currency } = money;
+  const mark = currency ? currencyMark(currency, isArabic) : '';
   const cities = useMemo(() => listCities(), []);
 
   const load = useCallback(async () => {
@@ -106,10 +126,13 @@ export function OmsSheet({ isArabic }: { isArabic: boolean }) {
   const patch = (key: string, change: Partial<Row>) =>
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...change, dirty: true, saved: false, error: undefined } : r)));
 
-  const saveRow = async (row: Row): Promise<Row> => {
+  const saveRow = async (row: Row): Promise<Row & { refusedCurrency?: boolean }> => {
     try {
       if (!row.id) {
         if (!row.productId) throw new Error(t('Choose a product.', 'اختر منتجًا.'));
+        if (!currency) throw new Error(t(CURRENCY_UNKNOWN.en, CURRENCY_UNKNOWN.ar));
+        const whole = row.unitPrice === '' ? null : liraLineProblem(currency, Number(row.quantity), Number(row.unitPrice));
+        if (whole) throw new Error(t(whole.en, whole.ar));
         const created = await createClientOmsOrder({
           requiredShipDate: row.requiredShipDate,
           recipientName: row.recipientName,
@@ -120,7 +143,7 @@ export function OmsSheet({ isArabic }: { isArabic: boolean }) {
           addressLine2: row.addressLine2,
           notes: row.notes || undefined,
           paymentMethod: row.paymentMethod || undefined,
-          currency: 'USD',
+          currency,
           lines: [{
             productId: row.productId,
             requestedQuantity: Number(row.quantity),
@@ -144,15 +167,23 @@ export function OmsSheet({ isArabic }: { isArabic: boolean }) {
       return { ...row, dirty: false, saved: true };
     } catch (e) {
       const msg = (e as { response?: { data?: { message?: string | string[] } } })?.response?.data?.message;
-      return { ...row, error: Array.isArray(msg) ? msg.join(' · ') : msg ?? (e instanceof Error ? e.message : 'Failed') };
+      const error = Array.isArray(msg) ? msg.join(' · ') : msg ?? (e instanceof Error ? e.message : 'Failed');
+      return { ...row, error: bilingualPart(error, isArabic), refusedCurrency: (e as { code?: string })?.code === 'ORDER_CURRENCY_CHANGED' };
     }
   };
 
   const saveAll = async () => {
     setSaving(true);
     const next: Row[] = [];
-    for (const r of rows) next.push(r.dirty ? await saveRow(r) : r);
+    let refused = false;
+    for (const r of rows) {
+      const { refusedCurrency, ...saved } = r.dirty ? await saveRow(r) : { ...r, refusedCurrency: false };
+      refused ||= refusedCurrency === true;
+      next.push(saved);
+    }
     setRows(next);
+    if (refused) money.refused();
+    else if (!currency) void live.refetch();
     setSaving(false);
   };
 
@@ -183,17 +214,20 @@ export function OmsSheet({ isArabic }: { isArabic: boolean }) {
     t('Order', 'الطلب'), t('Ship date', 'تاريخ الشحن'), t('Recipient', 'المستلم'), t('Phone', 'الهاتف'),
     t('Governorate', 'المحافظة'), t('City / region', 'المدينة / المنطقة'), t('Neighborhood', 'الحي'),
     t('Street address', 'العنوان التفصيلي'), t('Payment', 'الدفع'), t('Product (SKU)', 'المنتج'), t('Qty', 'الكمية'),
-    t('Unit price (USD)', 'سعر الوحدة (USD)'), t('Notes', 'ملاحظات'), '',
+    `${t('Unit price', 'سعر الوحدة')}${mark ? ` (${mark})` : ''}`, t('Notes', 'ملاحظات'), '',
   ];
 
   return (
     <div className="space-y-3">
       <Alert variant="info">
         {t(
-          'Edit orders here until the warehouse approves them. After approval an order leaves this sheet and only the warehouse can change it. Prices are in USD. Governorate, city, neighborhood and payment are chosen from lists.',
-          'عدّل الطلبات هنا حتى يوافق عليها المخزن. بعد الموافقة يخرج الطلب من هذه الصفحة ولا يعدله إلا المخزن. الأسعار بالدولار. المحافظة والمدينة والحي والدفع تُختار من قوائم.',
+          'Edit orders here until the warehouse approves them. After approval an order leaves this sheet and only the warehouse can change it. Governorate, city, neighborhood and payment are chosen from lists.',
+          'عدّل الطلبات هنا حتى يوافق عليها المخزن. بعد الموافقة يخرج الطلب من هذه الصفحة ولا يعدله إلا المخزن. المحافظة والمدينة والحي والدفع تُختار من قوائم.',
         )}
       </Alert>
+      {money.cleared && currency && rows.some((r) => !r.id && r.unitPrice === '') ? (
+        <Alert variant="warning" role="status">{pricesClearedText(currency, isArabic)}</Alert>
+      ) : null}
       <div className="flex flex-wrap items-center gap-2">
         <input
           className="rounded-md border px-3 py-1.5 text-sm"
@@ -275,7 +309,7 @@ export function OmsSheet({ isArabic }: { isArabic: boolean }) {
                         />
                       </td>
                       <td className={cell}><input className={input} type="number" min="1" value={r.quantity} onChange={(e) => patch(r.key, { quantity: e.target.value })} /></td>
-                      <td className={cell}><input className={input} type="number" min="0" step="1" value={r.unitPrice} onChange={(e) => patch(r.key, { unitPrice: e.target.value })} /></td>
+                      <td className={cell}><input className={input} type="number" min="0" step="1" disabled={!currency} value={r.unitPrice} onChange={(e) => patch(r.key, { unitPrice: e.target.value })} /></td>
                     </>
                   ) : (
                     <td className={`${cell} px-2 text-sm`} colSpan={3} title={t('Products cannot be changed. Cancel the order and add it again.', 'لا يمكن تغيير المنتجات. ألغِ الطلب وأضفه من جديد.')}>

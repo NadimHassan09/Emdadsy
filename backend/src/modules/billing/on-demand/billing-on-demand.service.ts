@@ -14,6 +14,7 @@ import { effectiveCarrierCost } from '../../../common/finance/carrier-cost';
 import { AuthPrincipal } from '../../../common/auth/current-user.types';
 import { CompanyAccessService } from '../../../common/company-access/company-access.service';
 import { PrismaService } from '../../../common/prisma/prisma.service';
+import { activeNewSypPerUsd } from '../../../common/money/money-settings';
 import { readManagedUsdToSypRate } from '../../financial/account-currency';
 import { FinancialAccountsService } from '../../financial/financial-accounts.service';
 import { FinancialTransactionsService } from '../../financial/financial-transactions.service';
@@ -205,11 +206,11 @@ export class BillingOnDemandService {
     return (await readManagedUsdToSypRate(this.prisma))?.rate ?? null;
   }
 
-  private toUsd(amount: Prisma.Decimal.Value, currency: string | null | undefined, rate: number | null, providerCode?: string | null) {
+  private toUsd(amount: Prisma.Decimal.Value, currency: string | null | undefined, rate: number | null) {
     const value = new Prisma.Decimal(amount);
     if ((currency ?? 'USD').toUpperCase() !== 'SYP') return value;
     if (!rate) return null;
-    return value.div(rateForCarrierUnit(rate, carrierSypUnit(providerCode)));
+    return value.div(rateForCarrierUnit(rate, carrierSypUnit(null)));
   }
 
   // ---------------------------------------------------------------- preview
@@ -236,7 +237,7 @@ export class BillingOnDemandService {
     if (input.include.inbound) items.push(...(await this.inboundItems(input.companyId, from, to, rules)));
     if (input.include.outbound) items.push(...(await this.outboundItems(input.companyId, from, to, rules)));
     if (input.include.oms || input.include.shipping) {
-      items.push(...(await this.omsItems(input, from, to, rules, rate)));
+      items.push(...(await this.omsItems(input, from, to, rules, rate, await activeNewSypPerUsd(this.prisma))));
     }
 
     const days = inclusiveDays(from, to);
@@ -411,6 +412,7 @@ export class BillingOnDemandService {
     to: Date,
     rules: Map<BillingChargeKind, FulfillmentRule>,
     rate: number | null,
+    newSypPerUsd: Prisma.Decimal | null,
   ): Promise<PreviewItem[]> {
     const rule = this.rule(rules, BillingChargeKind.oms_order);
     const shipRule = this.rule(rules, BillingChargeKind.shipping_fee);
@@ -483,16 +485,12 @@ export class BillingOnDemandService {
       const feeUsd = o.shippingFee ? this.toUsd(o.shippingFee, o.currency, rate) : ZERO;
       const alreadySettled = settledShipping.has(o.id);
 
-      // FIN-0035: one effective-cost rule (manual wins, admin SYP rate, FIN-0213). An SYP cost with no
-      // admin rate keeps the older platform-rate conversion until that module is retired (FIN-0221).
+      // FIN-0035: one effective-cost rule (manual wins, admin SYP rate, FIN-0213). D-183: a SYP cost without a rate of
+      // its own is counted at today's rate; without that one it stays unknown.
       let carrierCost: Prisma.Decimal | null = null;
       for (const s of o.outboundOrder?.carrierShipments ?? []) {
-        const eff = effectiveCarrierCost(s);
-        let usd: Prisma.Decimal | null = eff.usd != null ? new Prisma.Decimal(eff.usd) : null;
-        if (usd == null && eff.missing === 'no_rate' && eff.source === 'carrier' && s.shippingCost != null) {
-          usd = this.toUsd(s.shippingCost, s.currency, rate, s.providerCode);
-        }
-        if (usd) carrierCost = (carrierCost ?? ZERO).plus(usd);
+        const { usd } = effectiveCarrierCost(s, { newSypPerUsd, estimate: true });
+        if (usd != null) carrierCost = (carrierCost ?? ZERO).plus(usd);
       }
 
       out.push({

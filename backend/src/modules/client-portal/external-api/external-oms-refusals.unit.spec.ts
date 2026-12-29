@@ -10,6 +10,7 @@ import { ClientPrincipal } from '../../../common/auth/client-principal.types';
 import { ShippingGeoService } from '../../shipping/shipping-geo.service';
 import { ClientOmsOrdersService } from '../oms/client-oms-orders.service';
 import { explainRecipientPhoneRefusal } from './api-phone-explain';
+import { canonicalApiDocs } from './canonical-api-docs';
 import { ExternalCreateOmsOrderDto } from './dto/external-create-oms-order.dto';
 import { ExternalOmsService } from './external-oms.service';
 
@@ -45,6 +46,7 @@ function setup() {
   const oms = {
     findByExternalReference: jest.fn().mockResolvedValue(null),
     findOne: jest.fn(),
+    newOrderCurrency: jest.fn().mockResolvedValue('USD'),
     resolveSkus: jest.fn().mockResolvedValue(new Map([['SKU-1', 'p-1']])),
     createFromApi: jest.fn().mockResolvedValue({
       id: 'oms-1',
@@ -226,5 +228,76 @@ describe('D-159 a prepaid API order has no amount', () => {
     const { service } = setup();
     const lines = [{ sku: 'SKU-1', quantity: 1, unitPrice: -1 }];
     expect((await refusal(service, goodDto({ paymentMethod: 'PREPAID', lines }))).fields.unitPrice).toContain('line 1');
+  });
+});
+
+describe('D-167 an API order names its currency', () => {
+  const lira = () => {
+    const x = setup();
+    x.oms.newOrderCurrency.mockResolvedValue('SYP_NEW');
+    return x;
+  };
+  const send = (over: object) => goodDto(over as Partial<ExternalCreateOmsOrderDto>);
+
+  it.each([[undefined], [null], [''], ['USD']])('on lira, %j is refused and the answer says exactly what to send', async (currency) => {
+    const { service, oms } = lira();
+    const r = await refusal(service, send({ currency }));
+    expect(r.code).toBe('VALIDATION_ERROR');
+    expect(Object.keys(r.fields)).toEqual(['currency']);
+    expect(r.fields.currency).toContain('"currency": "SYP"');
+    expect(r.fields.currency).toMatch(/new Syrian pounds/);
+    expect(oms.createFromApi).not.toHaveBeenCalled();
+  });
+
+  it.each([['SYP_OLD'], ['EUR'], [5], [{}]])('%j is not a currency of ours, whatever the switch says', async (currency) => {
+    for (const { service, oms } of [setup(), lira()]) {
+      const r = await refusal(service, send({ currency }));
+      expect(r.fields.currency).toMatch(/Send "currency": "(USD|SYP)"/);
+      expect(r.message).not.toMatch(/SYP_NEW/);
+      expect(oms.createFromApi).not.toHaveBeenCalled();
+    }
+  });
+
+  it('on dollars a lira order is refused too: its prices would be read as dollars', async () => {
+    const { service } = setup();
+    expect((await refusal(service, send({ currency: 'SYP' }))).fields.currency).toContain('"currency": "USD"');
+  });
+
+  it('a missing currency, a bad phone and a broken total come in one answer', async () => {
+    const { service } = lira();
+    const r = await refusal(service, send({ recipientPhone: '94412345', lines: [{ sku: 'SKU-1', quantity: 0.333, unitPrice: 1500 }] }));
+    expect(Object.keys(r.fields).sort()).toEqual(['currency', 'recipientPhone', 'unitPrice']);
+    expect(r.fields.unitPrice).toMatch(/499\.5/);
+  });
+
+  it.each([['USD', undefined, 'USD'], ['USD', 'USD', 'USD'], ['SYP_NEW', 'SYP', 'SYP'], ['SYP_NEW', 'SYP_NEW', 'SYP']])(
+    'switch on %s, sent %j: accepted as %s',
+    async (current, currency, saved) => {
+      const { service, oms } = setup();
+      oms.newOrderCurrency.mockResolvedValue(current);
+      await service.create(client, send({ currency }));
+      expect(oms.createFromApi.mock.calls[0][1].currency).toBe(saved);
+    },
+  );
+
+  it('the switch moves while the order is on its way: the same clear answer, not another code', async () => {
+    const { service, oms } = setup();
+    oms.createFromApi.mockRejectedValue(new BadRequestException({ code: 'ORDER_CURRENCY_CHANGED', message: 'x' }));
+    oms.newOrderCurrency.mockResolvedValueOnce('USD').mockResolvedValue('SYP_NEW');
+    const r = await refusal(service, send({}));
+    expect([r.code, Object.keys(r.fields)]).toEqual(['VALIDATION_ERROR', ['currency']]);
+    expect(r.fields.currency).toContain('"currency": "SYP"');
+  });
+
+  it('the documentation shows the currency of now, in the example and in the fields', () => {
+    for (const [now, code] of [['USD', 'USD'], ['SYP_NEW', 'SYP']] as const) {
+      const docs = canonicalApiDocs('oms' as never, now);
+      expect(JSON.parse(docs.bodyExample).currency).toBe(code);
+      expect(JSON.parse(docs.responseExample).data.currency).toBe(code);
+      expect(docs.fields.find((f) => f.name === 'currency')?.required).toMatch(now === 'USD' ? /^No/ : /^Yes/);
+      const all = JSON.stringify(docs);
+      expect(all).not.toMatch(/SYP_NEW|always USD/);
+      if (now === 'SYP_NEW') expect(all).not.toMatch(/USD|dollar/i);
+    }
   });
 });

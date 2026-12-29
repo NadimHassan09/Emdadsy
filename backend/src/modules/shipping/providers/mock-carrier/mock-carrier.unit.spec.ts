@@ -31,7 +31,6 @@ describe('MOCK_CARRIER', () => {
     const stubs = [
       { code: 'BABEL_EXPRESS' } as never,
       { code: 'SILA_SY' } as never,
-      { code: 'SENA_EXPRESS' } as never,
       { code: 'DELIVERY_JOUD' } as never,
       { code: 'FATIH_CARGO' } as never,
     ] as const;

@@ -25,7 +25,7 @@ import {
   FILTER_FIELD_LABEL_GAP_CLASS,
 } from '../../components/filter-panel-styles';
 import { adminMediaSrc } from '../../lib/admin-media';
-import { describeRule } from '../../lib/billing-plan-form';
+import { describeRule, priceHiddenText } from '../../lib/billing-plan-form';
 import {
   formatDate,
   formatDecimal,
@@ -220,7 +220,7 @@ export function BillingPlansPage() {
     // FIN-0129: plan summary in the Milestone 8 model (no volume charge, D-022).
     {
       header: 'Subscription',
-      accessor: (r) => `${formatDecimal(r.plan.fixedSubscriptionFee)} ${CURRENCY}`,
+      accessor: (r) => (r.plan.fixedSubscriptionFee === null ? priceHiddenText() : `${formatDecimal(r.plan.fixedSubscriptionFee)} ${CURRENCY}`),
     },
     {
       header: 'OMS order fee',

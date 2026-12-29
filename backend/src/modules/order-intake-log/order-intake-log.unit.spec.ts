@@ -6,6 +6,7 @@ import {
   clientIpFrom,
   intakeChanges,
   intakeChannelFor,
+  intakeCurrency,
   intakeOrderFacts,
   intakeOutcome,
   jsonSafe,
@@ -217,5 +218,21 @@ describe('D-149 order intake log middleware', () => {
     await flush();
     expect(create).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('db down'));
+  });
+});
+
+describe('D-167 the log says in which currency the order arrived', () => {
+  it.each([
+    ['api', { currency: 'SYP' }, 'SYP'],
+    ['api', { currency: 'SYP_NEW' }, 'SYP'],
+    ['api', { currency: 'EUR' }, 'EUR'],
+    ['api', { currency: 5 }, '5'],
+    ['api', { currency: 'x'.repeat(100) }, 'x'.repeat(16)],
+    ['api', { recipientName: 'A' }, 'none'],
+    ['admin_form', { currency: ' usd ' }, 'USD'],
+    ['client_import', { currency: 'USD' }, null],
+    ['api', null, null],
+  ])('%s %j -> %j', (channel, body, shown) => {
+    expect(intakeCurrency(channel, body)).toBe(shown);
   });
 });

@@ -201,6 +201,7 @@ export function m9Cases(prisma: PrismaClient): Case[] {
             prisma.inboundOrder.create({
               data: {
                 companyId: c.companyId,
+                currency: 'USD',
                 status,
                 expectedArrivalDate: new Date(),
                 createdBy,

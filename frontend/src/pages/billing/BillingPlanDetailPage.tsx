@@ -6,7 +6,7 @@ import { Alert, Card, ListPageHeader, Skeleton } from '@ds';
 import { Icon } from '@ds5';
 import { BillingApi } from '../../api/billing';
 import { VolumeAllocationPanel } from '../../components/billing/VolumeAllocationPanel';
-import { describeRule } from '../../lib/billing-plan-form';
+import { describeRule, priceHiddenText } from '../../lib/billing-plan-form';
 import { Button } from '../../components/Button';
 import { DataTable, type Column } from '../../components/DataTable';
 import { StatusBadge } from '../../components/StatusBadge';
@@ -252,7 +252,7 @@ export function BillingPlanDetailPage() {
               {/* FIN-0129: the Milestone 8 plan (subscription, order fees per type, COD fee). */}
               <DetailField
                 label={tr('Subscription per cycle', 'الاشتراك لكل دورة')}
-                value={`${formatDecimal(plan.fixedSubscriptionFee)} ${CURRENCY}`}
+                value={plan.fixedSubscriptionFee === null ? priceHiddenText() : `${formatDecimal(plan.fixedSubscriptionFee)} ${CURRENCY}`}
               />
               <DetailField label={tr('COD fee', 'رسوم التحصيل')} value={tr(`${formatDecimal(plan.codFeePercent ?? '0', 2)}% of collected COD`, `${formatDecimal(plan.codFeePercent ?? '0', 2)}% من المبلغ المحصّل`)} />
               <DetailField label={tr('Inbound order fee', 'رسوم طلب الوارد')} value={plan.hasRules === false ? tr('Not set yet', 'غير محددة بعد') : describeRule(plan.rules?.inbound)} />

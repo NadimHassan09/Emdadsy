@@ -206,7 +206,7 @@ describe('P-007 settlement client copy PDF', () => {
 
   it('gives each product of an order its own line, with its quantity kept beside it', () => {
     const c = sample();
-    c.statement.tables[0].rows[0].products = 'Wax, 200 ml ×2, قطارة ×1';
+    c.statement!.tables[0].rows[0].products = 'Wax, 200 ml ×2, قطارة ×1';
     const html = ar(c);
     expect(html).toContain('<bdi>Wax, 200 ml</bdi> <bdi dir="ltr">×2</bdi>');
     expect(html).toContain('<bdi>قطارة</bdi> <bdi dir="ltr">×1</bdi>');

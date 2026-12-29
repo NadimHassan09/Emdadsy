@@ -22,6 +22,16 @@ import {
   normalizeCancelReason,
 } from './oms-cancellation.rules';
 import { randomUUID } from 'node:crypto';
+import { currentOrderCurrency } from '../../common/money/money-settings';
+import { storedCurrency, type OrderCurrency } from '../../common/money/order-currency';
+import {
+  assertMaySetDollarFee,
+  assertSameCurrency,
+  assertWholeLiraAmount,
+  assertWholeLiraLines,
+  estimateRate,
+  newOrderMoney,
+} from '../../common/money/request-currency';
 import {
   OmsOrderStatus,
   OutboundOrderStatus,
@@ -134,7 +144,7 @@ import { OrderAllocationService } from './order-allocation.service';
 import { ShippingGeoService } from '../shipping/shipping-geo.service';
 import { SHIPPING_FEE_FIELD, ShippingFeeService } from '../shipping/shipping-fee.service';
 import { effectiveCarrierCost, orderCarrierCostTotals, shippingMargin } from '../../common/finance/carrier-cost';
-import { SHIPMENT_COST_SELECT, setCarrierCostRate, setManualCarrierCost } from '../shipping/carrier-cost.store';
+import { orderCostRate, SHIPMENT_COST_SELECT, setCarrierCostRate, setManualCarrierCost, todaysCostRate } from '../shipping/carrier-cost.store';
 import { resolveOpenMissingValue } from '../finance/missing-values/missing-values.service';
 import { FINANCE_AUDIT_ACTIONS, recordFinanceAudit } from '../../common/finance/finance-audit';
 import { ShippingService } from '../shipping/shipping.service';
@@ -503,7 +513,7 @@ export class OmsOrdersService {
     if (query.linkStatus === 'linked') where.outboundOrderId = { not: null };
     if (query.linkStatus === 'unlinked') where.outboundOrderId = null;
 
-    appendOmsOrderFieldFilters(query, where, andParts);
+    appendOmsOrderFieldFilters(query, where, andParts, { hideCarrier: resolveOmsActorRole(user.role) === 'client' });
 
     const fromDate = query.createdFrom ? new Date(`${query.createdFrom}T00:00:00.000Z`) : undefined;
     const toDate = query.createdTo ? new Date(`${query.createdTo}T23:59:59.999Z`) : undefined;
@@ -741,6 +751,11 @@ export class OmsOrdersService {
     });
   }
 
+  /** D-166: the currency an import file must be in now. */
+  newOrderCurrency(): Promise<OrderCurrency> {
+    return currentOrderCurrency(this.prisma);
+  }
+
   /** M2-04: the trader's active products for the SKU drop-down of the import template. */
   async listProductsForImportTemplate(companyId: string): Promise<Array<{ sku: string; name: string }>> {
     return this.prisma.product.findMany({
@@ -763,7 +778,7 @@ export class OmsOrdersService {
     assertOmsCreatePaymentMethodRequired(dto.paymentMethod);
     // M2-08: the street is optional — no street check here.
     if (dto.outboundOrderId) {
-      await this.assertOutboundLinkable(user, dto.outboundOrderId, companyId);
+      await this.assertOutboundLinkable(user, dto.outboundOrderId, companyId, undefined, dto.currency);
     }
     const seenProductIds = new Set<string>();
     for (const l of dto.lines) {
@@ -880,7 +895,7 @@ export class OmsOrdersService {
     }
 
     if (dto.outboundOrderId) {
-      await this.assertOutboundLinkable(user, dto.outboundOrderId, companyId);
+      await this.assertOutboundLinkable(user, dto.outboundOrderId, companyId, undefined, dto.currency);
     }
 
     let canonicalCity = dto.city?.trim() || null;
@@ -1104,6 +1119,9 @@ export class OmsOrdersService {
     }
 
     const order = await withTenantRls(this.prisma, user, async (tx) => {
+      const money = await newOrderMoney(tx, dto.currency);
+      assertWholeLiraLines(money.currency, dto.lines);
+      if (dto.shippingFee != null) assertMaySetDollarFee(money.currency, user);
       const created = await tx.omsOrder.create({
         data: {
           companyId,
@@ -1128,7 +1146,8 @@ export class OmsOrdersService {
           subtotal,
           shippingFee: dto.shippingFee != null ? shippingFee : undefined,
           codAmount: derivedCod ?? undefined,
-          currency: dto.currency ?? 'USD',
+          currency: money.currency,
+          feeEstimateRate: money.feeEstimateRate,
           codStatus: codStatus ?? undefined,
           storeChannel: dto.storeChannel,
           externalReference: dto.externalReference,
@@ -1328,6 +1347,7 @@ export class OmsOrdersService {
     const strict = opts?.strict === true;
     const skipStockCheck = opts?.skipStockCheck === true;
     const existing = await this.resolveOrder(id, user);
+    if (dto.shippingFee != null) assertMaySetDollarFee(storedCurrency(existing.currency), user);
 
     if (existing.needsInformation) {
       throw new InvalidStateException(
@@ -1771,9 +1791,11 @@ export class OmsOrdersService {
             select: SHIPMENT_COST_SELECT,
           })
         : [];
-    const costTotals = costRows.length > 1 ? orderCarrierCostTotals(costRows) : null;
+    // D-183: a cost in lira at the rate of the order's settlement, before that at today's as an estimate.
+    const costRate = await orderCostRate(this.prisma, [order.id, order.outboundOrderId], costRows);
+    const costTotals = costRows.length > 1 ? orderCarrierCostTotals(costRows, costRate) : null;
     return {
-      ...serializeOmsOrder(order),
+      ...serializeOmsOrder(order, costRate),
       ...(costTotals
         ? {
             carrierCostUsd: costTotals.usd == null ? null : Number(costTotals.usd).toFixed(4),
@@ -2063,6 +2085,12 @@ export class OmsOrdersService {
     // D-151 (owner 2026-12-20): staff edit every field in any status; only the client never changes.
     // Clients keep the M1-07 rules (D-131, D-004), enforced here and not only in the form.
     const staff = actorRole !== 'client';
+    // D-163: the order keeps its currency; its prices are whole when it is in lira, and its dollar fee is for super admins.
+    const currency = storedCurrency(existing.currency);
+    assertSameCurrency(dto.currency, existing.currency);
+    assertWholeLiraAmount(currency, 'codAmount', dto.codAmount);
+    assertWholeLiraLines(currency, dto.lines ?? []);
+    if (dto.shippingFee != null) assertMaySetDollarFee(currency, user);
     const editFacts = this.editFactsFor(existing);
     if (dto.codAmount !== undefined && !staff) {
       throw new ForbiddenException('Only warehouse staff can type the COD amount.');
@@ -2255,7 +2283,7 @@ export class OmsOrdersService {
           'Manual outbound linking is deprecated. Approve the OMS order to generate a warehouse order.',
         );
       }
-      await this.assertOutboundLinkable(user, dto.outboundOrderId, existing.companyId, existing.id);
+      await this.assertOutboundLinkable(user, dto.outboundOrderId, existing.companyId, existing.id, existing.currency);
     }
 
     // The shipping lock only trips on a real change: a key sent with its stored value (or the phone
@@ -2596,7 +2624,6 @@ export class OmsOrdersService {
                   (nextPayment === 'COD' ? existing.codStatus : null),
               }
             : {}),
-          currency: dto.currency,
           storeChannel: dto.storeChannel,
           externalReference: dto.externalReference,
           ...(incompletePatch.needsInformation === false
@@ -2836,7 +2863,7 @@ export class OmsOrdersService {
                   activeCarrierShipment.trackingNumber ??
                   null,
                 carrierNote:
-                  'Order fields updated in EMDAD only. Babel/Sila/Sena have no edit API — cancel the carrier shipment and resend if the carrier must see the change. Delivery Joud supports edit_order separately.',
+                  'Order fields updated in EMDAD only. Babel/Sila have no edit API — cancel the carrier shipment and resend if the carrier must see the change. Delivery Joud supports edit_order separately.',
               }
             : {}),
         },
@@ -2857,7 +2884,7 @@ export class OmsOrdersService {
       updated.status === OmsOrderStatus.delivered &&
       updated.paymentMethod === 'COD' &&
       existing.paymentMethod !== 'COD' &&
-      money?.state !== 'settled'
+      (money?.codState ?? money?.state) !== 'settled'
     ) {
       await this.cod.generateForDeliveredOrder(user, updated.id);
     }
@@ -3254,17 +3281,17 @@ export class OmsOrdersService {
   async listCancelledLiveShipments(user: AuthPrincipal) {
     // FIN-0186 (D-093): staff also see what the carrier charges for it; clients never do.
     const staff = !String(user.role).startsWith('client');
-    const { rows, shipments } = await withTenantRls(this.prisma, user, async (tx) => {
+    const { rows, shipments, costRate } = await withTenantRls(this.prisma, user, async (tx) => {
       const rows = await this.cancellation!.listLiveShipments(tx);
       const outboundIds = staff ? rows.map((r) => r.outboundOrderId).filter((v): v is string => !!v) : [];
       const shipments = outboundIds.length
         ? await tx.carrierShipment.findMany({ where: { outboundOrderId: { in: outboundIds } }, select: SHIPMENT_COST_SELECT })
         : [];
-      return { rows, shipments };
+      return { rows, shipments, costRate: await todaysCostRate(tx, shipments) };
     });
     const costOf = (outboundOrderId: string | null) => {
       const active = pickActiveCarrierShipment(shipments.filter((s) => s.outboundOrderId === outboundOrderId));
-      return active ? effectiveCarrierCost(active).usd : null;
+      return active ? effectiveCarrierCost(active, costRate).usd : null;
     };
     return rows.map((r) => ({
       ...(staff ? { carrierCostUsd: costOf(r.outboundOrderId) } : {}),
@@ -3770,6 +3797,13 @@ export class OmsOrdersService {
     return this.events.listForOrder(order.id);
   }
 
+  /** D-182: with the currency of the order, so the answer filter knows whether a changed fee may be read. */
+  async staffTimeline(id: string, user: AuthPrincipal) {
+    const order = await this.resolveOrder(id, user);
+    const events = await this.events.listForOrder(order.id);
+    return events.map((e) => ({ ...e, orderCurrency: order.currency }));
+  }
+
   /** Called from outbound.create when OMS extras are supplied — keeps legacy path working. */
   async mirrorFromOutbound(
     tx: Prisma.TransactionClient,
@@ -3818,6 +3852,7 @@ export class OmsOrdersService {
     },
   ) {
     const o = params.outbound;
+    const feeEstimateRate = await estimateRate(tx, storedCurrency(o.currency));
     const created = await tx.omsOrder.create({
       data: {
         companyId: o.companyId,
@@ -3840,6 +3875,7 @@ export class OmsOrdersService {
         shippingFee: o.shippingFee ?? undefined,
         codAmount: o.codAmount ?? undefined,
         currency: o.currency ?? 'USD',
+        feeEstimateRate,
         codStatus: o.codStatus as never,
         allocationStatus: o.allocationStatus as never,
         storeChannel: o.storeChannel,
@@ -4471,11 +4507,14 @@ export class OmsOrdersService {
     outboundOrderId: string,
     companyId: string,
     excludeOmsOrderId?: string,
+    currency?: string | null,
   ) {
     const outbound = await this.outbound.findById(outboundOrderId, user);
     if (outbound.companyId !== companyId) {
       throw new BadRequestException('Outbound order must belong to the same company.');
     }
+    // The warehouse order takes the amounts of the online order, so both are in one currency.
+    assertSameCurrency(currency ?? 'USD', outbound.currency);
     const existing = await this.prisma.omsOrder.findFirst({
       where: {
         outboundOrderId,
@@ -4720,6 +4759,9 @@ export class OmsOrdersService {
     }
 
     const result = await withTenantRls(this.prisma, user, async (tx) => {
+      // Settlement first, then the order, as settling does: a payment and a second change wait for this one.
+      await lockSettlementOfOrder(tx, 'oms_order', id);
+      await tx.$queryRaw`SELECT id FROM oms_orders WHERE id = ${id}::uuid FOR UPDATE`;
       const order = await tx.omsOrder.findUnique({
         where: { id },
         include: {
@@ -4734,6 +4776,7 @@ export class OmsOrdersService {
       if (user.companyId && order.companyId !== user.companyId) {
         throw new ForbiddenException('Access to company resource denied.');
       }
+      assertMaySetDollarFee(storedCurrency(order.currency), user);
 
       const previousFee = order.shippingFee != null ? order.shippingFee : new Prisma.Decimal(0);
       const newFee = new Prisma.Decimal(dto.shippingFee);
@@ -4799,6 +4842,17 @@ export class OmsOrdersService {
         before: { shippingFee: previousFee.toFixed(2), fixedAt: order.clientShippingRateAppliedAt?.toISOString() ?? null },
         after: { shippingFee: newFee.toFixed(2), mode: context?.mode ?? 'single' },
       });
+      // D-151: the settlement the order is on follows; after payment the difference goes to the next one.
+      const editMoney = diff.isZero()
+        ? null
+        : await applyOrderEditMoney(tx, user, {
+            sourceType: 'oms_order',
+            sourceId: order.id,
+            companyId: order.companyId,
+            orderNumber: order.orderNumber,
+            shippingFee: { before: previousFee, after: newFee },
+            reason,
+          });
       await resolveOpenMissingValue(tx, {
         entityType: 'oms_order',
         entityId: order.id,
@@ -4842,6 +4896,7 @@ export class OmsOrdersService {
         status: updated.status,
         invoiceNumber: closedInvoice?.invoiceNumber ?? null,
         isInvoiceClosed: Boolean(closedInvoice),
+        ...(editMoney ? { editMoney } : {}),
       };
     });
 
@@ -4909,7 +4964,8 @@ export class OmsOrdersService {
             reason,
           });
 
-      const usd4 = (v: string | null) => (v == null ? null : new Prisma.Decimal(v).toFixed(4));
+      // D-183: the history keeps no estimate; the amount itself is beside it.
+      const usd4 = (c: { usd: string | null; estimated: boolean }) => (c.usd == null || c.estimated ? null : new Prisma.Decimal(c.usd).toFixed(4));
       await this.events.record(tx, {
         omsOrderId: order.id,
         outboundOrderId: order.outboundOrderId ?? undefined,
@@ -4920,11 +4976,11 @@ export class OmsOrdersService {
           orderId: order.id,
           orderNumber: order.orderNumber,
           carrierShipmentId: result.shipmentId,
-          previousCarrierCostUsd: usd4(result.before.usd),
-          newCarrierCostUsd: usd4(result.after.usd),
+          previousCarrierCostUsd: usd4(result.before),
+          newCarrierCostUsd: usd4(result.after),
           originalAmount: result.after.originalAmount,
           originalCurrency: result.after.originalCurrency,
-          fxRate: result.after.fxRate,
+          fxRate: result.after.estimated ? null : result.after.fxRate,
           fxRateDate: result.after.fxRateDate,
           reason,
           actorUserId: user.id,

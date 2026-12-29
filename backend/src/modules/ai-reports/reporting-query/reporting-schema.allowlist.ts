@@ -1,6 +1,8 @@
 import { BadRequestException } from '@nestjs/common';
 import { z } from 'zod';
 
+import type { CurrencyKind } from './reporting-currency';
+
 export type ReportingFieldType = 'string' | 'number' | 'date' | 'boolean' | 'uuid';
 
 export interface ReportingFieldDef {
@@ -12,6 +14,10 @@ export interface ReportingFieldDef {
   filterable?: boolean;
   groupable?: boolean;
   aggregatable?: boolean;
+  /** A currency column: stored codes are shown, and asked for, as people know them. */
+  currency?: CurrencyKind;
+  /** The same value on every row; there is no column behind it. */
+  constant?: string;
 }
 
 export interface ReportingEntityDef {
@@ -23,10 +29,21 @@ export interface ReportingEntityDef {
   companyScope: 'direct' | 'via_oms_order' | 'via_outbound_order' | 'via_workflow' | 'via_relation_path' | 'global';
   /** For `via_relation_path`: the relation chain from the row to the record that owns `companyId`. */
   companyPath?: string[];
-  /** Column holding the currency of the money fields below (carrier costs only: SYP and USD). */
+  /** Column holding the currency of the money fields below. */
   currencyField?: string;
   /** Number fields that must never be added across currencies; sums are split per currency. */
   perCurrencyFields?: string[];
+  /**
+   * D-184: fields in dollars although the order is in SYP (its fee until the settlement, what the carrier asks). On such
+   * an order only a super admin reads them. `orderCurrency`: the path to the currency of the order.
+   */
+  dollarsBehindLira?: { fields: string[]; orderCurrency: string[] };
+  /** The exact dollar prices behind SYP lines: these fields do not exist for anybody but a super admin. */
+  superAdminFields?: string[];
+  /** Prices in dollars that belong to no order: hidden from the others while new orders are in SYP (D-182). */
+  priceListFields?: string[];
+  /** Rows that never count, whatever is asked. */
+  baseWhere?: Record<string, unknown>;
   /** Optional default date field for dateRange filtering. */
   defaultDateField?: string;
   /** Optional direct warehouseId field. */
@@ -124,6 +141,9 @@ export const REPORTING_ENTITIES: Record<string, ReportingEntityDef> = {
     description: 'E-commerce / OMS orders with status, city, payment method, COD and shipping fees (no recipient PII).',
     prismaModel: 'omsOrder',
     companyScope: 'direct',
+    currencyField: 'currency',
+    perCurrencyFields: ['subtotal', 'codAmount'],
+    dollarsBehindLira: { fields: ['shippingFee'], orderCurrency: ['currency'] },
     defaultDateField: 'createdAt',
     prismaSelect: {
       id: true,
@@ -154,9 +174,9 @@ export const REPORTING_ENTITIES: Record<string, ReportingEntityDef> = {
       carrier: { key: 'carrier', label: 'Carrier', type: 'string', filterable: true, groupable: true },
       paymentMethod: { key: 'paymentMethod', label: 'Payment Method', type: 'string', filterable: true, groupable: true },
       subtotal: { key: 'subtotal', label: 'Subtotal', type: 'number', filterable: true, aggregatable: true },
-      shippingFee: { key: 'shippingFee', label: 'Shipping Fee', type: 'number', filterable: true, aggregatable: true },
+      shippingFee: { key: 'shippingFee', label: 'Shipping Fee (USD)', type: 'number', filterable: true, aggregatable: true },
       codAmount: { key: 'codAmount', label: 'COD Amount', type: 'number', filterable: true, aggregatable: true },
-      currency: { key: 'currency', label: 'Currency', type: 'string', filterable: true, groupable: true },
+      currency: { key: 'currency', label: 'Currency', type: 'string', filterable: true, groupable: true, currency: 'order' },
       requiredShipDate: { key: 'requiredShipDate', label: 'Required Ship Date', type: 'date', filterable: true, groupable: true },
       createdAt: { key: 'createdAt', label: 'Created At', type: 'date', filterable: true, groupable: true },
     },
@@ -168,6 +188,8 @@ export const REPORTING_ENTITIES: Record<string, ReportingEntityDef> = {
     description: 'Line items sold in OMS orders — ideal for Best-Selling Products and product revenue analysis.',
     prismaModel: 'omsOrderLine',
     companyScope: 'via_oms_order',
+    currencyField: 'currency',
+    perCurrencyFields: ['unitPrice', 'lineTotal', 'discountAmount'],
     defaultDateField: 'orderCreatedAt',
     prismaSelect: {
       id: true,
@@ -201,6 +223,7 @@ export const REPORTING_ENTITIES: Record<string, ReportingEntityDef> = {
       unitPrice: { key: 'unitPrice', label: 'Unit Price', type: 'number', aggregatable: true },
       lineTotal: { key: 'lineTotal', label: 'Line Revenue', type: 'number', aggregatable: true },
       discountAmount: { key: 'discountAmount', label: 'Discount', type: 'number', aggregatable: true },
+      currency: { key: 'currency', label: 'Currency', type: 'string', relationPath: ['order', 'currency'], filterable: true, groupable: true, currency: 'order' },
       orderCreatedAt: { key: 'orderCreatedAt', label: 'Order Date', type: 'date', relationPath: ['order', 'createdAt'], filterable: true, groupable: true },
     },
   },
@@ -211,6 +234,9 @@ export const REPORTING_ENTITIES: Record<string, ReportingEntityDef> = {
     description: 'Warehouse outbound fulfillment orders by client, status, city, and carrier (no recipient PII).',
     prismaModel: 'outboundOrder',
     companyScope: 'direct',
+    currencyField: 'currency',
+    perCurrencyFields: ['subtotal', 'codAmount'],
+    dollarsBehindLira: { fields: ['shippingFee'], orderCurrency: ['currency'] },
     defaultDateField: 'createdAt',
     prismaSelect: {
       id: true,
@@ -240,8 +266,9 @@ export const REPORTING_ENTITIES: Record<string, ReportingEntityDef> = {
       district: { key: 'district', label: 'District', type: 'string', filterable: true, groupable: true },
       carrier: { key: 'carrier', label: 'Carrier', type: 'string', filterable: true, groupable: true },
       subtotal: { key: 'subtotal', label: 'Subtotal', type: 'number', aggregatable: true },
-      shippingFee: { key: 'shippingFee', label: 'Shipping Fee', type: 'number', aggregatable: true },
+      shippingFee: { key: 'shippingFee', label: 'Shipping Fee (USD)', type: 'number', aggregatable: true },
       codAmount: { key: 'codAmount', label: 'COD Amount', type: 'number', aggregatable: true },
+      currency: { key: 'currency', label: 'Currency', type: 'string', filterable: true, groupable: true, currency: 'order' },
       requiredShipDate: { key: 'requiredShipDate', label: 'Required Ship Date', type: 'date', filterable: true, groupable: true },
       createdAt: { key: 'createdAt', label: 'Created At', type: 'date', filterable: true, groupable: true },
     },
@@ -413,9 +440,11 @@ export const REPORTING_ENTITIES: Record<string, ReportingEntityDef> = {
   cod_records: {
     entity: 'cod_records',
     label: 'COD Records',
-    description: 'Cash-on-Delivery collection lifecycle, original amounts, USD account amounts, and settlement status.',
+    description: 'Cash-on-Delivery collection lifecycle, the original amount in the currency of the order (USD or SYP, never added together), and settlement status. accountAmount is in USD and empty for COD in SYP.',
     prismaModel: 'codRecord',
     companyScope: 'direct',
+    currencyField: 'currency',
+    perCurrencyFields: ['originalAmount'],
     defaultDateField: 'createdAt',
     prismaSelect: {
       id: true,
@@ -438,7 +467,7 @@ export const REPORTING_ENTITIES: Record<string, ReportingEntityDef> = {
       city: { key: 'city', label: 'City', type: 'string', relationPath: ['omsOrder', 'city'], filterable: true, groupable: true },
       carrier: { key: 'carrier', label: 'Carrier', type: 'string', relationPath: ['omsOrder', 'carrier'], filterable: true, groupable: true },
       status: { key: 'status', label: 'COD Status', type: 'string', filterable: true, groupable: true },
-      currency: { key: 'currency', label: 'Currency', type: 'string', filterable: true, groupable: true },
+      currency: { key: 'currency', label: 'Currency', type: 'string', filterable: true, groupable: true, currency: 'order' },
       originalAmount: { key: 'originalAmount', label: 'Original Amount', type: 'number', aggregatable: true },
       accountAmount: { key: 'accountAmount', label: 'Account Amount (USD)', type: 'number', aggregatable: true },
       createdAt: { key: 'createdAt', label: 'Created At', type: 'date', filterable: true, groupable: true },
@@ -448,9 +477,11 @@ export const REPORTING_ENTITIES: Record<string, ReportingEntityDef> = {
   invoices: {
     entity: 'invoices',
     label: 'Billing Invoices',
-    description: 'Client billing invoices with subtotal, discounts, VAT, grand total, settled amount, and status.',
+    description: 'Client billing invoices with subtotal, discounts, VAT, grand total, settled amount, and status. Always in USD.',
     prismaModel: 'invoice',
     companyScope: 'direct',
+    currencyField: 'currency',
+    perCurrencyFields: ['subtotalAmount', 'discountAmount', 'vatAmount', 'grandTotal', 'settledAmount'],
     defaultDateField: 'issuedAt',
     prismaSelect: {
       id: true,
@@ -473,6 +504,7 @@ export const REPORTING_ENTITIES: Record<string, ReportingEntityDef> = {
       companyId: { key: 'companyId', label: 'Client ID', type: 'uuid', filterable: true, groupable: true },
       companyName: { key: 'companyName', label: 'Client', type: 'string', relationPath: ['company', 'name'], groupable: true },
       status: { key: 'status', label: 'Status', type: 'string', filterable: true, groupable: true },
+      currency: { key: 'currency', label: 'Currency', type: 'string', groupable: true, constant: 'USD' },
       subtotalAmount: { key: 'subtotalAmount', label: 'Subtotal', type: 'number', aggregatable: true },
       discountAmount: { key: 'discountAmount', label: 'Discount', type: 'number', aggregatable: true },
       vatAmount: { key: 'vatAmount', label: 'VAT', type: 'number', aggregatable: true },
@@ -492,6 +524,7 @@ export const REPORTING_ENTITIES: Record<string, ReportingEntityDef> = {
     companyScope: 'via_outbound_order',
     currencyField: 'currency',
     perCurrencyFields: ['shippingCost'],
+    dollarsBehindLira: { fields: ['shippingCost'], orderCurrency: ['outboundOrder', 'currency'] },
     defaultDateField: 'createdAt',
     prismaSelect: {
       id: true,
@@ -504,6 +537,7 @@ export const REPORTING_ENTITIES: Record<string, ReportingEntityDef> = {
       outboundOrder: {
         select: {
           companyId: true,
+          currency: true,
           city: true,
           company: { select: { name: true } },
         },
@@ -518,7 +552,7 @@ export const REPORTING_ENTITIES: Record<string, ReportingEntityDef> = {
       companyName: { key: 'companyName', label: 'Client', type: 'string', relationPath: ['outboundOrder', 'company', 'name'], groupable: true },
       city: { key: 'city', label: 'City', type: 'string', relationPath: ['outboundOrder', 'city'], filterable: true, groupable: true },
       shippingCost: { key: 'shippingCost', label: 'Shipping Cost', type: 'number', aggregatable: true },
-      currency: { key: 'currency', label: 'Currency', type: 'string', filterable: true, groupable: true },
+      currency: { key: 'currency', label: 'Currency', type: 'string', filterable: true, groupable: true, currency: 'carrier' },
       createdAt: { key: 'createdAt', label: 'Created At', type: 'date', filterable: true, groupable: true },
     },
   },
@@ -598,7 +632,7 @@ export const REPORTING_ENTITIES: Record<string, ReportingEntityDef> = {
   settlements: {
     entity: 'settlements',
     label: 'Finance Settlements',
-    description: 'Client COD/finance settlements with COD totals, charges, adjustments, and net payout.',
+    description: 'Client settlements. One settlement can hold a USD part and a SYP part that are paid apart and never added together: codTotal, chargesTotal, adjustmentsTotal and net are the USD part only; the fields ending in Syp are the SYP part; newSypPerUsd is its exchange rate.',
     prismaModel: 'settlement',
     companyScope: 'direct',
     defaultDateField: 'createdAt',
@@ -613,6 +647,11 @@ export const REPORTING_ENTITIES: Record<string, ReportingEntityDef> = {
       chargesTotal: true,
       adjustmentsTotal: true,
       net: true,
+      codTotalSyp: true,
+      chargesTotalSyp: true,
+      adjustmentsTotalSyp: true,
+      netSyp: true,
+      newSypPerUsd: true,
       settledAt: true,
       createdAt: true,
       company: { select: { name: true } },
@@ -623,12 +662,74 @@ export const REPORTING_ENTITIES: Record<string, ReportingEntityDef> = {
       companyId: { key: 'companyId', label: 'Client ID', type: 'uuid', filterable: true, groupable: true },
       companyName: { key: 'companyName', label: 'Client', type: 'string', relationPath: ['company', 'name'], groupable: true },
       status: { key: 'status', label: 'Status', type: 'string', filterable: true, groupable: true },
-      codTotal: { key: 'codTotal', label: 'COD Total', type: 'number', aggregatable: true },
-      chargesTotal: { key: 'chargesTotal', label: 'Charges Total', type: 'number', aggregatable: true },
-      adjustmentsTotal: { key: 'adjustmentsTotal', label: 'Adjustments', type: 'number', aggregatable: true },
-      net: { key: 'net', label: 'Net Settlement', type: 'number', aggregatable: true },
+      codTotal: { key: 'codTotal', label: 'COD Total (USD)', type: 'number', aggregatable: true },
+      chargesTotal: { key: 'chargesTotal', label: 'Charges Total (USD)', type: 'number', aggregatable: true },
+      adjustmentsTotal: { key: 'adjustmentsTotal', label: 'Adjustments (USD)', type: 'number', aggregatable: true },
+      net: { key: 'net', label: 'Net Settlement (USD)', type: 'number', aggregatable: true },
+      codTotalSyp: { key: 'codTotalSyp', label: 'COD Total (SYP)', type: 'number', aggregatable: true },
+      chargesTotalSyp: { key: 'chargesTotalSyp', label: 'Charges Total (SYP)', type: 'number', aggregatable: true },
+      adjustmentsTotalSyp: { key: 'adjustmentsTotalSyp', label: 'Adjustments (SYP)', type: 'number', aggregatable: true },
+      netSyp: { key: 'netSyp', label: 'Net Settlement (SYP)', type: 'number', aggregatable: true },
+      newSypPerUsd: { key: 'newSypPerUsd', label: 'Exchange Rate (SYP per USD)', type: 'number' },
       settledAt: { key: 'settledAt', label: 'Settled At', type: 'date', filterable: true },
       createdAt: { key: 'createdAt', label: 'Created At', type: 'date', filterable: true, groupable: true },
+    },
+  },
+
+  settlement_lines: {
+    entity: 'settlement_lines',
+    label: 'Settlement Lines',
+    description:
+      'The orders and charges inside settlements, each line in its own currency (USD or SYP, never added together): COD, COD fee, shipping, packing and subscription fees, adjustment and net. carrierCost is in USD. Money: hidden from money-hidden roles.',
+    prismaModel: 'settlementLine',
+    companyScope: 'direct',
+    baseWhere: { removedAt: null },
+    currencyField: 'currency',
+    perCurrencyFields: ['codAmount', 'codFee', 'shippingFee', 'fulfillmentFee', 'subscriptionFee', 'adjustment', 'net'],
+    dollarsBehindLira: { fields: ['carrierCost'], orderCurrency: ['currency'] },
+    superAdminFields: ['shippingFeeUsd', 'fulfillmentFeeUsd', 'subscriptionFeeUsd'],
+    defaultDateField: 'createdAt',
+    prismaSelect: {
+      id: true,
+      companyId: true,
+      lineType: true,
+      currency: true,
+      codAmount: true,
+      codFee: true,
+      shippingFee: true,
+      fulfillmentFee: true,
+      subscriptionFee: true,
+      adjustment: true,
+      net: true,
+      carrierCost: true,
+      shippingFeeUsd: true,
+      fulfillmentFeeUsd: true,
+      subscriptionFeeUsd: true,
+      createdAt: true,
+      company: { select: { name: true } },
+      settlement: { select: { number: true, status: true, newSypPerUsd: true, issuedAt: true } },
+    },
+    fields: {
+      id: { key: 'id', label: 'Line ID', type: 'uuid' },
+      settlementNumber: { key: 'settlementNumber', label: 'Settlement #', type: 'string', relationPath: ['settlement', 'number'], filterable: true, groupable: true },
+      settlementStatus: { key: 'settlementStatus', label: 'Settlement Status', type: 'string', relationPath: ['settlement', 'status'], filterable: true, groupable: true },
+      companyId: { key: 'companyId', label: 'Client ID', type: 'uuid', filterable: true, groupable: true },
+      companyName: { key: 'companyName', label: 'Client', type: 'string', relationPath: ['company', 'name'], groupable: true },
+      lineType: { key: 'lineType', label: 'Line Type', type: 'string', filterable: true, groupable: true },
+      currency: { key: 'currency', label: 'Currency', type: 'string', filterable: true, groupable: true, currency: 'order' },
+      codAmount: { key: 'codAmount', label: 'COD', type: 'number', aggregatable: true },
+      codFee: { key: 'codFee', label: 'COD Fee', type: 'number', aggregatable: true },
+      shippingFee: { key: 'shippingFee', label: 'Shipping Fee', type: 'number', aggregatable: true },
+      fulfillmentFee: { key: 'fulfillmentFee', label: 'Packing Fee', type: 'number', aggregatable: true },
+      subscriptionFee: { key: 'subscriptionFee', label: 'Subscription Fee', type: 'number', aggregatable: true },
+      adjustment: { key: 'adjustment', label: 'Adjustment', type: 'number', aggregatable: true },
+      net: { key: 'net', label: 'Net', type: 'number', aggregatable: true },
+      carrierCost: { key: 'carrierCost', label: 'Carrier Cost (USD)', type: 'number', aggregatable: true },
+      shippingFeeUsd: { key: 'shippingFeeUsd', label: 'Shipping Price behind SYP (USD)', type: 'number', aggregatable: true },
+      fulfillmentFeeUsd: { key: 'fulfillmentFeeUsd', label: 'Packing Price behind SYP (USD)', type: 'number', aggregatable: true },
+      subscriptionFeeUsd: { key: 'subscriptionFeeUsd', label: 'Subscription Price behind SYP (USD)', type: 'number', aggregatable: true },
+      issuedAt: { key: 'issuedAt', label: 'Issued At', type: 'date', relationPath: ['settlement', 'issuedAt'], filterable: true, groupable: true },
+      createdAt: { key: 'createdAt', label: 'Added At', type: 'date', filterable: true, groupable: true },
     },
   },
 
@@ -776,6 +877,7 @@ export const REPORTING_ENTITIES: Record<string, ReportingEntityDef> = {
     description: 'Client shipping fee groups: base rate and weight policy per area group (USD). Money: hidden from money-hidden roles.',
     prismaModel: 'shippingFeeGroup',
     companyScope: 'direct',
+    priceListFields: ['baseRate', 'incrementCharge'],
     defaultDateField: 'createdAt',
     prismaSelect: {
       id: true,
@@ -816,6 +918,7 @@ export const REPORTING_ENTITIES: Record<string, ReportingEntityDef> = {
     companyPath: ['carrierShipment', 'outboundOrder'],
     currencyField: 'currency',
     perCurrencyFields: ['amount', 'previousAmount'],
+    dollarsBehindLira: { fields: ['amount', 'previousAmount'], orderCurrency: ['carrierShipment', 'outboundOrder', 'currency'] },
     defaultDateField: 'createdAt',
     prismaSelect: {
       id: true,
@@ -829,7 +932,7 @@ export const REPORTING_ENTITIES: Record<string, ReportingEntityDef> = {
       eventAt: true,
       createdAt: true,
       carrierShipment: {
-        select: { outboundOrder: { select: { companyId: true, company: { select: { name: true } } } } },
+        select: { outboundOrder: { select: { companyId: true, currency: true, company: { select: { name: true } } } } },
       },
     },
     fields: {
@@ -840,9 +943,9 @@ export const REPORTING_ENTITIES: Record<string, ReportingEntityDef> = {
       companyId: { key: 'companyId', label: 'Client ID', type: 'uuid', relationPath: ['carrierShipment', 'outboundOrder', 'companyId'], filterable: true, groupable: true },
       companyName: { key: 'companyName', label: 'Client', type: 'string', relationPath: ['carrierShipment', 'outboundOrder', 'company', 'name'], groupable: true },
       amount: { key: 'amount', label: 'Carrier Cost', type: 'number', aggregatable: true },
-      currency: { key: 'currency', label: 'Currency', type: 'string', filterable: true, groupable: true },
+      currency: { key: 'currency', label: 'Currency', type: 'string', filterable: true, groupable: true, currency: 'carrier' },
       previousAmount: { key: 'previousAmount', label: 'Previous Cost', type: 'number', aggregatable: true },
-      previousCurrency: { key: 'previousCurrency', label: 'Previous Currency', type: 'string', filterable: true, groupable: true },
+      previousCurrency: { key: 'previousCurrency', label: 'Previous Currency', type: 'string', filterable: true, groupable: true, currency: 'carrier' },
       eventAt: { key: 'eventAt', label: 'Event Time', type: 'date', filterable: true },
       createdAt: { key: 'createdAt', label: 'Created At', type: 'date', filterable: true, groupable: true },
     },
@@ -854,6 +957,7 @@ export const REPORTING_ENTITIES: Record<string, ReportingEntityDef> = {
     description: 'Client billing plans: cycle length, subscription and per-order fees (USD). Money: hidden from money-hidden roles. Settlements are the place for money.',
     prismaModel: 'billingPlan',
     companyScope: 'direct',
+    priceListFields: ['fixedSubscriptionFee', 'inboundOrderFee', 'outboundOrderFee', 'outboundBaseFee', 'packagingFee', 'qualityCheckFee'],
     defaultDateField: 'createdAt',
     prismaSelect: {
       id: true,

@@ -520,11 +520,14 @@ export class ReportsService {
   }
 
   private groupRows(reportId: string, rows: ReportRowDto[], groupBy: string): ReportRowDto[] {
-    const buckets = new Map<string, { count: number; sum: number; label: string }>();
+    const buckets = new Map<string, { count: number; sum: number; label: string; currency?: string }>();
 
     for (const row of rows) {
-      const key = String(row[groupBy] ?? '(blank)');
-      const cur = buckets.get(key) ?? { count: 0, sum: 0, label: key };
+      const label = String(row[groupBy] ?? '(blank)');
+      // D-184: a report with money has one total per currency.
+      const currency = row.currency === undefined ? undefined : String(row.currency);
+      const key = currency === undefined ? label : `${label} ${currency}`;
+      const cur = buckets.get(key) ?? { count: 0, sum: 0, label, currency };
       cur.count += 1;
       const numeric = this.aggregateNumericValue(reportId, row);
       cur.sum += Number.isFinite(numeric) ? numeric : 0;
@@ -536,6 +539,7 @@ export class ReportsService {
       .map(([key, v]) => ({
         id: key,
         group: v.label,
+        ...(v.currency === undefined ? {} : { currency: v.currency }),
         count: v.count,
         total: fmtQty(v.sum),
       }));

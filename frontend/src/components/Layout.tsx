@@ -98,6 +98,7 @@ function sidebarLabel(label: string, isArabic: boolean): string {
     "Carriers": "الناقلون",
     "Shipping Fee Rates": "تسعيرات الشحن",
     "Carrier catch-up": "استدراك تحديثات الشحن",
+    "Order currency": "عملة الطلبات",
     Contracts: "العقود",
     Billing: "الفوترة",
     Profile: "الملف الشخصي",
@@ -170,6 +171,7 @@ const NAV_ICONS: Record<string, IconName> = {
   "/shipping/companies": "truck",
   "/shipping/fee-rates": "badge-dollar",
   "/shipping/catch-up": "rotate-ccw",
+  "/settings/order-currency": "banknote",
 };
 
 const ADMIN_PATHS = [
@@ -178,6 +180,7 @@ const ADMIN_PATHS = [
   "/order-intake-logs",
   "/notifications",
   "/backups",
+  "/settings",
   "/shipping",
 ];
 

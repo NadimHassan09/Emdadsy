@@ -1,0 +1,627 @@
+{
+ "BABEL_EXPRESS: COD 45.50": [
+  {
+   "path": "calculatePrice",
+   "body": {
+    "delivery": {
+     "sender": {
+      "neighbourhood": {
+       "id": 5
+      }
+     },
+     "receiver": {
+      "neighbourhood": {
+       "id": 6
+      }
+     },
+     "type": "box",
+     "parts": [
+      {
+       "weight": 2
+      }
+     ],
+     "deliveryType": "address",
+     "pickupType": "address"
+    }
+   }
+  },
+  {
+   "path": "calculatePrice",
+   "body": {
+    "delivery": {
+     "sender": {
+      "neighbourhood": {
+       "id": 5
+      }
+     },
+     "receiver": {
+      "neighbourhood": {
+       "id": 6
+      }
+     },
+     "type": "box",
+     "parts": [
+      {
+       "weight": 2
+      }
+     ],
+     "deliveryType": "hub",
+     "pickupType": "address"
+    }
+   }
+  },
+  {
+   "path": "createShipment",
+   "body": {
+    "shipment": {
+     "sender": {
+      "name": "Emdad",
+      "phone": {
+       "country": "963",
+       "phone": "944000000"
+      },
+      "address": "Warehouse street 1",
+      "neighbourhood": {
+       "id": 5
+      }
+     },
+     "receiver": {
+      "name": "Test",
+      "phone": {
+       "country": "963",
+       "phone": "944123456"
+      },
+      "address": "Damascus, Abu Rummaneh 5",
+      "neighbourhood": {
+       "id": 6
+      }
+     },
+     "type": "box",
+     "parts": [
+      {
+       "weight": 2
+      }
+     ],
+     "contents": "Goods",
+     "deliveryType": "hub",
+     "pickupType": "address",
+     "cod": {
+      "amount": 45.5,
+      "currency": "USD"
+     },
+     "payer": "sender",
+     "reference": "OMS-1"
+    }
+   }
+  }
+ ],
+ "BABEL_EXPRESS: COD 45.50, the recipient pays shipping": [
+  {
+   "path": "calculatePrice",
+   "body": {
+    "delivery": {
+     "sender": {
+      "neighbourhood": {
+       "id": 5
+      }
+     },
+     "receiver": {
+      "neighbourhood": {
+       "id": 6
+      }
+     },
+     "type": "box",
+     "parts": [
+      {
+       "weight": 2
+      }
+     ],
+     "deliveryType": "address",
+     "pickupType": "address"
+    }
+   }
+  },
+  {
+   "path": "calculatePrice",
+   "body": {
+    "delivery": {
+     "sender": {
+      "neighbourhood": {
+       "id": 5
+      }
+     },
+     "receiver": {
+      "neighbourhood": {
+       "id": 6
+      }
+     },
+     "type": "box",
+     "parts": [
+      {
+       "weight": 2
+      }
+     ],
+     "deliveryType": "hub",
+     "pickupType": "address"
+    }
+   }
+  },
+  {
+   "path": "createShipment",
+   "body": {
+    "shipment": {
+     "sender": {
+      "name": "Emdad",
+      "phone": {
+       "country": "963",
+       "phone": "944000000"
+      },
+      "address": "Warehouse street 1",
+      "neighbourhood": {
+       "id": 5
+      }
+     },
+     "receiver": {
+      "name": "Test",
+      "phone": {
+       "country": "963",
+       "phone": "944123456"
+      },
+      "address": "Damascus, Abu Rummaneh 5",
+      "neighbourhood": {
+       "id": 6
+      }
+     },
+     "type": "box",
+     "parts": [
+      {
+       "weight": 2
+      }
+     ],
+     "contents": "Goods",
+     "deliveryType": "hub",
+     "pickupType": "address",
+     "cod": {
+      "amount": 45.5,
+      "currency": "USD"
+     },
+     "payer": "receiver",
+     "reference": "OMS-1"
+    }
+   }
+  }
+ ],
+ "BABEL_EXPRESS: prepaid": [
+  {
+   "path": "calculatePrice",
+   "body": {
+    "delivery": {
+     "sender": {
+      "neighbourhood": {
+       "id": 5
+      }
+     },
+     "receiver": {
+      "neighbourhood": {
+       "id": 6
+      }
+     },
+     "type": "box",
+     "parts": [
+      {
+       "weight": 2
+      }
+     ],
+     "deliveryType": "address",
+     "pickupType": "address"
+    }
+   }
+  },
+  {
+   "path": "calculatePrice",
+   "body": {
+    "delivery": {
+     "sender": {
+      "neighbourhood": {
+       "id": 5
+      }
+     },
+     "receiver": {
+      "neighbourhood": {
+       "id": 6
+      }
+     },
+     "type": "box",
+     "parts": [
+      {
+       "weight": 2
+      }
+     ],
+     "deliveryType": "hub",
+     "pickupType": "address"
+    }
+   }
+  },
+  {
+   "path": "createShipment",
+   "body": {
+    "shipment": {
+     "sender": {
+      "name": "Emdad",
+      "phone": {
+       "country": "963",
+       "phone": "944000000"
+      },
+      "address": "Warehouse street 1",
+      "neighbourhood": {
+       "id": 5
+      }
+     },
+     "receiver": {
+      "name": "Test",
+      "phone": {
+       "country": "963",
+       "phone": "944123456"
+      },
+      "address": "Damascus, Abu Rummaneh 5",
+      "neighbourhood": {
+       "id": 6
+      }
+     },
+     "type": "box",
+     "parts": [
+      {
+       "weight": 2
+      }
+     ],
+     "contents": "Goods",
+     "deliveryType": "hub",
+     "pickupType": "address",
+     "cod": {
+      "amount": 0,
+      "currency": "USD"
+     },
+     "payer": "sender",
+     "reference": "OMS-1"
+    }
+   }
+  }
+ ],
+ "SILA_SY: COD 45.50": [
+  {
+   "path": "cargos/quote",
+   "body": {
+    "province": "دمشق",
+    "district": "دمشق",
+    "weight_kg": 1,
+    "currency": "USD"
+   }
+  },
+  {
+   "path": "cargos",
+   "body": {
+    "recipient": {
+     "full_name": "Test",
+     "phone": "+963944123456",
+     "province": "دمشق",
+     "district": "دمشق",
+     "address_line": "Damascus, Abu Rummaneh 5",
+     "area_id": "7"
+    },
+    "sender": {
+     "full_name": "Emdad",
+     "phone": "+963944000000",
+     "province": "دمشق",
+     "district": "دمشق",
+     "address_line": "Warehouse street 1"
+    },
+    "parcel": {
+     "weight_kg": 2,
+     "pieces_count": 1,
+     "length_cm": 10,
+     "width_cm": 10,
+     "height_cm": 10,
+     "description": "Goods"
+    },
+    "courier_id": "fd4f088d-243b-4582-bb72-bb97c69b589c",
+    "service_type": "home_delivery",
+    "pay_on_delivery": {
+     "amount": 45.5,
+     "currency": "USD"
+    },
+    "shipping_paid_by": "merchant",
+    "merchant_pays_shipping": true,
+    "reference": "OMS-1"
+   }
+  }
+ ],
+ "SILA_SY: COD 45.50, the recipient pays shipping": [
+  {
+   "path": "cargos/quote",
+   "body": {
+    "province": "دمشق",
+    "district": "دمشق",
+    "weight_kg": 1,
+    "currency": "USD"
+   }
+  },
+  {
+   "path": "cargos",
+   "body": {
+    "recipient": {
+     "full_name": "Test",
+     "phone": "+963944123456",
+     "province": "دمشق",
+     "district": "دمشق",
+     "address_line": "Damascus, Abu Rummaneh 5",
+     "area_id": "7"
+    },
+    "sender": {
+     "full_name": "Emdad",
+     "phone": "+963944000000",
+     "province": "دمشق",
+     "district": "دمشق",
+     "address_line": "Warehouse street 1"
+    },
+    "parcel": {
+     "weight_kg": 2,
+     "pieces_count": 1,
+     "length_cm": 10,
+     "width_cm": 10,
+     "height_cm": 10,
+     "description": "Goods"
+    },
+    "courier_id": "fd4f088d-243b-4582-bb72-bb97c69b589c",
+    "service_type": "home_delivery",
+    "pay_on_delivery": {
+     "amount": 49,
+     "currency": "USD"
+    },
+    "shipping_paid_by": "merchant",
+    "merchant_pays_shipping": true,
+    "reference": "OMS-1"
+   }
+  }
+ ],
+ "SILA_SY: prepaid": [
+  {
+   "path": "cargos/quote",
+   "body": {
+    "province": "دمشق",
+    "district": "دمشق",
+    "weight_kg": 1,
+    "currency": "USD"
+   }
+  },
+  {
+   "path": "cargos",
+   "body": {
+    "recipient": {
+     "full_name": "Test",
+     "phone": "+963944123456",
+     "province": "دمشق",
+     "district": "دمشق",
+     "address_line": "Damascus, Abu Rummaneh 5",
+     "area_id": "7"
+    },
+    "sender": {
+     "full_name": "Emdad",
+     "phone": "+963944000000",
+     "province": "دمشق",
+     "district": "دمشق",
+     "address_line": "Warehouse street 1"
+    },
+    "parcel": {
+     "weight_kg": 2,
+     "pieces_count": 1,
+     "length_cm": 10,
+     "width_cm": 10,
+     "height_cm": 10,
+     "description": "Goods"
+    },
+    "courier_id": "fd4f088d-243b-4582-bb72-bb97c69b589c",
+    "service_type": "home_delivery",
+    "pay_on_delivery": {
+     "amount": 0,
+     "currency": "USD"
+    },
+    "shipping_paid_by": "merchant",
+    "merchant_pays_shipping": true,
+    "reference": "OMS-1"
+   }
+  }
+ ],
+ "DELIVERY_JOUD: COD 45.50": [
+  {
+   "path": "get_areas",
+   "body": {}
+  },
+  {
+   "path": "order_types",
+   "body": {}
+  },
+  {
+   "path": "create_order",
+   "body": {
+    "customer_name": "Test",
+    "customer_mobile": "0944123456",
+    "customer_address": "Damascus, Abu Rummaneh 5",
+    "customer_area": "دمشق",
+    "reference_id": "OMS-1",
+    "cost": 45.5,
+    "order_type_id": 7,
+    "note": "Goods",
+    "paid": false,
+    "delivery_fee_on_customer": false,
+    "delivery_fee_on_sender": true,
+    "product_note": "Goods"
+   }
+  },
+  {
+   "path": "order",
+   "body": {
+    "order_id": "OMS-1",
+    "id": "OMS-1",
+    "name": "OMS-1",
+    "barcode": "OMS-1"
+   }
+  }
+ ],
+ "DELIVERY_JOUD: COD 45.50, the recipient pays shipping": [
+  {
+   "path": "get_areas",
+   "body": {}
+  },
+  {
+   "path": "order_types",
+   "body": {}
+  },
+  {
+   "path": "create_order",
+   "body": {
+    "customer_name": "Test",
+    "customer_mobile": "0944123456",
+    "customer_address": "Damascus, Abu Rummaneh 5",
+    "customer_area": "دمشق",
+    "reference_id": "OMS-1",
+    "cost": 45.5,
+    "order_type_id": 7,
+    "note": "Goods",
+    "paid": false,
+    "delivery_fee_on_customer": true,
+    "delivery_fee_on_sender": false,
+    "product_note": "Goods"
+   }
+  },
+  {
+   "path": "order",
+   "body": {
+    "order_id": "OMS-1",
+    "id": "OMS-1",
+    "name": "OMS-1",
+    "barcode": "OMS-1"
+   }
+  }
+ ],
+ "DELIVERY_JOUD: prepaid": [
+  {
+   "path": "get_areas",
+   "body": {}
+  },
+  {
+   "path": "order_types",
+   "body": {}
+  },
+  {
+   "path": "create_order",
+   "body": {
+    "customer_name": "Test",
+    "customer_mobile": "0944123456",
+    "customer_address": "Damascus, Abu Rummaneh 5",
+    "customer_area": "دمشق",
+    "reference_id": "OMS-1",
+    "cost": 0,
+    "order_type_id": 7,
+    "note": "Goods",
+    "paid": true,
+    "delivery_fee_on_customer": false,
+    "delivery_fee_on_sender": true,
+    "product_note": "Goods"
+   }
+  },
+  {
+   "path": "order",
+   "body": {
+    "order_id": "OMS-1",
+    "id": "OMS-1",
+    "name": "OMS-1",
+    "barcode": "OMS-1"
+   }
+  }
+ ],
+ "FATIH_CARGO: COD 45.50": [
+  {
+   "path": "shipments",
+   "body": {
+    "reference": "OMS-1",
+    "recipient": {
+     "name": "Test",
+     "phone": "0944123456",
+     "city_id": 7,
+     "address": "Damascus, Abu Rummaneh 5",
+     "pickup_at_branch": false
+    },
+    "package": {
+     "type_id": 7,
+     "weight_category_id": 7,
+     "size_category_id": 7,
+     "count": 1,
+     "declared_value": {
+      "amount": 45.5,
+      "currency": "USD"
+     }
+    },
+    "shipping_fee_paid_by": "sender",
+    "notes": "Goods",
+    "cod": {
+     "amount": 45.5,
+     "currency": "USD"
+    }
+   }
+  }
+ ],
+ "FATIH_CARGO: COD 45.50, the recipient pays shipping": [
+  {
+   "path": "shipments",
+   "body": {
+    "reference": "OMS-1",
+    "recipient": {
+     "name": "Test",
+     "phone": "0944123456",
+     "city_id": 7,
+     "address": "Damascus, Abu Rummaneh 5",
+     "pickup_at_branch": false
+    },
+    "package": {
+     "type_id": 7,
+     "weight_category_id": 7,
+     "size_category_id": 7,
+     "count": 1,
+     "declared_value": {
+      "amount": 45.5,
+      "currency": "USD"
+     }
+    },
+    "shipping_fee_paid_by": "recipient",
+    "notes": "Goods",
+    "cod": {
+     "amount": 45.5,
+     "currency": "USD"
+    }
+   }
+  }
+ ],
+ "FATIH_CARGO: prepaid": [
+  {
+   "path": "shipments",
+   "body": {
+    "reference": "OMS-1",
+    "recipient": {
+     "name": "Test",
+     "phone": "0944123456",
+     "city_id": 7,
+     "address": "Damascus, Abu Rummaneh 5",
+     "pickup_at_branch": false
+    },
+    "package": {
+     "type_id": 7,
+     "weight_category_id": 7,
+     "size_category_id": 7,
+     "count": 1
+    },
+    "shipping_fee_paid_by": "sender",
+    "notes": "Goods"
+   }
+  }
+ ]
+}

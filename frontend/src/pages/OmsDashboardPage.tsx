@@ -13,9 +13,11 @@ import {
 } from 'recharts';
 
 import { Alert, Card, Skeleton } from '@ds';
+import { PillTabs } from '@ds5';
 
+import { moneyText } from '../../../shared/lib/money-text';
 import { CompaniesApi } from '../api/companies';
-import type { OmsDashboardSummary } from '../api/oms';
+import type { OmsCurrencyTotals, OmsDashboardSummary } from '../api/oms';
 import { OmsApi } from '../api/oms';
 import { AdminListPageShell } from '../components/AdminListPageShell';
 import { OmsStatusBadge } from '../components/oms/OmsStatusBadge';
@@ -33,6 +35,7 @@ import {
 import { useDashboardIsArabic } from '../components/dashboard/dashboard-i18n';
 import { useAuth } from '../auth/AuthContext';
 import { canSeeMoney, isFixedReadOnlyRole } from '../lib/rbac';
+import { amountTexts } from '../lib/settlements';
 
 type DateRangePreset = 'this_month' | 'last_7_days' | 'last_month' | 'custom';
 
@@ -68,19 +71,18 @@ function datesForPreset(preset: Exclude<DateRangePreset, 'custom'>): {
   return { from: toYmd(startOfMonth(now)), to: toYmd(endOfMonth(now)) };
 }
 
-function fmtMoney(value: string | number | null | undefined, currency = 'USD'): string {
-  const n = Number(value ?? 0);
-  if (!Number.isFinite(n)) return '—';
-  try {
-    return new Intl.NumberFormat(undefined, {
-      style: 'currency',
-      currency: currency.length === 3 ? currency : 'USD',
-      maximumFractionDigits: 0,
-    }).format(n);
-  } catch {
-    return `${n.toLocaleString()} ${currency}`;
-  }
+/** D-184: a line per currency. */
+function moneyLines(rows: OmsCurrencyTotals[], key: 'codPendingAmount' | 'codCollectedAmount' | 'todaysRevenue', isArabic: boolean): ReactNode {
+  const texts = amountTexts(rows.map((r) => ({ currency: r.currency, amount: r[key] })), isArabic);
+  return texts.map((text) => (
+    <bdi key={text} className={`block ${texts.length > 1 ? 'text-xl' : ''}`}>
+      {text}
+    </bdi>
+  ));
 }
+
+const currencyCode = (currency: string, isArabic: boolean): string =>
+  currency === 'USD' ? 'USD' : currency === 'SYP' ? (isArabic ? 'ل.س (حُفظ قبل التغيير)' : 'SYP (saved before the change)') : isArabic ? 'ل.س' : 'SYP';
 
 function fmtPct(trend: number | null | undefined): { text: string; up: boolean | null } {
   if (trend == null) return { text: 'vs yesterday', up: null };
@@ -255,7 +257,9 @@ function TopKpi({
   icon,
   tone,
   to,
+  testId,
 }: {
+  testId?: string;
   label: string;
   value: ReactNode;
   hint: string;
@@ -312,7 +316,7 @@ function TopKpi({
   };
   const t = tones[tone];
   const body = (
-    <Card className={`h-full border p-5 ${t.card}`} interactive>
+    <Card className={`h-full border p-5 ${t.card}`} interactive data-testid={testId}>
       <div className="flex items-center gap-4">
         <div
           className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${t.bg}`}
@@ -380,9 +384,14 @@ function StatusCell({
 
 function OrdersTrendChart({
   days,
+  currency,
+  isArabic,
   showRevenue = true,
 }: {
   days: Array<{ day: string; count: number; revenue: number }>;
+  /** The one currency of the sales line. */
+  currency: string;
+  isArabic: boolean;
   /** M1-06 (D-136 d): false for the roles whose API carries no money. */
   showRevenue?: boolean;
 }): ReactElement {
@@ -438,7 +447,7 @@ function OrdersTrendChart({
               const n = typeof value === 'number' ? value : Number(value);
               const label = name === 'count' ? 'Orders' : 'Revenue';
               if (name === 'revenue') {
-                return [fmtMoney(n), label];
+                return [moneyText(n, currency, isArabic ? 'ar' : 'en'), label];
               }
               return [Number.isFinite(n) ? n.toLocaleString() : '—', label];
             }}
@@ -448,7 +457,7 @@ function OrdersTrendChart({
             }}
           />
           <Legend
-            formatter={(value) => (value === 'count' ? 'Orders' : 'Revenue')}
+            formatter={(value) => (value === 'count' ? 'Orders' : `Revenue (${currencyCode(currency, isArabic)})`)}
             wrapperStyle={{ fontSize: 12 }}
           />
           <Line
@@ -503,6 +512,7 @@ export function OmsDashboardPage() {
   const [createdFrom, setCreatedFrom] = useState(initialRange.from);
   const [createdTo, setCreatedTo] = useState(initialRange.to);
   const [summaryCompanyId, setSummaryCompanyId] = useState('');
+  const [chosenCurrency, setChosenCurrency] = useState('');
 
   const applyPreset = (preset: Exclude<DateRangePreset, 'custom'>) => {
     setRangePreset(preset);
@@ -575,13 +585,19 @@ export function OmsDashboardPage() {
   const d = dash.data;
   const trends = d?.trends;
 
+  // One chart has one currency: a choice shows when the week has sales in more than one.
+  const trendCurrencies = useMemo(() => {
+    const rows = (d?.ordersPerDay ?? []).flatMap((row) => row.byCurrency ?? []);
+    return [...new Set(rows.map((c) => c.currency))].filter((c) => rows.some((r) => r.currency === c && Number(r.revenue ?? 0) !== 0));
+  }, [d?.ordersPerDay]);
+  const trendCurrency = trendCurrencies.includes(chosenCurrency) ? chosenCurrency : (trendCurrencies[0] ?? 'USD');
   const trendDays = useMemo(() => {
     return (d?.ordersPerDay ?? []).map((row) => ({
       day: row.day,
       count: row.count,
-      revenue: Number(row.revenue ?? 0),
+      revenue: Number(row.byCurrency?.find((c) => c.currency === trendCurrency)?.revenue ?? 0),
     }));
-  }, [d?.ordersPerDay]);
+  }, [d?.ordersPerDay, trendCurrency]);
 
   const statusSlices: DonutSlice[] = useMemo(() => {
     const rows = aggregateCommercialStatusCounts(d?.ordersByStatus ?? []);
@@ -655,7 +671,12 @@ export function OmsDashboardPage() {
   const todayTrend = fmtPct(trends?.ordersToday);
   const pendingTrend = fmtPct(trends?.pendingApproval);
   const deliveredTrend = fmtPct(trends?.deliveredToday);
-  const revenueTrend = fmtPct(trends?.todaysRevenue);
+  const totals = d.byCurrency ?? [];
+  const sold = totals.filter((r) => Number(r.todaysRevenue ?? 0) !== 0);
+  const revenueHint =
+    sold.length > 1
+      ? sold.map((r) => `${currencyCode(r.currency, isArabic)}: ${fmtPct(r.revenueTrend).text}`).join(' · ')
+      : fmtPct((sold[0] ?? totals.find((r) => r.currency === 'USD'))?.revenueTrend).text;
 
   return (
     <AdminListPageShell
@@ -720,14 +741,16 @@ export function OmsDashboardPage() {
         <>
         <TopKpi
           label={isArabic ? 'إيرادات اليوم' : "Today's revenue"}
-          value={fmtMoney(d.todaysRevenue)}
-          hint={revenueTrend.text}
+          value={moneyLines(totals, 'todaysRevenue', isArabic)}
+          hint={revenueHint}
+          testId="oms-kpi-revenue"
           icon="fa-sack-dollar"
           tone="emerald"
         />
         <TopKpi
           label={isArabic ? 'تحصيل معلّق (COD)' : 'COD pending'}
-          value={fmtMoney(d.codPendingAmount ?? d.codPending)}
+          value={moneyLines(totals, 'codPendingAmount', isArabic)}
+          testId="oms-kpi-cod-pending"
           hint={isArabic ? 'بانتظار التحصيل' : 'Awaiting collection'}
           icon="fa-wallet"
           tone="amber"
@@ -735,7 +758,8 @@ export function OmsDashboardPage() {
         />
         <TopKpi
           label={isArabic ? 'تحصيل متاح (COD)' : 'COD collected'}
-          value={fmtMoney(d.codCollectedAmount ?? d.codCollected)}
+          value={moneyLines(totals, 'codCollectedAmount', isArabic)}
+          testId="oms-kpi-cod-collected"
           hint={isArabic ? 'جاهز للتحويل' : 'Ready for remittance'}
           icon="fa-hand-holding-dollar"
           tone="sky"
@@ -951,7 +975,17 @@ export function OmsDashboardPage() {
             {isArabic ? 'آخر 7 أيام' : 'Last 7 days · hover a point for values'}
           </span>
         </div>
-        <OrdersTrendChart days={trendDays} showRevenue={showMoney} />
+        {showMoney && trendCurrencies.length > 1 ? (
+          <div className="mb-3" data-testid="trend-currency">
+            <PillTabs
+              label={isArabic ? 'عملة الإيرادات' : 'Revenue currency'}
+              value={trendCurrency}
+              onChange={setChosenCurrency}
+              items={trendCurrencies.map((c) => ({ value: c, label: currencyCode(c, isArabic) }))}
+            />
+          </div>
+        ) : null}
+        <OrdersTrendChart days={trendDays} currency={trendCurrency} isArabic={isArabic} showRevenue={showMoney} />
       </Card>
 
       {/* Recent orders + live activity */}
@@ -1029,7 +1063,7 @@ export function OmsDashboardPage() {
                       </td>
                       {showMoney ? (
                         <td className="px-4 py-2.5 text-end tabular-nums text-text-body">
-                          {row.codAmount ? fmtMoney(row.codAmount, row.currency ?? 'USD') : '—'}
+                          {row.codAmount ? <bdi>{amountTexts([{ currency: row.currency ?? 'USD', amount: row.codAmount }], isArabic)[0]}</bdi> : '—'}
                         </td>
                       ) : null}
                       <td className="px-4 py-2.5 text-end text-xs text-text-muted">

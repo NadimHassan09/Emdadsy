@@ -45,7 +45,7 @@ describe('owner dashboard calculations', () => {
     expect(r).toEqual({
       totals: [
         { currency: 'USD', amount: '5.00', count: 2 },
-        { currency: 'SYP', amount: '5.00', count: 1 },
+        { currency: 'SYP_NEW', amount: '5.00', count: 1 },
       ],
       withoutCost: 1,
     });
@@ -59,7 +59,7 @@ describe('owner dashboard money access', () => {
     const tx = { $executeRaw: jest.fn(), $queryRaw: jest.fn().mockResolvedValue([]), carrierShipment: { findMany: jest.fn().mockResolvedValue([]) } };
     const prisma = {
       $transaction: (fn: (t: typeof tx) => unknown) => fn(tx),
-      shippingFxSettings: { findFirst: jest.fn().mockResolvedValue(null) },
+      shippingFxSettings: { findFirst: jest.fn().mockResolvedValue(null), findUnique: jest.fn().mockResolvedValue(null) },
     };
     const settlements = {
       dashboard: jest.fn().mockResolvedValue({

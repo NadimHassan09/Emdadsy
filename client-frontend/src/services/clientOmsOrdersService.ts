@@ -1,4 +1,5 @@
 import type { ClientLatestMovement, ClientOrderContentsLine } from '../lib/client-order-columns';
+import type { ShippingFeeState } from '../../../shared/lib/money-text';
 import { apiClient } from './apiClient';
 
 export type ClientOmsCodStatus = 'pending' | 'collected' | 'remitted' | 'settled' | 'returned';
@@ -51,7 +52,8 @@ export interface CreateClientOmsOrderInput {
   notes?: string;
   storeChannel?: string;
   paymentMethod?: ClientOmsPaymentMethod;
-  currency?: string;
+  /** The currency the prices were typed in; the server refuses another one than the switch's. */
+  currency: 'USD' | 'SYP';
   lines: CreateClientOmsOrderLineInput[];
 }
 
@@ -116,6 +118,8 @@ export interface ClientOmsOrderDetail {
   paymentMethod?: string | null;
   subtotal?: string | null;
   shippingFee?: string | null;
+  /** D-181: only on a SYP order: whether `shippingFee` (in SYP) is an estimate, the final amount or not known yet. */
+  shippingFeeState?: ShippingFeeState | null;
   codAmount?: string | null;
   currency?: string | null;
   codStatus?: ClientOmsCodStatus | null;
@@ -181,7 +185,10 @@ export interface ClientCodReportPage {
   offset: number;
   summary: {
     orderCount: number;
+    /** Dollars only. */
     totalCodAmount: string;
+    /** D-165: one total per currency. */
+    totals?: Array<{ currency: string; amount: string }>;
     statusCounts?: Record<string, number>;
   };
 }

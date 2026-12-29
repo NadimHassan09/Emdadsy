@@ -13,6 +13,7 @@ import { resolveClientActiveModule } from './module-route-map';
 
 const NOT_LIVE: Record<string, string> = {
   'client-apis': 'API keys; only changed on that page by this user',
+  'client/order-currency': 'switched once by EMDAD; the order form asks again whenever it is shown and when the server refuses',
   'client-webhooks': 'webhook settings; only changed on that page by this user',
   'client-webhook-deliveries': 'delivery log; has its own refresh button',
 };

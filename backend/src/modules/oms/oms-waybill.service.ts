@@ -6,6 +6,7 @@ import { OmsWaybillData, OmsWaybillItem, OmsWaybillPartInfo } from './oms-order.
 import { PDFDocument } from 'pdf-lib';
 import * as XLSX from 'xlsx';
 
+import { currencyText, parseOrderCurrency, storedCurrency } from '../../common/money/order-currency';
 import {
   labelCarrierAwb,
   waybillEligibility,
@@ -451,8 +452,9 @@ export class OmsWaybillService {
       },
       financials: {
         codAmount: order.paymentMethod === 'PREPAID' ? null : Number(order.codAmount ?? 0),
-        currency: order.currency || 'USD',
-        shippingFee: Number(order.shippingFee ?? 0),
+        currency: paperCurrency(order.currency) ?? 'USD',
+        // D-182: no waybill prints this, and on a lira order it is a dollar price.
+        shippingFee: order.currency === 'SYP_NEW' ? undefined : Number(order.shippingFee ?? 0),
         paymentMethod: order.paymentMethod || 'COD',
         total: Number(order.subtotal ?? 0),
         recipientShippingFee: waybillRecipientShippingFee(order, carrierShipment),
@@ -864,23 +866,23 @@ ${labels.map((l) => `<section class="label ${l.singleSku ? 'lbl-one' : 'lbl-many
             <div style="border: 1.5px solid #14532d; border-radius: 4px; overflow: hidden; flex: 0 0 auto;">
               <div style="display: flex;">
                 ${prepaid ? '' : `
-                <div style="flex: 2; border-left: 1px solid #14532d;">
+                <div style="flex: 2; display: flex; flex-direction: column; border-left: 1px solid #14532d;">
                   <div style="background: #14532d; color: #ffffff; padding: 1.1mm; font-size: 8.5px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 1mm;">${svg.layers}<span>التحصيل عند الاستلام (COD)</span></div>
-                  <div style="background: #f0fdf4; padding: 1.1mm; text-align: center;">
+                  <div data-cod style="flex: 1; background: #f0fdf4; padding: 1.1mm; text-align: center; white-space: nowrap;">
                     <span style="font-size: 15px; font-weight: 900; color: #14532d;">${(data.financials.codAmount ?? 0).toLocaleString('en-US')}</span>
                     <span style="font-size: 10px; font-weight: 700; color: #166534; margin-right: 1mm;">${h(data.financials.currency)}</span>
                   </div>
                 </div>`}
                 ${data.financials.recipientShippingFee?.show ? `
-                <div style="flex: 1; border-left: 1px solid #14532d;">
+                <div style="flex: 1; display: flex; flex-direction: column; border-left: 1px solid #14532d;">
                   <div style="background: #14532d; color: #ffffff; padding: 1.1mm; font-size: 8.5px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 1mm;">${svg.truckSm}<span>أجور الشحن على المستلم</span></div>
-                  <div style="background: #f0fdf4; padding: 1.1mm; text-align: center;">
+                  <div style="flex: 1; background: #f0fdf4; padding: 1.1mm; text-align: center;">
                     <div style="font-size: 11px; font-weight: 900; color: #14532d;">${h(waybillRecipientFeeText(data.financials.recipientShippingFee))}</div>
                   </div>
                 </div>` : ''}
-                <div style="flex: 1;">
+                <div style="flex: 1; display: flex; flex-direction: column;">
                   <div style="background: #14532d; color: #ffffff; padding: 1.1mm; font-size: 8.5px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 1mm;">${svg.card}<span>طريقة الدفع</span></div>
-                  <div style="background: #f0fdf4; padding: 1.1mm; text-align: center;">
+                  <div style="flex: 1; background: #f0fdf4; padding: 1.1mm; text-align: center;">
                     <div style="font-size: ${prepaid ? 15 : 11}px; font-weight: 900; color: #14532d;">${prepaid ? 'مدفوع مسبقاً' : h(data.financials.paymentMethod)}</div>
                   </div>
                 </div>
@@ -1205,7 +1207,7 @@ ${labels.map((l) => `<section class="label ${l.singleSku ? 'lbl-one' : 'lbl-many
       'العنوان': waybillAddressText(order) || '—',
       'ملاحظات والتسليم': order.deliveryInstructions || order.notes || '—',
       'مبلغ COD': order.paymentMethod === 'PREPAID' ? '—' : Number(order.codAmount ?? 0),
-      'العملة': order.currency || 'USD',
+      'العملة': paperCurrency(order.currency) ?? 'USD',
       'طريقة الدفع': order.paymentMethod || 'COD',
       // Owner 2026-12-16: the waybill sheet follows the waybill: a fee only when the buyer pays it.
       'أجور الشحن على المستلم': (() => {
@@ -1256,14 +1258,20 @@ ${labels.map((l) => `<section class="label ${l.singleSku ? 'lbl-one' : 'lbl-many
   }
 }
 
+/** What the paper calls a currency: the lira by its full name, never the database code. The rest as they are. */
+function paperCurrency(currency: string | null | undefined): string | null {
+  return currency === 'SYP_NEW' ? currencyText(currency, 'ar') : currency || null;
+}
+
 /**
  * Owner 2026-12-16: the buyer never sees EMDAD's shipping fee (EMDAD's price to the merchant). The waybill
  * shows a shipping fee only when the buyer pays it (shipping payer = receiver), and then it is what the
  * buyer pays the carrier: the carrier's fee in its own currency (manual cost, else the carrier's cost,
- * else its first quote); null when no carrier fee is known yet.
+ * else its first quote); null when no carrier fee is known yet. On a lira order a fee in another currency is
+ * left out too (D-168): the parcel names one currency only.
  */
 export function waybillRecipientShippingFee(
-  order: { shippingPayer?: string | null },
+  order: { shippingPayer?: string | null; currency?: string | null },
   shipment: {
     manualCostAmount?: unknown;
     manualCostCurrency?: string | null;
@@ -1274,18 +1282,23 @@ export function waybillRecipientShippingFee(
   } | null | undefined,
 ): { show: boolean; amount: number | null; currency: string | null } {
   if (order.shippingPayer !== 'receiver') return { show: false, amount: null, currency: null };
+  const UNKNOWN = { show: true, amount: null, currency: null };
   const pick = (amount: unknown, currency: string | null | undefined) => {
     const n = amount == null ? NaN : Number(amount);
-    return Number.isFinite(n) && n > 0 ? { show: true, amount: n, currency: currency || null } : null;
+    if (!Number.isFinite(n) || n <= 0) return null;
+    if (storedCurrency(order.currency) !== 'SYP_NEW') return { show: true, amount: n, currency: paperCurrency(currency) };
+    // A carrier's SYP is the new lira (D-160).
+    return parseOrderCurrency(currency) === 'SYP_NEW' ? { show: true, amount: n, currency: paperCurrency('SYP_NEW') } : UNKNOWN;
   };
   return (
     pick(shipment?.manualCostAmount, shipment?.manualCostCurrency) ??
     pick(shipment?.shippingCost, shipment?.currency) ??
-    pick(shipment?.quotedAmount, shipment?.quotedCurrency) ?? { show: true, amount: null, currency: null }
+    pick(shipment?.quotedAmount, shipment?.quotedCurrency) ??
+    UNKNOWN
   );
 }
 
-/** The fee cell text: "3.5 USD", "25,000 SYP", or "paid by the recipient" when the amount is not known. */
+/** The fee cell text: "3.5 USD", "480 ليرة سورية جديدة", or "paid by the recipient" when the amount is not known. */
 export function waybillRecipientFeeText(fee: { amount: number | null; currency: string | null }): string {
   if (fee.amount == null) return 'يدفعها المستلم';
   return `${fee.amount.toLocaleString('en-US')}${fee.currency ? ` ${fee.currency}` : ''}`;

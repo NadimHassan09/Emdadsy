@@ -102,7 +102,7 @@ export class ClientOutboundOrdersService {
           },
         });
         return {
-          items: rows,
+          items: scrubInternalKeys(rows),
           total: rows.length,
           truncated: unique.length > rows.length,
         };
@@ -125,7 +125,7 @@ export class ClientOutboundOrdersService {
       base.status = query.status as OutboundOrderStatus;
     }
 
-    return this.outbound.listForExport(principal, base, { maxRows: opts.maxRows });
+    return scrubInternalKeys(await this.outbound.listForExport(principal, base, { maxRows: opts.maxRows }));
   }
 
   async create(client: ClientPrincipal, dto: CreateOutboundOrderDto) {
@@ -186,7 +186,7 @@ export class ClientOutboundOrdersService {
     // FIN-0189: checked before the cancel, so a refused delete changes nothing.
     await assertOutboundNotLinkedToOmsOrder(this.prisma, id);
     await this.outbound.cancel(id, principal);
-    return this.outbound.remove(id, principal);
+    return scrubInternalKeys(await this.outbound.remove(id, principal));
   }
 
   async findByExternalReference(client: ClientPrincipal, externalReference: string) {

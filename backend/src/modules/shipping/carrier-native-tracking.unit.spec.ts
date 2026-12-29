@@ -1,10 +1,9 @@
 import { ShippingTrackingService } from './shipping-tracking.service';
 import { BabelExpressAdapter } from './providers/babel-express/babel-express.adapter';
 import { SilaSyAdapter, mapSilaStatus } from './providers/sila-sy/sila-sy.adapter';
-import { SenaExpressAdapter } from './providers/sena-express/sena-express.adapter';
 import { buildSilaNormalizedEvent } from './providers/sila-sy/sila-webhook.util';
-import { buildSenaNormalizedEvent } from './providers/sena-express/sena-express.webhook.util';
-import { BABEL_EXPRESS_CODE, SILA_SY_CODE, SENA_EXPRESS_CODE } from './shipping.constants';
+import { buildFatihNormalizedEvent } from './providers/fatih-cargo/fatih-cargo.webhook.util';
+import { BABEL_EXPRESS_CODE, SILA_SY_CODE } from './shipping.constants';
 import type { NormalizedTrackingEvent } from './shipping-provider.interface';
 
 describe('Carrier-Native Statuses & Tracking Timeline (14 Core Requirements)', () => {
@@ -15,7 +14,6 @@ describe('Carrier-Native Statuses & Tracking Timeline (14 Core Requirements)', (
   let realtimeMock: any;
   let encryptionMock: any;
   let babelAdapter: BabelExpressAdapter;
-  let senaAdapter: SenaExpressAdapter;
   let silaAdapter: SilaSyAdapter;
 
   beforeEach(() => {
@@ -65,7 +63,6 @@ describe('Carrier-Native Statuses & Tracking Timeline (14 Core Requirements)', (
     };
 
     babelAdapter = new BabelExpressAdapter({} as any);
-    senaAdapter = new SenaExpressAdapter({} as any);
     silaAdapter = new SilaSyAdapter({} as any);
 
     trackingService = new ShippingTrackingService(
@@ -98,14 +95,12 @@ describe('Carrier-Native Statuses & Tracking Timeline (14 Core Requirements)', (
   // Requirement 2: A carrier returns a new, previously unknown status
   it('2. should accept a new unknown status code without rejecting or discarding it', async () => {
     const unknownPayload = {
-      event: 'shipment.status.updated',
-      shipment_number: 'SENA-998811',
-      status: 'custom_hold_inspection',
-      public_status: 'تفتيش جمركي خاص للشحنة',
-      occurred_at: '2026-10-29T11:00:00Z',
+      type: 'shipment.status_changed',
+      created_at: '2026-10-29T11:00:00Z',
+      data: { shipment: { id: 1, tracking_number: 'FT998811', status: 'custom_hold_inspection', status_label: 'تفتيش جمركي خاص للشحنة' } },
     };
 
-    const normalized = buildSenaNormalizedEvent({}, unknownPayload);
+    const normalized = buildFatihNormalizedEvent({}, unknownPayload);
     expect(normalized).not.toBeNull();
     // Normalized internal status safely falls back to unknown
     expect(normalized?.normalizedStatus).toBe('unknown');
@@ -118,17 +113,16 @@ describe('Carrier-Native Statuses & Tracking Timeline (14 Core Requirements)', (
   // Requirement 3: A carrier returns a status code without a description
   it('3. should retain the original status code without inventing fake descriptions', () => {
     const payloadNoDesc = {
-      event: 'shipment.status.updated',
-      shipment_number: 'SENA-12345',
-      status: 'AWAITING_CUSTOMS',
-      occurred_at: '2026-10-29T11:00:00Z',
+      type: 'shipment.status_changed',
+      created_at: '2026-10-29T11:00:00Z',
+      data: { shipment: { id: 2, tracking_number: 'FT12345', status: 'AWAITING_CUSTOMS' } },
     };
 
-    const normalized = buildSenaNormalizedEvent({}, payloadNoDesc);
+    const normalized = buildFatihNormalizedEvent({}, payloadNoDesc);
     expect(normalized).not.toBeNull();
     expect(normalized?.originalCarrierStatus).toBe('AWAITING_CUSTOMS');
-    // Description matches code rather than inventing synthetic messages
-    expect(normalized?.eventDescription).toBe('AWAITING_CUSTOMS');
+    // No description came, so none is invented
+    expect(normalized?.eventDescription).toBeUndefined();
     expect(normalized?.notes).toBeUndefined();
   });
 
@@ -416,26 +410,6 @@ describe('Carrier-Native Statuses & Tracking Timeline (14 Core Requirements)', (
     expect(normalized?.awb).toBe('sila-cargo-4433');
     expect(normalized?.originalCarrierStatus).toBe('out_for_delivery');
     expect(normalized?.eventDescription).toBe('الشحنة خرجت للتوصيل');
-    expect(normalized?.sourceType).toBe('webhook');
-    expect(normalized?.isCarrierEvent).toBe(true);
-  });
-
-  // Requirement 12: SENA status catalog responses and webhook events are processed correctly
-  it('12. should map SENA shipment status and webhook events with public_status', () => {
-    const senaPayload = {
-      event: 'shipment.out_for_delivery',
-      shipment_number: 'SN-778899',
-      status: 'out_for_delivery',
-      public_status: 'الطلب مع المندوب للتسليم',
-      occurred_at: '2026-10-29T10:00:00Z',
-    };
-
-    const normalized = buildSenaNormalizedEvent({}, senaPayload);
-    expect(normalized).not.toBeNull();
-    expect(normalized?.providerCode).toBe(SENA_EXPRESS_CODE);
-    expect(normalized?.originalCarrierStatus).toBe('out_for_delivery');
-    expect(normalized?.eventDescription).toBe('الطلب مع المندوب للتسليم');
-    expect(normalized?.normalizedStatus).toBe('out_for_delivery');
     expect(normalized?.sourceType).toBe('webhook');
     expect(normalized?.isCarrierEvent).toBe(true);
   });

@@ -97,6 +97,15 @@ export function parsePackedShipmentError(text: string | null | undefined): Shipm
   }
 }
 
+/** What went wrong and what to do, in the language of the screen. */
+export function shipmentErrorText(error: ShipmentFieldError | null): { problem: string; action: string } {
+  const ar = isArabicUi();
+  return {
+    problem: (ar && error?.messageAr) || error?.message || '',
+    action: (ar && error?.requiredActionAr) || error?.requiredAction || '',
+  };
+}
+
 type Props = {
   outboundOrderId: string;
   companyId?: string;

@@ -3,6 +3,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { Prisma } from '@prisma/client';
 
 import { effectiveCarrierCost, orderCarrierCostTotals } from '../../common/finance/carrier-cost';
+import { storedCurrency } from '../../common/money/order-currency';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { flagMissingValue, resolveOpenMissingValue } from '../finance/missing-values/missing-values.service';
 import {
@@ -28,6 +29,7 @@ import {
   UpdateShippingFeeSettingsDto,
   UpsertShippingFeeGroupDto,
 } from './dto/shipping-fee.dto';
+import { orderCostRate } from './carrier-cost.store';
 
 type Db = PrismaService | Prisma.TransactionClient;
 
@@ -315,8 +317,8 @@ export class ShippingFeeService {
     const weightKg = this.billableWeightKg(order);
     if (weightKg == null) return skipped('missing_weight');
 
-    const orderCurrency = (order.currency || 'USD').toUpperCase();
-    if (orderCurrency !== (settings?.currency ?? 'USD').toUpperCase()) return skipped('currency_mismatch');
+    // D-160: the price list is in dollars, and so is the fee of a lira order. Only an old row in "SYP" has no answer.
+    if (storedCurrency(order.currency) === null) return skipped('currency_mismatch');
 
     const quote = policyOrBadRequest(() =>
       quoteClientShippingRate({
@@ -447,6 +449,7 @@ export class ShippingFeeService {
       where: { id: omsOrderId },
       select: {
         id: true,
+        outboundOrderId: true,
         shippingFee: true,
         currency: true,
         clientShippingRateAppliedAt: true,
@@ -486,9 +489,12 @@ export class ShippingFeeService {
       },
     });
     if (!order) throw new NotFoundException('Order not found.');
+    const costRate = await orderCostRate(this.prisma, [order.id, order.outboundOrderId], order.outboundOrder?.carrierShipments ?? []);
     return {
+      orderCurrency: order.currency,
       clientShippingRate: order.shippingFee?.toString() ?? null,
-      clientShippingCurrency: order.currency,
+      // D-160: the fee is in dollars on lira orders too. Only an old row in "SYP" keeps its own code.
+      clientShippingCurrency: storedCurrency(order.currency) ? 'USD' : order.currency,
       clientShippingRateAppliedAt: order.clientShippingRateAppliedAt,
       clientShippingRateBreakdown: order.clientShippingRateBreakdown,
       // Owner 2026-12-12: the quote of the shipment that is live now (fixed at send); before any
@@ -499,7 +505,7 @@ export class ShippingFeeService {
         order.outboundOrder?.shippingQuotedCurrency ?? null,
       ),
       // D-138 (A2.1): the order's carrier cost is the sum of all its shipments (active and superseded).
-      total: orderCarrierCostTotals(order.outboundOrder?.carrierShipments ?? []),
+      total: orderCarrierCostTotals(order.outboundOrder?.carrierShipments ?? [], costRate),
       shipments: (order.outboundOrder?.carrierShipments ?? []).map((shipment) => ({
         id: shipment.id,
         providerCode: shipment.providerCode,
@@ -512,7 +518,7 @@ export class ShippingFeeService {
         quoteCurrency: shipment.quotedCurrency ?? null,
         awb: shipment.externalAwb,
         // FIN-0035 / FIN-0213: the one effective cost (USD), with the original and the admin rate.
-        effective: effectiveCarrierCost(shipment),
+        effective: effectiveCarrierCost(shipment, costRate),
         manualReason: shipment.manualCostReason,
         manualAt: shipment.manualCostAt,
         history: shipment.costChanges.map((change) => ({

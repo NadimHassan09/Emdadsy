@@ -215,7 +215,7 @@
       "dependsOn": [],
       "classification": "broken",
       "why": "Fees refuse orders whose currency differs from the fee currency, so those orders are never charged.",
-      "expected": "Every client-facing amount is USD; a new order, price or COD in another currency is refused with a clear message. Carrier costs may be USD or SYP (FIN-0213).",
+      "expected": "Every client-facing amount is USD; a new order, price or COD in another currency is refused with a clear message. Carrier costs may be USD or SYP (FIN-0213). D-160, D-162: new orders are in the currency of the switch, dollars or new lira; a request in another currency is refused, and an order keeps its currency.",
       "affects": [
         "SVC.shipping-fee",
         "SVC.cod",
@@ -256,12 +256,12 @@
       "verify": "Unit tests of conversion with a recorded rate; database test of a non-USD order reaching a settlement.",
       "tests": [
         {
-          "file": "backend/src/common/money/usd-only.unit.spec.ts",
+          "file": "backend/src/common/money/request-currency.unit.spec.ts",
           "kind": "unit",
           "gate": "backend",
           "cases": [
-            "FIN-0004 orders in another currency are refused with a clear message",
-            "FIN-0004 USD in any letter case, or no currency, is accepted"
+            "FIN-0004 a currency or none reaches the service, which compares it with the switch or the order",
+            "FIN-0004 something that is no text, or a long text, is refused"
           ]
         }
       ],
@@ -1710,7 +1710,7 @@
       "dependsOn": [],
       "classification": "partial",
       "why": "Rates are entered by hand (owner P10); an automatic source adds complexity.",
-      "expected": "No rate is fetched from the internet: no automatic mode, no custom source, no source test endpoint, no refresh; every SYP conversion uses the rate a super admin entered; an old automatic rate is shown as read-only history and never used (D-061).",
+      "expected": "No rate is fetched from the internet: no automatic mode, no custom source, no source test endpoint, no refresh; every SYP conversion uses the rate a super admin entered; an old automatic rate is shown as read-only history and never used (D-061). D-160, D-161: the client asked for an API again (2026-12-27). The retired module stays gone; the money module may read the rate from the Central Bank page or an own service, only when a super admin chooses it.",
       "affects": [
         "SVC.shipping-fx"
       ],
@@ -1760,7 +1760,7 @@
           "kind": "unit",
           "gate": "frontend",
           "cases": [
-            "FIN-0221 the exchange-rate card offers only the manual rate"
+            "FIN-0221, changed by D-160: the retired source test stays gone; a rate comes from the money module only"
           ]
         }
       ],
@@ -8423,15 +8423,7 @@
           "kind": "unit",
           "gate": "backend",
           "cases": [
-            "FIN-0207 Fatih and Sena map their documented statuses"
-          ]
-        },
-        {
-          "file": "backend/src/modules/shipping/providers/sena-express/sena-express.mapper.unit.spec.ts",
-          "kind": "unit",
-          "gate": "backend",
-          "cases": [
-            "FIN-0207 maps lost, damaged and problem outcomes to unknown (recorded and flagged)"
+            "FIN-0207 Fatih maps its documented statuses"
           ]
         }
       ],

@@ -1,4 +1,43 @@
+import { scrubInternalKeys } from '../client-portal/shared/client-payload-scrub';
+import { RealtimeEvents, type RealtimeEventName } from './realtime.events';
+
+/**
+ * Privacy: live events about the staff's own work. They carry who did it (name, email, IP address), or what staff
+ * wrote for themselves, so client sockets never get them. The client portal does not use them: it refreshes on
+ * `system.version`, which carries no data.
+ */
+export const STAFF_ONLY_EVENTS: ReadonlySet<RealtimeEventName> = new Set<RealtimeEventName>([
+  RealtimeEvents.AUDIT_LOG_CREATED,
+  RealtimeEvents.TASK_UPDATED,
+  RealtimeEvents.CYCLE_COUNT_CREATED,
+  RealtimeEvents.CYCLE_COUNT_UPDATED,
+  RealtimeEvents.CYCLE_COUNT_COMPLETED,
+  RealtimeEvents.ADJUSTMENT_CREATED,
+  RealtimeEvents.ADJUSTMENT_APPROVED,
+  RealtimeEvents.TRANSFER_CREATED,
+  RealtimeEvents.TRANSFER_COMPLETED,
+]);
+
 /** Admin + shared order list-row payloads for incremental WS cache patches. */
+
+/**
+ * The same live message for the client portal's sockets. Owner rule: the client never learns of the carrier.
+ * Carrier fields go, notes are left out (the page reads them from the API, where they are made safe), and an event
+ * named after the carrier becomes a shipment event. Missing keys keep the value the page already has.
+ * What the inspector wrote on a return line is staff-only and goes too.
+ */
+export function clientLiveMessage(message: Record<string, unknown>): Record<string, unknown> {
+  const withoutNotes = (row: unknown): unknown => {
+    if (!row || typeof row !== 'object' || Array.isArray(row)) return row;
+    const { notes: _notes, trackingNumber: _number, inspectionNotes: _inspection, ...rest } = row as Record<string, unknown>;
+    if (Array.isArray(rest.lines)) rest.lines = rest.lines.map(withoutNotes);
+    return rest;
+  };
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(scrubInternalKeys(message))) out[key] = withoutNotes(value);
+  if (typeof out.event === 'string') out.event = out.event.replace(/^carrier\./, 'shipment.');
+  return out;
+}
 
 export function adminInboundListItem(order: {
   id: string;

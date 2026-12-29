@@ -51,6 +51,7 @@ import {
   nextOmsReturnAdminAction,
 } from './oms-return-admin-stages';
 import { addReshipFeeInTx } from '../shipping/reship-fee';
+import { lockSettlementOfOrder } from '../settlements/order-edit-money';
 import { isOmsReturnEligibleStatus, omsStatusBeforeReturn } from '../oms/oms-return-eligibility';
 import {
   applyReturnAdjustmentInTx,
@@ -457,8 +458,14 @@ export class OmsReturnsService {
     });
   }
 
-  async exportCsv(user: AuthPrincipal, query: ListOmsReturnsQueryDto & { ids?: string[] }) {
-    const { items, truncated } = await this.listForExport(user, query);
+  /** `view`: what of each return the reader may see (the client portal passes its own; staff see all). */
+  async exportCsv(
+    user: AuthPrincipal,
+    query: ListOmsReturnsQueryDto & { ids?: string[] },
+    view: <T>(row: T) => T = (row) => row,
+  ) {
+    const { items: rowsFound, truncated } = await this.listForExport(user, query);
+    const items = rowsFound.map((row) => view(row));
     const headers = [
       'return_number',
       'status',
@@ -488,8 +495,13 @@ export class OmsReturnsService {
     };
   }
 
-  async exportXlsx(user: AuthPrincipal, query: ListOmsReturnsQueryDto & { ids?: string[] }) {
-    const { items, truncated } = await this.listForExport(user, query);
+  async exportXlsx(
+    user: AuthPrincipal,
+    query: ListOmsReturnsQueryDto & { ids?: string[] },
+    view: <T>(row: T) => T = (row) => row,
+  ) {
+    const { items: rowsFound, truncated } = await this.listForExport(user, query);
+    const items = rowsFound.map((row) => view(row));
     const stamp = new Date().toISOString().slice(0, 10);
     const statusCounts = items.reduce<Record<string, number>>((acc, r) => {
       acc[r.status] = (acc[r.status] ?? 0) + 1;
@@ -2900,6 +2912,10 @@ export class OmsReturnsService {
     const unlink = carrierUnlinkPatch();
 
     await this.prisma.$transaction(async (tx) => {
+      // Settlement first, then the order, as settling does: a payment waits for the fee added in Step I (D-151).
+      await lockSettlementOfOrder(tx, 'oms_order', order.id);
+      await tx.$queryRaw`SELECT id FROM oms_orders WHERE id = ${order.id}::uuid FOR UPDATE`;
+
       // Step A: Lock and verify stock availability
       for (const movement of receiptMovements) {
         const lid = movement.lotId;

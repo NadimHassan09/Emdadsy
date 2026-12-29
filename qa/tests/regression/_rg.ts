@@ -78,7 +78,7 @@ export const JEST_PATTERNS = [
   'shipping/bulk-shipping', 'shipping/shipping-error', 'shipping/quote-freshness', 'shipping/carrier-currency', 'shipping/currency-conversion',
   'shipping/provider-cod', 'shipping/fx-source', 'shipping/fx-custom-config', 'shipping/shipping-rate.util', 'shipping/carrier-status-matrix',
   'shipping/location-match', 'shipping/address-resolve', 'shipping/shipping-fee', 'shipping/carrier-cost',
-  'providers/sena-express', 'providers/delivery-joud', 'providers/sila-sy', 'providers/babel-express',
+  'providers/delivery-joud', 'providers/sila-sy', 'providers/babel-express',
   'oms/oms-instruction-sheet', 'oms/oms-waybill', 'oms/oms-batch-instruction', 'cod/cod-export', 'orders/putaway-destination',
   'client-portal/shared/client-order-lock', 'external-api/syria-address', 'client-portal/oms/client-oms-order-lock', 'shipping/carrier-native-tracking', 'shipping/shipping-lifecycle',
   'shipping/carrier-constraints', 'shipping/shipping-provider.registry', 'oms/oms-shipping-fee-adjustment', 'oms/oms-carrier-cost-adjustment', 'financial/account-currency', 'oms/oms-inventory-invariants',

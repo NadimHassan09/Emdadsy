@@ -1,3 +1,5 @@
+import type { OrderCurrency } from '../../../common/money/order-currency';
+
 /**
  * M2-04 — the columns of the online-orders template, in the order a trader thinks about an
  * order. The template builder draws them; the importer maps their labels back to fields.
@@ -93,5 +95,27 @@ export const OMS_TEMPLATE_COLUMNS = [
     what: 'Anything the warehouse or courier should know.', example: 'Call before delivery', ar: 'ملاحظات للمستودع أو المندوب.',
   },
 ] as const satisfies readonly Column[];
+
+/** D-166: the full name of the lira is on the heading, because people still say "lira" for the old one. */
+export const LIRA_PRICE_HEADING = 'Unit Price (SYP)\nسعر القطعة بالليرة السورية الجديدة';
+
+type OmsTemplateColumn = Omit<Column, 'key'> & { key: OmsTemplateColumnKey };
+
+/** The columns of a template in this currency: only the price differs. */
+export function omsTemplateColumns(currency: OrderCurrency): readonly OmsTemplateColumn[] {
+  if (currency === 'USD') return OMS_TEMPLATE_COLUMNS;
+  return OMS_TEMPLATE_COLUMNS.map((c) =>
+    c.key === 'unit_price'
+      ? {
+          ...c,
+          label: LIRA_PRICE_HEADING,
+          width: 32,
+          what: 'Price of one item in new Syrian pounds (SYP), a whole number. Leave it empty for Prepaid.',
+          example: '1500',
+          ar: 'سعر القطعة بالليرة السورية الجديدة، رقم صحيح بدون كسور. اتركه فارغاً إذا كان الطلب مدفوعاً مسبقاً.',
+        }
+      : c,
+  );
+}
 
 export type OmsTemplateColumnKey = (typeof OMS_TEMPLATE_COLUMNS)[number]['key'];

@@ -1,3 +1,5 @@
+import type { CodRefusal } from './carrier-money';
+
 /** Field the admin can edit on the same shipping screen. Never a bare "neighborhood". */
 export type ShippingFieldId =
   | 'senderName'
@@ -60,7 +62,7 @@ function correlation(ctx: ShippingErrorContext): string {
 function collectionLabel(ctx: ShippingErrorContext, collectionCurrency: string): string {
   const sent =
     ctx.codAmount != null ? `${ctx.codAmount} ${collectionCurrency || ctx.codCurrency || ''}`.trim() : collectionCurrency;
-  if (ctx.originalAmount == null) return sent;
+  if (ctx.originalAmount == null || ctx.originalCurrency === 'SYP_NEW') return sent;
   const rate = ctx.fxRate != null ? ` @ ${ctx.fxRate}` : '';
   return `${ctx.originalAmount} ${ctx.originalCurrency ?? ''} → ${sent}${rate}`.trim();
 }
@@ -77,6 +79,27 @@ export function phoneTail(phone: string | null | undefined): string {
   return digits.length <= 3 ? digits : digits.slice(-3);
 }
 
+/** D-168: the gate refused this COD before any call, so it is safe to send again once the cause is fixed. */
+export function codRefusalFailure(refusal: CodRefusal, ctx: ShippingErrorContext = {}): ShippingFailure {
+  const byAmount = refusal.code === 'WHOLE_LIRA_ONLY';
+  const byCarrier = refusal.code === 'CARRIER_NOT_FOR_LIRA' || refusal.code === 'COURIER_DOLLARS_ONLY';
+  return failure(
+    {
+      code: refusal.code,
+      category: 'validation',
+      field: byAmount ? 'codAmount' : byCarrier ? 'provider' : null,
+      recoverable: byAmount || byCarrier,
+      retrySafe: true,
+      message: refusal.reason.en,
+      messageAr: refusal.reason.ar,
+      currentValue: null,
+      requiredAction: byAmount ? 'Correct the COD amount, then send again.' : byCarrier ? 'Choose another carrier, save, then send again.' : 'Ask a super admin.',
+      requiredActionAr: byAmount ? 'صحّح مبلغ التحصيل، ثم أعد الإرسال.' : byCarrier ? 'اختر ناقلاً آخر، احفظ، ثم أعد الإرسال.' : 'راجع المشرف العام.',
+    },
+    ctx,
+  );
+}
+
 /** True when the HTTP call may have created a shipment we did not observe. */
 export function isAmbiguousCarrierFailure(raw: string): boolean {
   return /timeout|timed out|etimedout|econnaborted|econnreset|socket hang up|aborted|504|gateway timeout/i.test(
@@ -85,6 +108,18 @@ export function isAmbiguousCarrierFailure(raw: string): boolean {
 }
 
 export function classifyShippingError(raw: string, ctx: ShippingErrorContext = {}): ShippingFailure {
+  const found = classifyByText(raw, ctx);
+  // D-168: the COD of a lira order is never collected in another currency, so staff choose another carrier instead.
+  if (found.field !== 'currency' || ctx.originalCurrency !== 'SYP_NEW') return found;
+  return {
+    ...found,
+    field: 'provider',
+    requiredAction: 'Choose another carrier for this lira order, save, then send again.',
+    requiredActionAr: 'اختر ناقلاً آخر لهذا الطلب بالليرة، احفظ، ثم أعد الإرسال.',
+  };
+}
+
+function classifyByText(raw: string, ctx: ShippingErrorContext): ShippingFailure {
   const text = raw.trim() || 'Carrier shipment failed.';
   const cod = ctx.codCurrency?.trim().toUpperCase() || '';
 

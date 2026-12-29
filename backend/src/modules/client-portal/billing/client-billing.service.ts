@@ -3,6 +3,7 @@ import { UserRole } from '@prisma/client';
 
 import { clientAuthPrincipal } from '../../../common/auth/client-auth-principal';
 import { ClientPrincipal } from '../../../common/auth/client-principal.types';
+import { currentOrderCurrency } from '../../../common/money/money-settings';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import { BillingAccessService } from '../../billing/billing-access.service';
 import { BillingCyclesService } from '../../billing/billing-cycles.service';
@@ -21,6 +22,7 @@ import {
   toClientInvoice,
   toClientPlan,
   toClientUsage,
+  withoutPrices,
 } from './client-finance-allowlist';
 import { PLAN_ORDER_TYPES, ORDER_TYPE_KIND } from '../../billing/plan/plan-rules';
 
@@ -130,7 +132,7 @@ export class ClientBillingService {
     });
 
     // FIN-0003: every finance object passes through its allow-list.
-    return {
+    const summary = {
       accountStatus,
       nextBillingDate: currentCycle?.endsAt ?? null,
       usageFrom,
@@ -143,6 +145,8 @@ export class ClientBillingService {
       reservedWeight: plan?.reservedWeight ?? null,
       currentInvoice: currentInvoice ? toClientInvoice(currentInvoice as never) : null,
     };
+    if ((await currentOrderCurrency(this.prisma)) === 'USD') return summary;
+    return { ...summary, ...withoutPrices(summary.plan, summary.usage) } as unknown as typeof summary;
   }
 
   async listInvoicesPage(

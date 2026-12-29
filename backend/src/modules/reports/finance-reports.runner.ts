@@ -112,6 +112,7 @@ export class FinanceReportsRunner {
       client: nameById.get(g.companyId) ?? g.companyId,
       invoiceCount: g._count.id,
       revenue: g._sum.totalAmount?.toString() ?? '0',
+      currency: 'USD',
     }));
 
     return paginate(rows, query.limit, query.offset);
@@ -155,6 +156,7 @@ export class FinanceReportsRunner {
           client: inv.company.name,
           status: inv.status,
           amount: inv.totalAmount.toString(),
+          currency: 'USD',
           issuedAt: fmtDate(issuedAt),
           dueDate: fmtDate(dueAt),
           daysPastDue: String(Math.max(0, overdueDays)),

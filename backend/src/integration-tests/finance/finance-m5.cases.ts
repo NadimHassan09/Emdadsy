@@ -318,16 +318,16 @@ export function m5Cases(prisma: PrismaClient) {
       });
       row = await tx.carrierShipment.findUniqueOrThrow({ where: { id: shipment.id } });
       assert.equal(row.shippingCost?.toFixed(2), '300.00', 'the SYP amount is never overwritten');
-      assert.equal(row.currency, 'SYP');
+      assert.equal(row.currency, 'SYP_NEW', 'one code for the lira (D-183)');
       assert.equal(row.costFxRate?.toFixed(0), '120');
       assert.equal(row.costFxRateDate?.toISOString().slice(0, 10), '2026-12-03');
       assert.equal(row.costUsd?.toFixed(2), '2.50', 'the USD equivalent is stored next to it');
       assert.equal((await marker(tx, o.id, CARRIER_COST_FIELD))?.status, 'resolved');
 
-      await assert.rejects(
-        setManualCarrierCost(tx, await admin(), { omsOrderId: o.id, amount: 500, currency: 'SYP', reason: 'No rate given' }),
-        /rate/i,
-      );
+      // D-183: nobody types a rate any more. The rate of the old cost does not count for the new one.
+      await setManualCarrierCost(tx, await admin(), { omsOrderId: o.id, amount: 500, currency: 'SYP', reason: 'No rate given' });
+      row = await tx.carrierShipment.findUniqueOrThrow({ where: { id: shipment.id } });
+      assert.deepEqual([row.manualCostAmount?.toFixed(2), row.manualCostCurrency, row.costFxRate, row.costUsd], ['500.00', 'SYP_NEW', null, null]);
     });
   }
 

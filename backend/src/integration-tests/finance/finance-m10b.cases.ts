@@ -95,7 +95,7 @@ export function m10bCases(prisma: PrismaClient): Case[] {
             const sum = got.reduce((t, l) => t.plus(l.net), D(0));
             const s = await prisma.settlement.findUniqueOrThrow({ where: { id: built.id } });
             assert.equal(s.net.toFixed(2), sum.toFixed(2), 'the totals are the lines');
-            assert.equal((await settlements.get(user, built.id)).statement.reconciles, true);
+            assert.equal((await settlements.get(user, built.id)).statement!.reconciles, true);
 
             const listed = await settlements.eligible(user, built.id);
             assert.deepEqual(listed.map((i) => i.sourceId), [unpriced.id], 'only the unpriced item is still ready to settle');

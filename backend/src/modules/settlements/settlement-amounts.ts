@@ -13,11 +13,17 @@
  *  - shipping fee: on the order, as FIN-0214 (`shippingFeeEdited` keeps it on the line).
  *  - fulfillment fee, COD fee, subscription fee, carrier cost: `settlement_lines.amount_overrides`.
  *  - custom and correction adjustment: on the line itself (they have no source).
+ * D-176: on a lira line every typed amount is whole lira of that settlement alone, the shipping fee too; only the COD
+ * still goes to its source. The carrier cost stays in dollars. `calculated` takes a typed amount away again.
  */
 import { BadRequestException } from '@nestjs/common';
 import { Prisma, SettlementLineType } from '@prisma/client';
 
 import { MoneyInput, roundMoney, toDecimal } from '../../common/money/money';
+import { codFeeInLira } from '../../common/money/order-currency';
+import { assertWholeLiraAmount } from '../../common/money/request-currency';
+import { isLateCodLine } from './late-cod';
+import { lineCurrency } from './settlement-parts';
 import { lineAmounts } from './settlement-rules';
 
 export const AMOUNT_FIELDS = ['codAmount', 'codFee', 'fulfillmentFee', 'shippingFee', 'carrierCost', 'subscriptionFee', 'adjustment'] as const;
@@ -27,6 +33,12 @@ export type AmountField = (typeof AMOUNT_FIELDS)[number];
 export const OVERRIDE_FIELDS = ['fulfillmentFee', 'codFee', 'subscriptionFee', 'carrierCost'] as const;
 export type OverrideField = (typeof OVERRIDE_FIELDS)[number];
 export type AmountOverrides = Partial<Record<OverrideField, string>>;
+
+/** D-176: the typed amounts of a lira line that can go back to the calculated price. */
+export const CALCULATED_FIELDS = ['shippingFee', ...OVERRIDE_FIELDS] as const;
+export type CalculatedField = (typeof CALCULATED_FIELDS)[number];
+/** What was typed on a line, as a refresh reads it. */
+export type TypedAmounts = { shippingFee: Prisma.Decimal; shippingFeeEdited: boolean; amountOverrides: Prisma.JsonValue | null };
 
 export const AMOUNT_LABEL: Record<AmountField, string> = {
   codAmount: 'COD',
@@ -49,6 +61,7 @@ const FIELDS_BY_TYPE: Record<SettlementLineType, AmountField[]> = {
 
 /** The amounts an admin may edit on a line of this type (COD only when the line settles a COD). */
 export function editableAmountFields(line: { lineType: SettlementLineType; codRecordId: string | null }): AmountField[] {
+  if (isLateCodLine(line)) return ['codAmount', 'codFee'];
   const fields = FIELDS_BY_TYPE[line.lineType] ?? [];
   return line.lineType === 'oms_order' && !line.codRecordId ? fields.filter((f) => f !== 'codAmount') : [...fields];
 }
@@ -69,6 +82,7 @@ export function readAmountOverrides(json: unknown): AmountOverrides {
 
 export type EditableLine = {
   lineType: SettlementLineType;
+  currency: string;
   codRecordId: string | null;
   codAmount: Prisma.Decimal;
   fulfillmentFee: Prisma.Decimal;
@@ -87,7 +101,7 @@ export type AmountEditPlan = Partial<Record<AmountField, Prisma.Decimal>>;
 
 /**
  * Checks an edit against the line: every given field must belong to the line type and be a clean
- * amount (0 or more, at most 2 decimals; the adjustment is signed and never 0). Blank fields are
+ * amount (0 or more, at most 2 decimals, whole on a lira line; the adjustment is signed and never 0). Blank fields are
  * ignored. Only the fields whose value changes are returned; nothing changed is refused.
  */
 export function planAmountEdit(line: EditableLine, input: AmountEditInput): AmountEditPlan {
@@ -106,6 +120,7 @@ export function planAmountEdit(line: EditableLine, input: AmountEditInput): Amou
     } else if (!UNSIGNED.test(text)) {
       throw new BadRequestException(`Enter the ${AMOUNT_LABEL[field].toLowerCase()} like 3.50 (0 or more, at most 2 decimals).`);
     }
+    if (field !== 'carrierCost') assertWholeLiraAmount(lineCurrency(line), field, Number(text));
     const value = roundMoney(text);
     const current = line[field];
     if (current != null && roundMoney(current).equals(value)) continue;
@@ -126,6 +141,22 @@ export function codFeePercentOf(ruleSnapshot: Prisma.JsonValue | null): Prisma.D
 
 const money = (d: Prisma.Decimal | null) => (d == null ? null : d.toFixed(2));
 
+/** Was this amount of the line typed by hand? */
+export function isTyped(line: TypedAmounts, field: CalculatedField): boolean {
+  return field === 'shippingFee' ? line.shippingFeeEdited : readAmountOverrides(line.amountOverrides)[field] !== undefined;
+}
+
+/** D-176: the line's typed amounts without the ones that go back to the calculated price. */
+export function withoutTyped<T extends TypedAmounts>(line: T, fields: readonly CalculatedField[]): T {
+  const overrides = readAmountOverrides(line.amountOverrides);
+  for (const f of fields) if (f !== 'shippingFee') delete overrides[f];
+  return {
+    ...line,
+    shippingFeeEdited: line.shippingFeeEdited && !fields.includes('shippingFee'),
+    amountOverrides: Object.keys(overrides).length ? overrides : null,
+  };
+}
+
 /** The line's amounts after the edit, its new overrides, and the before/after for the history. */
 export function lineAfterAmountEdit(line: EditableLine, plan: AmountEditPlan) {
   const overrides = readAmountOverrides(line.amountOverrides);
@@ -138,7 +169,7 @@ export function lineAfterAmountEdit(line: EditableLine, plan: AmountEditPlan) {
   // The source's COD fee is the current COD x the fixed COD %; it follows a new COD unless edited.
   if (plan.codAmount !== undefined && plan.codFee === undefined && overrides.codFee === undefined) {
     const pct = codFeePercentOf(line.ruleSnapshot);
-    if (pct) codFee = roundMoney(codAmount.mul(pct).div(100));
+    if (pct) codFee = lineCurrency(line) === 'SYP_NEW' ? codFeeInLira(codAmount, pct) : roundMoney(codAmount.mul(pct).div(100));
   }
   const a = lineAmounts({
     codAmount,
@@ -194,7 +225,7 @@ type ItemAmounts = {
  */
 export function itemAmountsWithOverrides(
   item: ItemAmounts,
-  keep?: { shippingFee: Prisma.Decimal; shippingFeeEdited: boolean; amountOverrides: Prisma.JsonValue | null } | null,
+  keep?: TypedAmounts | null,
 ) {
   const o = readAmountOverrides(keep?.amountOverrides);
   return {

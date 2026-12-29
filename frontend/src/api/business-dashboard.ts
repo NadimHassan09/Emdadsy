@@ -1,4 +1,5 @@
 import { api } from './client';
+import type { CountedFigure as Figure } from './settlements';
 
 export type StatusCounts = { total: number; byStatus: Record<string, number> };
 export type DeliveryRates = {
@@ -7,11 +8,11 @@ export type DeliveryRates = {
   successRate: number | null;
   returnRate: number | null;
 };
-type Figure = { amount: string; count: number };
 
+/** `dollarOrdersOnly`: the figure leaves SYP orders out, because this person may not read their dollars (D-184). */
 export type BusinessDashboardMoney = {
-  carrierUnpaid: { totals: Array<{ currency: string; amount: string; count: number }>; withoutCost: number };
-  exchangeRate: { usdToSyp: number; updatedAt: string | null } | null;
+  carrierUnpaid: { totals: Array<{ currency: string; amount: string; count: number }>; withoutCost: number; dollarOrdersOnly?: boolean };
+  exchangeRate: { newSypPerUsd: string; updatedAt: string | null } | null;
 } & (
   | { settlementsEnabled: false }
   | {
@@ -30,8 +31,9 @@ export type BusinessDashboardMoney = {
         carrierCost: string;
         profit: string;
         linesMissingCarrierCost: number;
+        dollarOrdersOnly?: boolean;
       };
-      notBilled: { fees: string; drafts: number };
+      notBilled: { fees: string; drafts: number; dollarOrdersOnly?: boolean };
     }
 );
 
@@ -55,6 +57,7 @@ export type CarrierPerformance = {
   rows: CarrierPerformanceRow[];
   insights: Array<{ kind: CarrierInsightKind; key: string }>;
   minFinished: number;
+  dollarOrdersOnly?: boolean;
 };
 
 export type BusinessDashboard = {

@@ -2,12 +2,14 @@
  * P-007 (client 2026-12-19): the client copy of a settlement as an A4 document. Every order is listed once (the
  * separate collection table repeated them), in one table with its city and status, sorted and grouped as the admin
  * chose. Built from `buildClientCopy`, so it can only show what the client may see.
+ * D-180: one part per currency. The lira part comes first and names no dollar; the dollars start on a new page.
  */
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Response } from 'express';
 
 import { toDecimal } from '../../common/money/money';
+import { currencyText } from '../../common/money/order-currency';
 import { resolveBranding } from '../../pdf/branding';
 import { PdfService } from '../../pdf/pdf.service';
 import {
@@ -32,7 +34,8 @@ import type { buildClientCopy } from './settlement-client-copy';
 import { STANDARD_PDF_LAYOUT, type SettlementPdfLayout } from './settlement-pdf-layout';
 
 export type SettlementClientCopy = ReturnType<typeof buildClientCopy>;
-type Row = SettlementClientCopy['statement']['tables'][number]['rows'][number];
+type Part = SettlementClientCopy['parts'][number];
+type Row = Part['statement']['tables'][number]['rows'][number];
 
 const TEXT = {
   ar: {
@@ -53,7 +56,8 @@ const TEXT = {
     cod: 'المبالغ المحصّلة من زبائنكم',
     charges: 'رسوم إمداد',
     adjustments: 'تعديلات',
-    currency: 'جميع المبالغ بالدولار الأمريكي.',
+    currency: { USD: 'جميع المبالغ بالدولار الأمريكي.', SYP_NEW: 'جميع المبالغ بالليرة السورية الجديدة.' },
+    part: (n: number, of: number) => `الجزء ${n} من ${of}`,
     orders: 'الطلبات',
     inbound: 'طلبات الوارد',
     outbound: 'طلبات الصادر',
@@ -114,7 +118,8 @@ const TEXT = {
     cod: 'Collected from your customers',
     charges: 'Emdad fees',
     adjustments: 'Adjustments',
-    currency: 'All amounts are in US dollars.',
+    currency: { USD: 'All amounts are in US dollars.', SYP_NEW: 'All amounts are in new Syrian pounds.' },
+    part: (n: number, of: number) => `Part ${n} of ${of}`,
     orders: 'Orders',
     inbound: 'Inbound orders',
     outbound: 'Outbound orders',
@@ -201,14 +206,16 @@ const SORT_KEY: Record<SettlementPdfLayout['sort'], (r: Row) => string | number 
 /** Grouped by the value it is also sorted by, the groups follow that direction; otherwise they ascend. */
 const GROUP_SORT = { status: 'status', city: 'city', day: 'date' } as const;
 
-export function buildSettlementClientHtml(
-  copy: SettlementClientCopy,
-  lang: ReportLang,
-  brand: ReportBrand,
-  layout: SettlementPdfLayout = STANDARD_PDF_LAYOUT,
-): string {
+/** The amounts of one currency: the result, the totals and a table for each kind of line. */
+function partHtml(copy: SettlementClientCopy, part: Part, lang: ReportLang, layout: SettlementPdfLayout): string {
   const t = TEXT[lang];
-  const { statement } = copy;
+  const { statement, currency } = part;
+  const lira = currency === 'SYP_NEW';
+  const decimals = lira ? 0 : 2;
+  const signed = (value: number) => signedMoney(value, decimals);
+  /** With lira on the settlement every table names its currency; dollars alone read as they always did. */
+  const several = copy.parts.length > 1;
+  const named = (title: string) => (lira || several ? `${title} · ${currencyText(currency, lang)}` : title);
   const rowsOf = (key: string) => statement.tables.find((x) => x.key === key)?.rows ?? [];
 
   type Text = { label: string; width: number; kind?: ReportColumn['kind']; cell: (r: Row) => string };
@@ -268,27 +275,27 @@ export function buildSettlementClientHtml(
     );
     const value = (r: Row, key: AmountKey) => effect(key, Number(r[key]));
     const total = (key: AmountKey, of = rows) => effect(key, sumOf(of, key).toNumber());
-    const widths = amounts.map((key) => fitWidth(LEAST[key], [...rows.map((r) => value(r, key)), ...(groups ?? []).map((g) => total(key, g)), total(key)].map(amountText)));
+    const widths = amounts.map((key) => fitWidth(LEAST[key], [...rows.map((r) => value(r, key)), ...(groups ?? []).map((g) => total(key, g)), total(key)].map((v) => amountText(v, decimals))));
     return reportSection({
       tone,
-      title,
+      title: named(title),
       count: t.count(rows.length),
-      net: sumOf(rows, 'net').toFixed(2),
+      net: sumOf(rows, 'net').toFixed(decimals),
       columns: [
         ...texts.map((x) => ({ label: x.label, kind: x.kind, width: x.width })),
         ...amounts.map((key, i) => ({ label: amounts.length === 1 && opts.amountLabel ? opts.amountLabel : t[key], width: widths[i], kind: 'number' as const })),
       ],
-      rows: rows.map((r) => [...texts.map((x) => x.cell(r)), ...amounts.map((key) => signedMoney(value(r, key)))]),
+      rows: rows.map((r) => [...texts.map((x) => x.cell(r)), ...amounts.map((key) => signed(value(r, key)))]),
       groups:
         groups && group !== 'none'
           ? groups.map((g) => ({
               title: GROUPS[group].title(g[0]),
               count: t.count(g.length),
               size: g.length,
-              cells: amounts.map((key) => signedMoney(total(key, g))),
+              cells: amounts.map((key) => signed(total(key, g))),
             }))
           : undefined,
-      total: { label: t.total, span: texts.length, cells: amounts.map((key) => signedMoney(total(key))) },
+      total: { label: t.total, span: texts.length, cells: amounts.map((key) => signed(total(key))) },
     });
   };
 
@@ -313,22 +320,43 @@ export function buildSettlementClientHtml(
     ] as const
   )
     .filter(([, v]) => Number(v) !== 0)
-    .map(([key, v]) => `<span>${esc(t[key])} ${plainMoney(Number(v))}</span>`)
+    .map(([key, v]) => `<span>${esc(t[key])} ${plainMoney(Number(v), decimals)}</span>`)
     .join('');
   const sum = [
-    `<tr><td>${esc(t.cod)}</td><td>${signedMoney(Number(summary.codCollected))}</td></tr>`,
-    `<tr><td>${esc(t.charges)}${feeParts ? `<small>${feeParts}</small>` : ''}</td><td>${signedMoney(-Number(summary.charges))}</td></tr>`,
-    Number(summary.adjustments) === 0 ? '' : `<tr><td>${esc(t.adjustments)}</td><td>${signedMoney(Number(summary.adjustments))}</td></tr>`,
+    `<tr><td>${esc(t.cod)}</td><td>${signed(Number(summary.codCollected))}</td></tr>`,
+    `<tr><td>${esc(t.charges)}${feeParts ? `<small>${feeParts}</small>` : ''}</td><td>${signed(-Number(summary.charges))}</td></tr>`,
+    Number(summary.adjustments) === 0 ? '' : `<tr><td>${esc(t.adjustments)}</td><td>${signed(Number(summary.adjustments))}</td></tr>`,
   ].join('');
 
-  const net = Number(copy.net);
-  const paid = copy.status === 'settled';
+  const net = Number(part.net);
+  const { paid } = part;
   const resultText =
     net === 0 ? t.even : copy.status === 'cancelled' ? t.notPayable : net > 0 ? (paid ? t.paidToYou : t.owesYou) : paid ? t.paidByYou : t.youOwe;
-  const result = `<div class="result"><span>${esc(resultText)}</span><strong><bdi dir="ltr">$${Math.abs(net).toLocaleString('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}</bdi></strong></div>`;
+  const amount = Math.abs(net).toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  const amountHtml = lira ? `<bdi dir="ltr">${amount}</bdi> <span>${esc(currencyText(currency, lang))}</span>` : `<bdi dir="ltr">$${amount}</bdi>`;
+  const result = `<div class="result"><span>${esc(resultText)}</span><strong>${amountHtml}</strong></div>`;
+  const reference = several && part.paymentReference ? `<tr><td>${esc(t.payment)} <b><bdi>${esc(part.paymentReference)}</bdi></b></td><td></td></tr>` : '';
+  return `${result}
+  <table class="sum"><tbody>${sum}${reference}<tr><td><small style="margin:0">${esc(t.currency[currency])}</small></td><td></td></tr></tbody></table>
+  ${sections || `<p class="empty">${esc(t.empty)}</p>`}`;
+}
+
+/** Its own heading, so the page a part starts on can be read alone. It never names the other currency. */
+function partHeading(copy: SettlementClientCopy, index: number, lang: ReportLang): string {
+  const t = TEXT[lang];
+  const which = `${t.part(index + 1, copy.parts.length)} · ${currencyText(copy.parts[index].currency, lang)}`;
+  const whose = index === 0 ? '' : ` <span style="font-size:9pt;font-weight:600;color:#55655d">${ltr(copy.number)} · <bdi>${esc(copy.company.name)}</bdi></span>`;
+  return `<h2 style="margin:5mm 0 0;font-size:13pt;color:#08452c">${esc(which)}${whose}</h2>`;
+}
+
+export function buildSettlementClientHtml(
+  copy: SettlementClientCopy,
+  lang: ReportLang,
+  brand: ReportBrand,
+  layout: SettlementPdfLayout = STANDARD_PDF_LAYOUT,
+): string {
+  const t = TEXT[lang];
+  const parts = copy.parts.map((p) => partHtml(copy, p, lang, layout));
   const note = copy.status === 'draft' ? t.draftNote : copy.status === 'cancelled' ? t.cancelledNote : '';
 
   const [from, to] = [day(copy.periodFrom), day(copy.periodTo)];
@@ -336,7 +364,8 @@ export function buildSettlementClientHtml(
   const period = from && to ? `${ltr(from)} ${t.to} ${ltr(to)}` : from ? `${t.from} ${ltr(from)}` : to ? `${t.until} ${ltr(to)}` : '';
   if (period) facts.push({ label: t.period, html: period });
   facts.push({ label: t.status, html: esc(t.statuses[copy.status] ?? copy.status) });
-  if (copy.paymentReference) facts.push({ label: t.payment, html: `<bdi>${esc(copy.paymentReference)}</bdi>` });
+  // With two currencies each part has its own reference: this page must not name the other currency.
+  if (copy.paymentReference && parts.length === 1) facts.push({ label: t.payment, html: `<bdi>${esc(copy.paymentReference)}</bdi>` });
 
   return reportDocument({
     lang,
@@ -344,9 +373,11 @@ export function buildSettlementClientHtml(
     title: t.title,
     subtitle: copy.number,
     facts,
-    body: `${note ? `<p class="notice">${esc(note)}</p>` : ''}${result}
-  <table class="sum"><tbody>${sum}<tr><td><small style="margin:0">${esc(t.currency)}</small></td><td></td></tr></tbody></table>
-  ${sections || `<p class="empty">${esc(t.empty)}</p>`}`,
+    body: `${note ? `<p class="notice">${esc(note)}</p>` : ''}${
+      parts.length === 1
+        ? parts[0]
+        : parts.map((html, i) => `<div class="part"${i ? ' style="break-before:page"' : ''}>${partHeading(copy, i, lang)}${html}</div>`).join('')
+    }`,
   });
 }
 

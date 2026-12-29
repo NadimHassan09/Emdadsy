@@ -1,6 +1,8 @@
 import ExcelJS from 'exceljs';
 import { CodRecordStatus } from '@prisma/client';
+import { compareCurrency } from '../../common/money/currency-totals';
 import { moneyNumber } from '../../common/money/money';
+import { currencyText } from '../../common/money/order-currency';
 
 export type CodExportStatus = `${CodRecordStatus}`;
 
@@ -152,7 +154,7 @@ export function summarizeCodRecords(records: CodExportRecord[]): CodExportSummar
 
   return {
     recordCount: records.length,
-    byCurrency: [...byCurrency.values()].sort((a, b) => a.currency.localeCompare(b.currency)),
+    byCurrency: [...byCurrency.values()].sort((a, b) => (a.currency === 'SYP_NEW' || b.currency === 'SYP_NEW' ? compareCurrency(a.currency, b.currency) : a.currency.localeCompare(b.currency))),
   };
 }
 
@@ -200,6 +202,18 @@ export function buildCodReportView(
   };
 }
 
+/**
+ * D-165: the new lira never shares a block with another currency. Records from before it stay together, so a report
+ * without lira is the one the client approved.
+ */
+export function codCurrencyBlocks<T extends { currency: string }>(records: T[]): T[][] {
+  const lira = records.filter((r) => r.currency === 'SYP_NEW');
+  const rest = records.filter((r) => r.currency !== 'SYP_NEW');
+  return [rest, lira].filter((block) => block.length > 0);
+}
+
+export const hasLira = (records: ReadonlyArray<{ currency: string }>) => records.some((r) => r.currency === 'SYP_NEW');
+
 export function displayOrderNumber(record: CodExportRecord): string {
   return (record.orderNumber || record.omsOrderId || '—').trim() || '—';
 }
@@ -217,7 +231,18 @@ export async function buildCodReportWorkbook(params: {
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'EMDAD OMS';
   workbook.created = params.exportedAt ?? new Date();
-  const sheet = workbook.addWorksheet('COD Report');
+  // A sheet per currency: a selected column can then never add lira to dollars. Every sheet starts with all totals.
+  if (!hasLira(view.records)) addCodSheet(workbook, 'COD Report', view, view.records);
+  else for (const block of codCurrencyBlocks(view.records)) addCodSheet(workbook, `COD ${currencyText(block[0].currency, 'en')}`, view, block);
+
+  const buffer = await workbook.xlsx.writeBuffer();
+  return Buffer.from(buffer);
+}
+
+function addCodSheet(workbook: ExcelJS.Workbook, name: string, view: CodReportView, records: CodExportRecord[]): void {
+  const named = hasLira(view.records);
+  const format = (currency: string) => (currency === 'SYP_NEW' ? '#,##0' : '#,##0.00##');
+  const sheet = workbook.addWorksheet(name);
 
   const title = sheet.addRow(['COD Report']);
   title.font = { bold: true, size: 16, color: { argb: 'FFFFFFFF' } };
@@ -261,7 +286,7 @@ export async function buildCodReportWorkbook(params: {
 
   for (const row of summaryRows) {
     const excelRow = sheet.addRow([
-      row.currency,
+      named ? currencyText(row.currency, 'en') : row.currency,
       row.recordCount,
       roundMoney(row.collected),
       roundMoney(row.paidOut),
@@ -270,14 +295,14 @@ export async function buildCodReportWorkbook(params: {
       roundMoney(row.returned),
     ]);
     for (let col = 3; col <= 7; col += 1) {
-      excelRow.getCell(col).numFmt = '#,##0.00##';
+      excelRow.getCell(col).numFmt = format(row.currency);
       excelRow.getCell(col).alignment = { horizontal: 'right' };
     }
     excelRow.getCell(2).alignment = { horizontal: 'center' };
   }
 
   sheet.addRow([]);
-  const detailTitle = sheet.addRow(['COD records']);
+  const detailTitle = sheet.addRow([named ? `COD records, ${currencyText(records[0].currency, 'en')}` : 'COD records']);
   detailTitle.font = { bold: true, size: 12, color: { argb: 'FF08452C' } };
 
   const headerRow = sheet.addRow([...COD_DETAIL_HEADERS]);
@@ -292,7 +317,7 @@ export async function buildCodReportWorkbook(params: {
   });
   const detailHeaderRowNumber = headerRow.number;
 
-  for (const record of view.records) {
+  for (const record of records) {
     const excelRow = sheet.addRow([
       sanitizeExcelText(displayOrderNumber(record)),
       sanitizeExcelText(displayRecipientName(record)),
@@ -304,7 +329,7 @@ export async function buildCodReportWorkbook(params: {
     ]);
     excelRow.getCell(1).alignment = { wrapText: true, vertical: 'middle' };
     excelRow.getCell(2).alignment = { wrapText: true, vertical: 'middle' };
-    excelRow.getCell(3).numFmt = '#,##0.00##';
+    excelRow.getCell(3).numFmt = format(record.currency);
     excelRow.getCell(3).alignment = { horizontal: 'right' };
     excelRow.getCell(6).numFmt = 'yyyy-mm-dd hh:mm';
     excelRow.getCell(7).numFmt = 'yyyy-mm-dd hh:mm';
@@ -330,9 +355,6 @@ export async function buildCodReportWorkbook(params: {
   sheet.getColumn(5).width = 22;
   sheet.getColumn(6).width = 22;
   sheet.getColumn(7).width = 22;
-
-  const buffer = await workbook.xlsx.writeBuffer();
-  return Buffer.from(buffer);
 }
 
 export function sanitizeFilenamePart(value: string): string {

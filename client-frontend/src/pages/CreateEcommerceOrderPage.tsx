@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactElement } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactElement } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
@@ -26,11 +26,21 @@ import {
   isValidRecipientName,
   phoneFromStoredValue,
 } from '../../../shared/lib/recipient-contact';
+import { bilingualPart } from '../../../shared/lib/bilingual';
+import {
+  CURRENCY_UNKNOWN,
+  currencyMark,
+  formCurrency,
+  LIRA_WHOLE,
+  pricesClearedText,
+  useOrderFormCurrency,
+} from '../../../shared/lib/order-form-currency';
 import { streetForCreate, streetForUpdate } from '../../../shared/lib/order-street';
 import { canClientEditOrder, clientEditKeepsStatus } from '../lib/client-order-edit';
 import { fetchProductAvailability } from '../services/clientInventoryService';
 import { addressAreaChanged } from '../lib/address-area';
 import { orderLinesFromDraft, type DraftOrderLine } from '../lib/order-lines';
+import { ORDER_CURRENCY_QUERY } from '../services/clientMoneyService';
 import {
   createClientOmsOrder,
   fetchClientOmsOrder,
@@ -112,6 +122,9 @@ function label(text: string, isArabic: boolean): string {
     Products: 'المنتجات',
     'Creating orders is not available for your account right now.':
       'إنشاء الطلبات غير متاح لحسابك حالياً.',
+    [LIRA_WHOLE.price.en]: LIRA_WHOLE.price.ar,
+    [LIRA_WHOLE.total.en]: LIRA_WHOLE.total.ar,
+    [CURRENCY_UNKNOWN.en]: CURRENCY_UNKNOWN.ar,
     'Each product can only appear once in an order.':
       'لا يمكن تكرار نفس المنتج في أكثر من بند داخل الطلب الواحد.',
   };
@@ -193,13 +206,29 @@ export function CreateEcommerceOrderPage(): ReactElement {
     );
   }, [isEdit, editOrder, prefilled]);
 
+  // D-162: a new order is in the currency of the switch; D-163: an existing one keeps its own.
+  const live = useQuery({ ...ORDER_CURRENCY_QUERY, enabled: !isEdit });
+  const newOrder = useOrderFormCurrency({
+    live: live.data,
+    hasPrices: lines.some((l) => l.unitPrice.trim() !== ''),
+    clearPrices: useCallback(() => setLines((prev) => prev.map((l) => ({ ...l, unitPrice: '' }))), []),
+    reload: live.refetch,
+  });
+  const pricesCleared = !isEdit && newOrder.cleared && lines.some((l) => l.unitPrice.trim() === '') ? newOrder.currency : null;
+  // The button is at the end of a long form and the messages are at its start.
+  const messages = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error || pricesCleared) messages.current?.scrollIntoView?.({ block: 'center' });
+  }, [error, pricesCleared]);
+  const currency = isEdit ? (editOrder ? formCurrency(editOrder.currency) : null) : newOrder.currency;
+
   const updateMut = useMutation({
     mutationFn: (input: Parameters<typeof updateClientOmsOrder>[1]) => updateClientOmsOrder(editId!, input),
     onSuccess: (order) => {
       void queryClient.invalidateQueries({ queryKey: ['client', 'ecommerce-orders'] });
       navigate(`/ecommerce-orders/${order.id}`);
     },
-    onError: (err: Error) => setError(err.message || t('Could not save the changes.')),
+    onError: (err: Error) => setError(bilingualPart(err.message, isArabic) || t('Could not save the changes.')),
   });
 
   const createMut = useMutation({
@@ -208,7 +237,11 @@ export function CreateEcommerceOrderPage(): ReactElement {
       void queryClient.invalidateQueries({ queryKey: ['client', 'ecommerce-orders'] });
       navigate(`/ecommerce-orders/${order.id}`);
     },
-    onError: (err: Error) => setError(err.message || 'Could not submit order.'),
+    onError: (err: Error & { code?: string }) => {
+      // One message: the notice about the emptied prices already says that the currency changed.
+      const said = err.code === 'ORDER_CURRENCY_CHANGED' && newOrder.refused();
+      if (!said) setError(bilingualPart(err.message, isArabic) || 'Could not submit order.');
+    },
   });
 
   const productOptions = useMemo(() => {
@@ -291,7 +324,12 @@ export function CreateEcommerceOrderPage(): ReactElement {
     // Map pin is optional — hierarchy address is enough for OMS create.
     // Babel neighbourhood id is resolved later when a pin is present or at shipping time.
 
-    const checked = orderLinesFromDraft(lines, paymentMethod, { edit: isEdit });
+    if (!currency) {
+      setError(t(CURRENCY_UNKNOWN.en));
+      void live.refetch();
+      return;
+    }
+    const checked = orderLinesFromDraft(lines, paymentMethod, { edit: isEdit, currency });
     if (!checked.lines) {
       setError(t(checked.error));
       return;
@@ -360,6 +398,7 @@ export function CreateEcommerceOrderPage(): ReactElement {
       shippingReceiverLng: deliveryLng.trim() ? Number(deliveryLng) : undefined,
       notes: notes.trim() || undefined,
       paymentMethod: paymentMethod as CreateClientOmsOrderInput['paymentMethod'],
+      currency,
       lines: payloadLines,
     });
   };
@@ -423,7 +462,10 @@ export function CreateEcommerceOrderPage(): ReactElement {
       ) : null}
 
       <form id="create-client-oms" onSubmit={submit} className="space-y-5">
-        {error ? <Alert variant="error" title={error} /> : null}
+        <div ref={messages} className="space-y-3 empty:hidden">
+          {error ? <Alert variant="error" title={error} /> : null}
+          {pricesCleared ? <Alert variant="warning" role="status" title={pricesClearedText(pricesCleared, isArabic)} /> : null}
+        </div>
 
         <Card padding="none">
           <Card.Header>
@@ -594,7 +636,8 @@ export function CreateEcommerceOrderPage(): ReactElement {
                     </div>
                     <div className="min-w-0 md:col-span-2">
                       <TextField
-                        label={idx === 0 ? t('Price') : undefined}
+                        label={idx === 0 ? `${t('Price')}${currency ? ` (${currencyMark(currency, isArabic)})` : ''}` : undefined}
+                        inputMode={currency === 'SYP' ? 'numeric' : 'decimal'}
                         value={line.unitPrice}
                         onChange={(e) =>
                           setLines((prev) =>
@@ -605,7 +648,7 @@ export function CreateEcommerceOrderPage(): ReactElement {
                         }
                         required={paymentMethod !== 'PREPAID'}
                         placeholder={paymentMethod === 'PREPAID' ? t('Optional') : undefined}
-                        disabled={fieldsDisabled}
+                        disabled={fieldsDisabled || !currency}
                       />
                     </div>
                     <div className={`md:col-span-2 ${idx === 0 ? 'md:pt-6' : ''}`}>

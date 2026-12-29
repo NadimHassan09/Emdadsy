@@ -90,7 +90,7 @@ export class ReportChartRendererService {
     if (!labelCol || !valueCol) return null;
 
     // Aggregate duplicate labels cleanly in case of multi-column grouping
-    // Carrier costs in different currencies are never added together: the currency joins the label.
+    // Amounts in different currencies are never added together: the currency joins the label.
     const splitByCurrency = Boolean(
       dataset.currencyColumn &&
         dataset.perCurrencyColumns?.includes(valueCol.key) &&
@@ -108,8 +108,12 @@ export class ReportChartRendererService {
     const entries = Array.from(seriesMap.entries()).filter(([, v]) => Number.isFinite(v));
     if (entries.length < 2) return null;
 
+    const currencies = splitByCurrency ? new Set(dataset.rows.map((r) => r[dataset.currencyColumn as string])).size : 1;
     let chartType: Exclude<ReportChartType, 'none'> = 'bar';
-    if (directive?.type === 'pie') {
+    if (currencies > 1) {
+      // One line or one pie would join two currencies (D-184).
+      chartType = 'bar';
+    } else if (directive?.type === 'pie') {
       const allPositive = entries.every(([, v]) => v > 0);
       chartType = entries.length <= 7 && allPositive ? 'pie' : 'bar';
     } else if (directive?.type === 'line') {

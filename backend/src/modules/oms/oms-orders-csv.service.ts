@@ -7,6 +7,7 @@ import { parseOmsGroupBy, type OmsGroupKey } from './oms-group-by';
 import {
   OmsOrderStatus,
   OmsPaymentMethod,
+  Prisma,
   ShippingMethod,
 } from '@prisma/client';
 import { plainToInstance } from 'class-transformer';
@@ -14,6 +15,9 @@ import { validateSync } from 'class-validator';
 import { randomUUID } from 'node:crypto';
 
 import { AuthPrincipal } from '../../common/auth/current-user.types';
+import { shownCode } from '../../common/money/currency-totals';
+import { canSeeDollars } from '../../common/money/money-settings';
+import { currencyText, isWholeLira, outsideCode, parseOrderCurrency, type OrderCurrency } from '../../common/money/order-currency';
 import { assertDiscreteUomPositiveIntegerQuantity } from '../../common/utils/discrete-uom-quantity';
 import { buildExcelBuffer } from '../../common/utils/excel-export.util';
 import {
@@ -124,6 +128,8 @@ export class OmsOrdersCsvService {
 
     const arabic = Boolean(opts?.arabicHeaders);
     const headers = adminHeaderLabels(ADMIN_OMS_EXPORT_COLUMNS, columnIds, arabic);
+    // D-160: on a lira order the dollar price and EMDAD's cost are for super admins only.
+    const hidesDollars = (o: { currency?: string | null }) => o.currency === 'SYP_NEW' && !canSeeDollars(user);
 
     const rows = items.map((o) => {
       const lineCount = o.lines?.length ?? 0;
@@ -147,9 +153,9 @@ export class OmsOrdersCsvService {
         payment_method: o.paymentMethod ?? '',
         cod_status: o.codStatus ?? '',
         cod_amount: o.codAmount ?? '',
-        currency: o.currency ?? '',
-        shipping_fee: o.shippingFee ?? '',
-        carrier_fee: exportCarrierFee(o),
+        currency: currencyText(o.currency, arabic ? 'ar' : 'en'),
+        shipping_fee: hidesDollars(o) ? '' : (o.shippingFee ?? ''),
+        carrier_fee: hidesDollars(o) ? '' : exportCarrierFee(o),
         line_count: lineCount,
         total_quantity: totalQty,
         product_name: exportProductNames(o.lines),
@@ -200,6 +206,8 @@ export class OmsOrdersCsvService {
 
     const arabic = Boolean(opts?.arabicHeaders);
     const headers = adminHeaderLabels(ADMIN_OMS_EXPORT_COLUMNS, columnIds, arabic);
+    // D-160: on a lira order the dollar price and EMDAD's cost are for super admins only.
+    const hidesDollars = (o: { currency?: string | null }) => o.currency === 'SYP_NEW' && !canSeeDollars(user);
 
     const rows = items.map((o) => {
       const lineCount = o.lines?.length ?? 0;
@@ -223,9 +231,9 @@ export class OmsOrdersCsvService {
         payment_method: o.paymentMethod ?? '',
         cod_status: o.codStatus ?? '',
         cod_amount: o.codAmount ? Number(o.codAmount) : '',
-        currency: o.currency ?? '',
-        shipping_fee: o.shippingFee ? Number(o.shippingFee) : '',
-        carrier_fee: exportCarrierFee(o),
+        currency: currencyText(o.currency, arabic ? 'ar' : 'en'),
+        shipping_fee: o.shippingFee && !hidesDollars(o) ? Number(o.shippingFee) : '',
+        carrier_fee: hidesDollars(o) ? '' : exportCarrierFee(o),
         line_count: lineCount,
         total_quantity: totalQty,
         product_name: exportProductNames(o.lines),
@@ -439,6 +447,7 @@ export class OmsOrdersCsvService {
     let duplicateInFile = 0;
     let duplicateInDb = 0;
     const validPayloads: NonNullable<OmsImportValidateResult['_validPayloads']> = [];
+    const current = await this.orders.newOrderCurrency();
 
     for (const g of groups) {
       const ref = g.externalReference.trim();
@@ -564,6 +573,15 @@ export class OmsOrdersCsvService {
 
         const unitPrice =
           line.unitPrice.trim() === '' ? undefined : Number(line.unitPrice);
+        if (current === 'SYP_NEW' && unitPrice != null && !(isWholeLira(unitPrice) && isWholeLira(new Prisma.Decimal(unitPrice).mul(qty)))) {
+          errors.push({
+            rowNumber: line.rowNumber,
+            externalReference: ref,
+            reason: `Product "${sku}": the price and quantity x price must be whole numbers of lira. / السعر والكمية × السعر أرقام صحيحة بالليرة.`,
+          });
+          lineFailed = true;
+          continue;
+        }
         if (unitPrice != null && (!Number.isFinite(unitPrice) || unitPrice < 0)) {
           errors.push({
             rowNumber: line.rowNumber,
@@ -580,6 +598,13 @@ export class OmsOrdersCsvService {
         });
       }
       if (lineFailed || lineDtos.length === 0) continue;
+
+      // D-166: the file says its currency, and it must be the one of new orders. Never a silent USD.
+      const currencyProblem = csvCurrencyProblem(g.fields.currency, current);
+      if (currencyProblem) {
+        errors.push({ rowNumber: g.headerRow, externalReference: ref, reason: currencyProblem });
+        continue;
+      }
 
       const paymentResult = validateImportPaymentMethod(g.fields.payment_method);
       if (!paymentResult.ok) {
@@ -603,7 +628,7 @@ export class OmsOrdersCsvService {
         addressLine2: g.fields.address_line2 || undefined,
         deliveryInstructions: g.fields.delivery_instructions || undefined,
         paymentMethod,
-        currency: g.fields.currency || 'USD',
+        currency: g.fields.currency || undefined,
         shippingFee:
           g.fields.shipping_fee.trim() === '' ? undefined : Number(g.fields.shipping_fee),
         storeChannel: g.fields.store_channel || 'csv_import',
@@ -681,11 +706,19 @@ export function omsGroupHeaders(groupBy: unknown, arabic: boolean): string[] {
   );
 }
 
-/** Owner 2026-12-16: the carrier fee as the carrier charged it ("25000 SYP_NEW", "4.8 USD"); blank if none. */
+/** Why a row's currency cannot be used now, or null. Lira must be named; dollars may be left empty, as before. */
+export function csvCurrencyProblem(given: string, current: OrderCurrency): string | null {
+  const named = given.trim() ? parseOrderCurrency(given) : current === 'USD' ? 'USD' : null;
+  if (named === current) return null;
+  const code = outsideCode(current);
+  return `New orders are in ${currencyText(current, 'en')}: the currency column must say ${code}, with the prices in ${code}. / الطلبات الجديدة بعملة: ${currencyText(current, 'ar')}. اكتب ${code} في عمود currency والأسعار بهذه العملة.`;
+}
+
+/** Owner 2026-12-16: the carrier fee as the carrier charged it ("25000 SYP", "4.8 USD"); blank if none. */
 export function exportCarrierFee(o: { carrierCost?: { originalAmount?: unknown; originalCurrency?: string | null } | null }): string {
   const c = o.carrierCost;
   if (!c || c.originalAmount == null || c.originalAmount === '') return '';
   const n = Number(c.originalAmount);
   if (!Number.isFinite(n)) return '';
-  return `${n}${c.originalCurrency ? ` ${c.originalCurrency}` : ''}`;
+  return `${n}${c.originalCurrency ? ` ${shownCode(c.originalCurrency)}` : ''}`;
 }

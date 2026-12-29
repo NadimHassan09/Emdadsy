@@ -22,10 +22,12 @@ import {
   CLIENT_EDITABLE_OMS_STATUSES,
   clientLockMessage,
 } from './client-oms-order-lock';
+import { shownCode, totalsByCurrency } from '../../../common/money/currency-totals';
 import { ClientCodReportQueryDto } from './dto/client-cod-report-query.dto';
 import { ClientOmsStatusSummaryQueryDto } from './dto/client-oms-status-summary-query.dto';
 import { ListClientOmsOrdersQueryDto } from './dto/list-client-oms-orders-query.dto';
-import { clientTimelineEvents, scrubInternalKeys } from '../shared/client-payload-scrub';
+import { clientSafeText, clientTimelineEvents, scrubInternalKeys } from '../shared/client-payload-scrub';
+import { clientReturnView } from '../shared/client-return-view';
 import { scrubCarrierNames } from './client-carrier-scrub';
 import { toClientMovementEvent } from '../../shipping/movement-events';
 import { stripPersonalData } from '../../ai-assistant/assistant-text-safety';
@@ -69,6 +71,13 @@ function stripClientCarrierCosts<T extends Record<string, unknown>>(order: T): T
     delete copy.shippingCarrierName;
     delete copy.shippingHubId;
     (next as { linkedOutboundOrder?: unknown }).linkedOutboundOrder = copy;
+  }
+  // Before the carrier fields go: they tell whose words the reason of a return is.
+  for (const key of ['activeReturn', 'omsReturns', 'returns'] as const) {
+    if (key in next) (next as Record<string, unknown>)[key] = clientReturnView((next as Record<string, unknown>)[key]);
+  }
+  for (const key of ['cancellationReason', 'rejectionReason'] as const) {
+    if (key in next) (next as Record<string, unknown>)[key] = clientSafeText((next as Record<string, unknown>)[key]);
   }
   const raw = (next as { outboundOrder?: Record<string, unknown> | null }).outboundOrder;
   if (raw && typeof raw === 'object') {
@@ -235,11 +244,12 @@ export class ClientOmsOrdersService {
         };
       });
     }
-    return this.omsOrders.listForExport(
+    const result = await this.omsOrders.listForExport(
       user,
       { ...query, companyId: client.companyId, limit: opts.maxRows, offset: 0 },
       { maxRows: opts.maxRows },
     );
+    return { ...result, items: result.items.map((row) => stripClientCarrierCosts(row)) };
   }
 
   /**
@@ -324,7 +334,7 @@ export class ClientOmsOrdersService {
       notes: dto.notes,
       storeChannel: dto.storeChannel,
       paymentMethod: dto.paymentMethod,
-      currency: dto.currency ?? 'USD',
+      currency: dto.currency,
       shippingPhoneCountry: dto.shippingPhoneCountry,
       shippingReceiverLat: dto.shippingReceiverLat,
       shippingReceiverLng: dto.shippingReceiverLng,
@@ -339,6 +349,11 @@ export class ClientOmsOrdersService {
     const result = await this.omsOrders.create(user, payload);
     this.sheets.syncCompanyOrders(client.companyId);
     return stripClientCarrierCosts(result as Record<string, unknown>) as unknown as typeof result;
+  }
+
+  /** The currency of new orders (D-167). */
+  newOrderCurrency() {
+    return this.omsOrders.newOrderCurrency();
   }
 
   async createFromApi(
@@ -364,7 +379,7 @@ export class ClientOmsOrdersService {
       notes: dto.notes,
       storeChannel: dto.storeChannel,
       paymentMethod: dto.paymentMethod,
-      currency: dto.currency ?? 'USD',
+      currency: dto.currency,
       shippingPhoneCountry: dto.shippingPhoneCountry,
       externalReference: dto.externalReference,
       clientReference: dto.clientReference,
@@ -722,7 +737,7 @@ export class ClientOmsOrdersService {
           codStatus: portalStatus,
           codCollectedAt: rec.availableAt,
           codRemittedAt: rec.paidOutAt,
-          currency: rec.currency ?? rec.omsOrder.currency,
+          currency: shownCode(rec.currency),
           createdAt: rec.omsOrder.createdAt,
           deliveredAt: rec.omsOrder.deliveredAt,
           codRecordId: rec.id,
@@ -738,11 +753,13 @@ export class ClientOmsOrdersService {
       const total = filtered.length;
       const page = filtered.slice(query.offset, query.offset + query.limit);
       // FIN-0054: returned COD is listed but never counted in the total.
-      const totalCodAmount = filtered.reduce((sum, r) => {
-        if (r.codStatus === 'returned') return sum;
-        const n = Number(r.codAmount);
-        return sum + (Number.isFinite(n) ? n : 0);
-      }, 0);
+      // D-165: added up by the stored code, so an old row in "SYP" is never counted as new lira.
+      const stored = new Map(codRecords.map((rec) => [rec.id, rec.currency]));
+      const totals = totalsByCurrency(
+        filtered
+          .filter((r) => r.codStatus !== 'returned')
+          .map((r) => ({ currency: stored.get(r.codRecordId ?? '') ?? 'USD', amount: new Prisma.Decimal(r.codAmount ?? 0) })),
+      ).map((x) => ({ currency: shownCode(x.currency), amount: x.amount }));
 
       const statusCounts = {
         all: rows.length,
@@ -760,7 +777,10 @@ export class ClientOmsOrdersService {
         offset: query.offset,
         summary: {
           orderCount: total,
-          totalCodAmount: String(totalCodAmount),
+          /** D-165: one total per currency. */
+          totals,
+          /** Dollars only, as it always was; the shop's dashboard reads it. */
+          totalCodAmount: String(Number(totals.find((x) => x.currency === 'USD')?.amount ?? 0)),
           statusCounts,
         },
       };

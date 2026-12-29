@@ -120,11 +120,12 @@ describe('M2-08 optional street — external API create', () => {
     email: 'client@example.com',
   };
 
-  let oms: { findByExternalReference: jest.Mock; resolveSkus: jest.Mock; createFromApi: jest.Mock; confirm: jest.Mock };
+  let oms: { findByExternalReference: jest.Mock; resolveSkus: jest.Mock; createFromApi: jest.Mock; confirm: jest.Mock; newOrderCurrency: jest.Mock };
   let service: ExternalOmsService;
 
   beforeEach(() => {
     oms = {
+      newOrderCurrency: jest.fn().mockResolvedValue('USD'),
       findByExternalReference: jest.fn().mockResolvedValue(null),
       resolveSkus: jest.fn().mockResolvedValue(new Map([['SKU-1', 'p-1']])),
       createFromApi: jest.fn().mockResolvedValue({

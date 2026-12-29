@@ -41,7 +41,6 @@ export function omsOrderDataFromExtras(
   | 'subtotal'
   | 'shippingFee'
   | 'codAmount'
-  | 'currency'
   | 'codStatus'
 > {
   if (!extras) return {};
@@ -66,7 +65,6 @@ export function omsOrderDataFromExtras(
       extras.shippingFee != null ? new Prisma.Decimal(extras.shippingFee) : undefined,
     codAmount:
       extras.codAmount != null ? new Prisma.Decimal(extras.codAmount) : undefined,
-    currency: extras.currency ?? 'USD',
     codStatus: codPending,
   };
 }
@@ -123,7 +121,7 @@ export interface OmsWaybillData {
     /** The order COD only (the product amount); never any shipping fee. Null: prepaid, no COD (D-159). */
     codAmount: number | null;
     currency: string;
-    shippingFee: number;
+    shippingFee?: number;
     paymentMethod: string;
     total: number;
     /**

@@ -19,12 +19,10 @@ import { useDebounced } from '../../lib/useDebounced';
 import { CascadingAddressSelector } from '../CascadingAddressSelector';
 import { TextField } from '../TextField';
 import {
-  codCurrencyLockedFor,
   getBabelPackingValidationError,
   hasOverPacking,
   isBabelProvider,
   packingSummary,
-  providerSupportedCurrencies,
   resizeCartons,
   toBabelPartsFromCartons,
   totalCartonsVolumeCbm,
@@ -36,6 +34,7 @@ import { PackingSummaryPanel, ShippingCartonEditor } from './ShippingCartonEdito
 import { ShippingCarrierCards } from './ShippingCarrierCards';
 import { ResolvedDeliveryLocationPreview } from './ResolvedDeliveryLocationPreview';
 import { tr } from '../../lib/ui-text';
+import { moneyText } from '../../../../shared/lib/money-text';
 
 type Props = {
   value: CarrierShippingFormValue;
@@ -164,8 +163,6 @@ export function CarrierShippingDetailsForm({
   );
 
   const isBabel = isBabelProvider(value.shippingProviderCode);
-  // Owner 2026-12-12: a carrier that accepts one COD currency (Sena: USD) has it locked.
-  const lockedCodCurrency = codCurrencyLockedFor(value.shippingProviderCode);
   const partsCount = value.cartons.length;
   const weightKg =
     value.packageType === 'envelope' ? 1 : totalCartonsWeightKg(value.cartons, value.catalog);
@@ -383,7 +380,7 @@ export function CarrierShippingDetailsForm({
 
   const selectedAvailable = Boolean(
     value.shippingProviderCode &&
-      quotes.some((q) => q.carrierId === value.shippingProviderCode) &&
+      quotes.some((q) => q.carrierId === value.shippingProviderCode && q.available !== false) &&
       hubReady &&
       !hubQuoteStale &&
       !ratesQuery.isError,
@@ -661,28 +658,37 @@ export function CarrierShippingDetailsForm({
           <p className="text-sm text-text-muted">{tr('Envelope shipments use a single 1 kg part; package breakdown is not required.', 'شحنات المغلف تستخدم جزءًا واحدًا بوزن 1 كغ؛ لا يلزم تفصيل الطرود.')}</p>
         )}
 
-        <div>
+        {value.codFixed ? (
+          <div data-testid="cod-to-collect">
+            <div className="text-xs font-medium text-text-muted">{tr('COD to collect', 'مبلغ التحصيل')}</div>
+            <div className="mt-1 text-sm font-semibold tabular-nums text-text-strong">
+              {codAmount ? <bdi>{moneyText(codAmount, value.currency, isArabic ? 'ar' : 'en')}</bdi> : tr('Nothing to collect', 'لا يوجد مبلغ للتحصيل')}
+            </div>
+            {codAmount ? (
+              <p className="mt-0.5 text-[11px] text-text-faint">
+                {tr('Sent to the carrier exactly as it is.', 'يُرسل إلى الناقل كما هو.')}
+              </p>
+            ) : null}
+          </div>
+        ) : (
+        <div data-testid="cod-currency-choice">
           <div className="mb-1.5 text-xs font-medium text-text-muted">
             COD currency / عملة التحصيل
           </div>
           <PillToggle<ShippingCurrency>
-            disabled={readOnly || lockedCodCurrency != null}
-            value={lockedCodCurrency ?? (value.collectionCurrency || value.currency)}
+            disabled={readOnly}
+            value={value.collectionCurrency || value.currency}
             onChange={(collectionCurrency) => onChange(patch(value, { collectionCurrency }))}
             options={[
               { value: 'USD', label: 'USD' },
-              { value: 'SYP', label: 'ليرة جديدة · New SYP' },
+              { value: 'SYP', label: isArabic ? 'ل.س' : 'SYP' },
             ]}
           />
           <p className="mt-1 text-[11px] text-text-faint">
-            {lockedCodCurrency
-              ? tr(
-                  `This carrier collects COD only in ${lockedCodCurrency}. The COD is sent as it is, with no conversion.`,
-                  `الناقل هذه تحصّل فقط بـ ${lockedCodCurrency}. يُرسل مبلغ التحصيل كما هو دون تحويل.`,
-                )
-              : tr('Collection currency for the carrier. Changing it converts the amount with the USD/SYP rate and leaves the original order value unchanged.', 'عملة التحصيل للناقل. تغييرها يحوّل المبلغ بسعر USD/SYP ويُبقي قيمة الطلب الأصلية دون تغيير.')}
+            {tr('Collection currency for the carrier. Changing it converts the amount with the USD/SYP rate and leaves the original order value unchanged.', 'عملة التحصيل للناقل. تغييرها يحوّل المبلغ بسعر USD/SYP ويُبقي قيمة الطلب الأصلية دون تغيير.')}
           </p>
         </div>
+        )}
 
         <div>
           <div className="mb-1.5 text-xs font-medium text-text-muted">{tr('Delivery type', 'نوع التسليم')}</div>
@@ -755,7 +761,7 @@ export function CarrierShippingDetailsForm({
               [
                 { value: 'all', label: 'All' },
                 { value: 'USD', label: 'USD' },
-                { value: 'SYP', label: 'ليرة جديدة · New SYP' },
+                { value: 'SYP', label: isArabic ? 'ل.س' : 'SYP' },
               ] as const
             ).map((opt) => (
               <button
@@ -810,7 +816,6 @@ export function CarrierShippingDetailsForm({
           emptyHint={emptyHint}
           providersLoading={providersQuery.isLoading}
           preferredCurrency={value.currency}
-          getSupportedCurrencies={providerSupportedCurrencies}
           quotedAtMs={ratesQuery.isSuccess ? ratesQuery.dataUpdatedAt : undefined}
           onRefresh={readOnly ? undefined : () => { void ratesQuery.refetch(); }}
         />

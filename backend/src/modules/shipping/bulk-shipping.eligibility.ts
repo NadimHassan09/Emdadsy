@@ -1,9 +1,9 @@
 import { CarrierShipmentStatus, OutboundOrderStatus } from '@prisma/client';
 
 import {
-  comparableValueUsd,
+  effectiveComparableCost,
   getFxRateSnapshot,
-  toComparableUsd,
+  rankingValues,
   type FxRateSnapshot,
 } from './currency-conversion';
 import { MANUAL_SHIPPING_CODE } from './shipping.constants';
@@ -43,29 +43,10 @@ export type ProviderQuoteCandidate = {
   preferredCurrency?: string | null;
 };
 
-/** @deprecated Use getFxRateSnapshot().usdToSypRate — kept for existing call sites. */
-export const DEFAULT_USD_TO_SYP_RATE = 14500;
-
-/** @deprecated Prefer getFxRateSnapshot() for source+timestamp metadata. */
-export function getUsdToSypRate(): number {
-  return getFxRateSnapshot().usdToSypRate;
-}
-
-/**
- * Normalize price to USD for comparison. Prefer passing an explicit FxRateSnapshot
- * so recommendations record which rate was used.
- */
-export function normalizePriceForComparison(
-  price: number,
-  currency?: string,
-  snapshot: FxRateSnapshot = getFxRateSnapshot(),
-): number {
-  return toComparableUsd(price, currency, snapshot);
-}
-
 /**
  * Recommend cheapest provider among valid quotes only.
- * Uses effectiveComparableCost + FX snapshot (never raw cross-currency numbers).
+ * Uses effectiveComparableCost + FX snapshot (never raw cross-currency numbers): null when there is no rate
+ * and the prices are in dollars and in lira.
  */
 export function recommendCheapestProvider(
   quotes: ProviderQuoteCandidate[],
@@ -79,11 +60,9 @@ export function recommendCheapestProvider(
       q.price >= 0,
   );
   if (valid.length === 0) return null;
-  return valid.reduce((best, cur) => {
-    const bestNorm = comparableValueUsd(best, snapshot);
-    const curNorm = comparableValueUsd(cur, snapshot);
-    return curNorm < bestNorm ? cur : best;
-  });
+  const values = rankingValues(valid.map(effectiveComparableCost), snapshot);
+  if (!values) return null;
+  return valid[values.indexOf(Math.min(...values))];
 }
 
 export function resolveBulkProviderSelection(params: {

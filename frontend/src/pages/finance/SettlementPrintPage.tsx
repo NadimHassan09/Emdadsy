@@ -7,7 +7,8 @@ import { SettlementsApi } from '../../api/settlements';
 import { Button } from '../../components/Button';
 import { SettlementClientPdf } from '../../components/finance/SettlementClientPdf';
 import { SettlementStatementView } from '../../components/finance/SettlementStatementView';
-import { adminOwesText, SETTLEMENT_STATUS_LABEL } from '../../lib/settlements';
+import { partTitle } from '../../components/finance/SettlementTotals';
+import { adminOwesText, settlementPaymentText, settlementStatusText } from '../../lib/settlements';
 
 /**
  * FIN-0218 (Q-35, D-101): the printable settlement, in two copies. The client copy (`?copy=client`) is the A4 PDF
@@ -40,7 +41,6 @@ export function SettlementPrintPage() {
   if (q.isLoading) return <div className="p-4">{t('Loading…', 'جارٍ التحميل…')}</div>;
   if (!s) return <div className="p-4">{t('Settlement not found.', 'التسوية غير موجودة.')}</div>;
   const day = (d: string | null) => (d ? d.slice(0, 10) : '—');
-  const status = SETTLEMENT_STATUS_LABEL[s.status];
 
   return (
     <div className="space-y-3">
@@ -59,15 +59,28 @@ export function SettlementPrintPage() {
         number={s.number}
         facts={[
           { label: t('Client', 'العميل'), value: s.company?.name ?? '—' },
-          { label: t('Status', 'الحالة'), value: t(status.en, status.ar) },
+          { label: t('Status', 'الحالة'), value: settlementStatusText(s, isArabic) },
           { label: t('Period', 'الفترة'), value: <span dir="ltr">{`${day(s.periodFrom)} → ${day(s.periodTo)}`}</span> },
-          { label: t('Payment reference', 'مرجع الدفع'), value: s.paymentReference ?? '—' },
+          { label: t('Payment reference', 'مرجع الدفع'), value: settlementPaymentText(s) ?? '—' },
         ]}
-        result={adminOwesText(s.adminAmount, s.whoOwes, isArabic)}
+        result={
+          s.net !== null
+            ? adminOwesText(s.adminAmount, s.whoOwes, isArabic)
+            : s.parts.map((p) => <div key={p.currency}>{adminOwesText(p.adminAmount, p.whoOwes, isArabic, p.currency)}</div>)
+        }
         resultTestId="settlement-print-result"
         footer={<span>{new Date().toISOString().slice(0, 10)}</span>}
       >
-        <SettlementStatementView statement={s.statement} isArabic={isArabic} printAll />
+        {s.statement ? (
+          <SettlementStatementView statement={s.statement} isArabic={isArabic} printAll />
+        ) : (
+          s.parts.map((p) => (
+            <section key={p.currency}>
+              <h2 className="font-semibold">{partTitle(p.currency, isArabic)}</h2>
+              <SettlementStatementView statement={p.statement} currency={p.currency} isArabic={isArabic} printAll />
+            </section>
+          ))
+        )}
       </PrintDocument>
       <style>{`
         @media print {

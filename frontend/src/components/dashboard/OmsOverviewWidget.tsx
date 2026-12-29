@@ -1,16 +1,11 @@
 import { Link } from 'react-router-dom';
 
 import type { DashboardOmsStats } from '../../api/dashboard';
+import { amountTexts } from '../../lib/settlements';
 import { buildOmsOrdersDrilldownUrl, buildOutForDeliveryFailedAttemptTile } from '../../lib/m1-08-dashboards';
 import { dashboardLabel } from './dashboard-i18n';
 import { numberFmt } from './dashboard-utils';
 import { DashboardWidget, WidgetEmpty, WidgetLink } from './DashboardWidget';
-
-function fmtUsd(value: string | number | undefined): string {
-  const n = Number(value ?? 0);
-  if (!Number.isFinite(n)) return '$0';
-  return `$${n.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
-}
 
 export function OmsOverviewWidget({
   oms,
@@ -23,6 +18,8 @@ export function OmsOverviewWidget({
 }) {
   const t = (s: string) => dashboardLabel(s, isArabic);
   const cid = companyId?.trim() || undefined;
+  const cod = (key: 'codPendingAmount' | 'codCollectedAmount') =>
+    amountTexts((oms?.byCurrency ?? []).map((r) => ({ currency: r.currency, amount: r[key] })), isArabic).join(' · ');
 
   const tiles = oms
     ? [
@@ -105,13 +102,13 @@ export function OmsOverviewWidget({
               <Link to="/oms/cod" className="text-text-muted no-underline hover:text-text-strong">
                 {t('COD pending')}:{' '}
                 <span className="font-semibold tabular-nums text-amber-700 dark:text-amber-400">
-                  {fmtUsd(oms.codPendingAmount)}
+                  <bdi>{cod('codPendingAmount')}</bdi>
                 </span>
               </Link>
               <Link to="/oms/cod" className="text-text-muted no-underline hover:text-text-strong">
                 {t('COD collected')}:{' '}
                 <span className="font-semibold tabular-nums text-brand-700 dark:text-brand-400">
-                  {fmtUsd(oms.codCollectedAmount)}
+                  <bdi>{cod('codCollectedAmount')}</bdi>
                 </span>
               </Link>
             </div>

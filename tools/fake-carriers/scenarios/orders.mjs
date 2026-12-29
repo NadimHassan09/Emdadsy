@@ -21,8 +21,6 @@ const ORDERS = {
     ['لمى عيسى', '+963955880214', 'حلب', 'مدينة حلب', 'الأشرفية', 'شارع الملك فيصل، بناء الصباغ، ط 2', [['DY-GFT-003', 1, 35]]],
     ['باسل قدور', '+963988123450', 'حمص', 'مدينة حمص', 'الانشاءات', 'شارع الحضارة، جانب صيدلية الشفاء', [['DY-MSK-050', 3, 7], ['DY-BKH-050', 1, 6]]],
     ['هبة الشامي', '+963947661902', 'ريف دمشق', 'جرمانا', 'جرمانا', 'ساحة الرئيس، بناء 22، ط 4', [['DY-MFR-250', 2, 8], ['DY-CRM-200', 1, 6.5]]],
-  ],
-  SENA_EXPRESS: [
     ['سارة دياب', '+963933218845', 'دمشق', 'دمشق', 'القصاع', 'شارع القصاع الرئيسي، بناء الخوري، ط 1', [['DY-MSK-050', 2, 7]]],
     ['عمر نحاس', '+963944908331', 'حلب', 'مدينة حلب', 'الأشرفية', 'دوار الأشرفية، بناء 3', [['DY-OUD-100', 1, 28]]],
     ['ديما رستم', '+963958771023', 'حمص', 'مدينة حمص', 'البغطاسية', 'شارع الدبلان، فوق مكتبة الأمل', [['DY-SOP-006', 1, 12], ['DY-CRM-200', 2, 6.5]]],
@@ -85,7 +83,7 @@ async function ship(provider, res, ob, [name, phone, gov, region, hood, street, 
     const weight = lines.reduce((s, [sku, q]) => s + P[sku].weightKg * q, 0);
     const cod = lines.reduce((s, [, q, pr]) => s + q * pr, 0);
     const payer = provider === 'BABEL_EXPRESS' ? 'reseller' : 'sender';
-    // Owner 2026-12-12: SENA's merchant account currency is USD, like the order: no SYP collection.
+    // The order's own currency: no SYP collection.
     const collect = 'USD';
     const rates = await call('POST', '/shipping/rates', {
       packageType: 'box', weightKg: Number(weight.toFixed(2)), deliveryType: 'address', pickupType: 'address',

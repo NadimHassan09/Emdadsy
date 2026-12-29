@@ -9,21 +9,23 @@ import { useAuth } from '../../auth/AuthContext';
 import { QK } from '../../constants/query-keys';
 import {
   nextSettlementDifference,
+  nextSettlementNote,
   omsFormProblem,
   omsOrderEdit,
   omsValuesFromOrder,
+  signedMoney,
   type OmsOrderFormValues,
 } from '../../lib/oms-order-edit';
 import { canSeeMoney } from '../../lib/rbac';
-import { tr } from '../../lib/ui-text';
+import { isArabicUi, tr } from '../../lib/ui-text';
 import { TextField } from '../TextField';
+import { formCurrency } from '../../../../shared/lib/order-form-currency';
 import { useToast } from '../ToastProvider';
 import { EditSaveAlert } from './EditSaveAlert';
 import { OmsOrderFormFields, SectionHeading, useOmsFormStock, type OmsFormEdit } from './OmsOrderFormFields';
 import { OmsStockMoves } from './OmsStockMoves';
 
 type Loaded = { context: OmsEditContext; order: OmsOrderDetail };
-const signedUsd = (n: number) => `${n > 0 ? '+' : ''}${n.toFixed(2)} USD`;
 
 /**
  * D-151 (owner 2026-12-20): the one edit window of an OMS order. Every Edit button opens it, in any order
@@ -99,6 +101,7 @@ function EditForm({
   const qc = useQueryClient();
   const { user } = useAuth();
   const showMoney = canSeeMoney(user?.role);
+  const currency = formCurrency(order.currency);
   const before = useMemo(() => omsValuesFromOrder(order), [order]);
   const [values, setValues] = useState(before);
   const update = (patch: Partial<OmsOrderFormValues>) => setValues((prev) => ({ ...prev, ...patch }));
@@ -138,8 +141,8 @@ function EditForm({
     }
     return id;
   };
-  const { input, changes } = omsOrderEdit(before, values, productName);
-  const difference = showMoney ? nextSettlementDifference(before, values, context) : null;
+  const { input, changes } = omsOrderEdit(before, values, productName, currency);
+  const difference = showMoney ? nextSettlementDifference(before, values, context, currency) : null;
 
   // The warehouse sees where the units come from and go back to before saving.
   const preview = useQuery({
@@ -154,15 +157,8 @@ function EditForm({
       OmsApi.update(order.id, { ...input, editVersion: context.editVersion, ...(note ? { editNote: note } : {}) }),
     onSuccess: (saved: OmsOrderDetail & OmsEditResult) => {
       setAsking(false);
-      const next = saved.editMoney?.nextSettlementAmount;
-      toast.success(
-        next && Number(next) !== 0
-          ? tr(
-              `Order updated. ${signedUsd(Number(next))} goes to the client's next settlement.`,
-              `تم تحديث الطلب. سيُضاف ${signedUsd(Number(next))} إلى التسوية القادمة للعميل.`,
-            )
-          : tr('Order updated.', 'تم تحديث الطلب.'),
-      );
+      const next = nextSettlementNote(saved.editMoney, isArabicUi(), currency);
+      toast.success([tr('Order updated.', 'تم تحديث الطلب.'), next].filter(Boolean).join(' '));
       void qc.invalidateQueries({ queryKey: QK.omsOrders });
       void qc.invalidateQueries({ queryKey: ['availability'] });
       onSaved?.(saved);
@@ -182,7 +178,7 @@ function EditForm({
     setSubmitted(true);
     setStale(false);
     const problem =
-      omsFormProblem(values, before) ??
+      omsFormProblem(values, before, currency) ??
       (stock.shortIds.size > 0
         ? tr('Not enough stock for one or more products.', 'لا يوجد مخزون كافٍ لمنتج واحد أو أكثر.')
         : null) ??
@@ -195,6 +191,7 @@ function EditForm({
     if (error) document.getElementById('oms-edit-error')?.scrollIntoView?.({ block: 'center' });
   }, [error]);
 
+  const settledIn = context.money.settlementNumber ? ` (${context.money.settlementNumber})` : '';
   const title = `${tr('Edit order', 'تعديل الطلب')} ${order.orderNumber}`;
   if (moves) {
     return (
@@ -255,6 +252,8 @@ function EditForm({
             loading={save.isPending}
             submitted={submitted}
             showMoney={showMoney}
+            currency={currency}
+            liraFee={currency === 'SYP' ? { mayEdit: user?.role === 'super_admin', amount: order.shippingFeeLira, state: order.shippingFeeState } : undefined}
           />
         </form>
       </Modal>
@@ -276,8 +275,8 @@ function EditForm({
             className="rounded-lg border border-border-subtle bg-surface-sunken px-3 py-2 text-sm text-text-body"
           >
             {tr(
-              `This order is already settled${context.money.settlementNumber ? ` (${context.money.settlementNumber})` : ''}. That settlement stays as it is; ${signedUsd(difference)} goes to the client's next settlement.`,
-              `هذا الطلب تمت تسويته${context.money.settlementNumber ? ` (${context.money.settlementNumber})` : ''}. تبقى تلك التسوية كما هي، ويُضاف ${signedUsd(difference)} إلى التسوية القادمة للعميل.`,
+              `This order is already settled${settledIn}. That settlement stays as it is; ${difference === 'after_saving' ? "the difference in SYP goes to the client's next settlement. You see the amount after you save" : `${signedMoney(difference, currency)} goes to the client's next settlement`}.`,
+              `هذا الطلب تمت تسويته${settledIn}. تبقى تلك التسوية كما هي، ${difference === 'after_saving' ? 'ويُضاف الفرق بالليرة السورية إلى التسوية القادمة للعميل. يظهر المبلغ بعد الحفظ' : `ويُضاف \u2066${signedMoney(difference, currency)}\u2069 إلى التسوية القادمة للعميل`}.`,
             )}
           </div>
         ) : null}

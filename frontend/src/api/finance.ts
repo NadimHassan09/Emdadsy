@@ -122,6 +122,8 @@ export type CarrierCostRow = {
   /** Owner 2026-12-16: the OMS order the shipment belongs to (null for a direct outbound order). */
   omsOrderId?: string | null;
   omsOrderNumber?: string | null;
+  /** D-182: there is a cost, of a SYP order: only a super admin gets it. */
+  shippingCostHidden?: boolean;
   clientName?: string;
   providerCode: string;
   providerName: string;
@@ -346,6 +348,8 @@ export type MissingValueRow = {
   resolvedAt: string | null;
   /** False until the field's milestone registers how a correction is written. */
   correctable: boolean;
+  /** D-182: a dollar price of a SYP order: only a super admin reads and corrects it. */
+  dollarsHidden?: boolean;
 };
 
 export type MissingValuesPage = {
@@ -392,10 +396,15 @@ export type EligibleItemRow = {
   status: string;
   paymentMethod: string | null;
   shippingFee: string | null;
+  shippingFeeLira?: string | null;
+  shippingFeeState?: 'estimate' | 'final' | 'at_settlement' | null;
+  /** D-171: the currency of the order. Its shipping and fulfillment fees are in dollars. */
+  currency: 'USD' | 'SYP_NEW';
   cod: { codRecordId: string; currentAmount: string; currency: string; availableAt: string | null } | null;
   price: {
     snapshotId: string;
-    fulfillmentFee: string;
+    /** Null: in dollars, and not for this person (D-182). */
+    fulfillmentFee: string | null;
     codFeePercent: string;
     weightKg: string;
     units: string;
@@ -422,7 +431,9 @@ export type EligibilityPreview = {
     byKind: { inbound: number; outbound: number; oms: number };
     fulfillmentFees: string;
     shippingFees: string;
-    cod: string;
+    /** In dollars alone; null when there is lira. `codByCurrency` has every currency. */
+    cod: string | null;
+    codByCurrency: Array<{ currency: string; amount: string }>;
     withoutPrice: number;
   };
   excluded: ExcludedItemRow[];

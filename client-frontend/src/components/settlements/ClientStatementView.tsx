@@ -5,6 +5,7 @@ import { cn } from '@ds';
 import { clientInboundStatusLabel } from '../../lib/client-inbound-status';
 import { clientOmsCommercialStatusLabel } from '../../lib/client-oms-commercial-status';
 import { clientOutboundStatusLabel } from '../../lib/client-outbound-status';
+import { moneyText } from '../../../../shared/lib/money-text';
 import type { ClientStatement } from '../../services/clientSettlementsService';
 
 /** Owner 2026-12-07: no "By type" tab; the per-type tables are always shown under the tabs. */
@@ -58,9 +59,21 @@ function TableShell({ children }: { children: ReactNode }) {
 /**
  * FIN-0142: the client's statement (Overview, COD, Fees, Summary tabs; then one table per line type,
  * shown only when it has lines — owner 2026-12-07). Same statement as the admin,
- * in the client sign (+ = Emdad owes you), with no carrier cost or margin.
+ * in the client sign (+ = Emdad owes you), with no carrier cost or margin. `currency`: written beside every
+ * amount (D-180); without it the settlement is in dollars alone and the amounts are plain numbers.
  */
-export function ClientStatementView({ statement, isArabic, printAll = false }: { statement: ClientStatement; isArabic: boolean; printAll?: boolean }) {
+export function ClientStatementView({
+  statement,
+  isArabic,
+  printAll = false,
+  currency,
+}: {
+  statement: ClientStatement;
+  isArabic: boolean;
+  printAll?: boolean;
+  currency?: 'SYP' | 'USD';
+}) {
+  const money = (amount: string) => (currency ? moneyText(amount, currency, isArabic ? 'ar' : 'en') : amount);
   const t = (en: string, ar: string) => (isArabic ? ar : en);
   const [tab, setTab] = useState<Tab>('overview');
   const show = (k: Tab) => printAll || tab === k;
@@ -105,12 +118,12 @@ export function ClientStatementView({ statement, isArabic, printAll = false }: {
                 .map((r) => (
                   <tr key={r.key}>
                     <td className={CELL}>{lbl(TABLE_LABEL, r.key)} ({r.count})</td>
-                    <td className={num}>{r.net}</td>
+                    <td className={num}>{money(r.net)}</td>
                   </tr>
                 ))}
               <tr className={TOTAL_ROW}>
                 <td className="px-4 py-2.5">{net}</td>
-                <td className={num} data-testid="client-statement-overview-net">{statement.overview.net}</td>
+                <td className={num} data-testid="client-statement-overview-net">{money(statement.overview.net)}</td>
               </tr>
             </tbody>
           </table>
@@ -124,12 +137,12 @@ export function ClientStatementView({ statement, isArabic, printAll = false }: {
               {statement.cod.rows.map((r) => (
                 <tr key={r.id}>
                   <td className={CELL}>{r.description}</td>
-                  <td className={num}>{r.codAmount}</td>
+                  <td className={num}>{money(r.codAmount)}</td>
                 </tr>
               ))}
               <tr className={TOTAL_ROW}>
                 <td className="px-4 py-2.5">{t('COD collected', 'التحصيل')}</td>
-                <td className={num}>{statement.cod.total}</td>
+                <td className={num}>{money(statement.cod.total)}</td>
               </tr>
             </tbody>
           </table>
@@ -150,12 +163,12 @@ export function ClientStatementView({ statement, isArabic, printAll = false }: {
               ).map(([k, name]) => (
                 <tr key={k}>
                   <td className={CELL}>{name}</td>
-                  <td className={num}>{statement.fees[k]}</td>
+                  <td className={num}>{money(statement.fees[k])}</td>
                 </tr>
               ))}
               <tr className={TOTAL_ROW}>
                 <td className="px-4 py-2.5">{t('Emdad charges', 'رسوم إمداد')}</td>
-                <td className={num}>{statement.fees.total}</td>
+                <td className={num}>{money(statement.fees.total)}</td>
               </tr>
             </tbody>
           </table>
@@ -168,19 +181,19 @@ export function ClientStatementView({ statement, isArabic, printAll = false }: {
             <tbody className={BODY}>
               <tr>
                 <td className={CELL}>{t('COD collected', 'التحصيل')}</td>
-                <td className={num}>{statement.summary.codCollected}</td>
+                <td className={num}>{money(statement.summary.codCollected)}</td>
               </tr>
               <tr>
                 <td className={CELL}>{t('− Emdad charges', '− رسوم إمداد')}</td>
-                <td className={num}>{statement.summary.charges}</td>
+                <td className={num}>{money(statement.summary.charges)}</td>
               </tr>
               <tr>
                 <td className={CELL}>{t('+ Adjustments', '+ التعديلات')}</td>
-                <td className={num}>{statement.summary.adjustments}</td>
+                <td className={num}>{money(statement.summary.adjustments)}</td>
               </tr>
               <tr className={TOTAL_ROW}>
                 <td className="px-4 py-2.5">{net}</td>
-                <td className={num} data-testid="client-statement-summary-net">{statement.summary.net}</td>
+                <td className={num} data-testid="client-statement-summary-net">{money(statement.summary.net)}</td>
               </tr>
             </tbody>
           </table>
@@ -215,7 +228,7 @@ export function ClientStatementView({ statement, isArabic, printAll = false }: {
                             </td>
                           ) : (
                             <td key={c} className={TEXT_COLUMNS.has(c) ? textCell : num}>
-                              {String(r[c as keyof typeof r] ?? (TEXT_COLUMNS.has(c) ? '—' : ''))}
+                              {TEXT_COLUMNS.has(c) ? String(r[c as keyof typeof r] ?? '—') : r[c as keyof typeof r] == null ? '' : money(String(r[c as keyof typeof r]))}
                             </td>
                           ),
                         )}
@@ -224,7 +237,7 @@ export function ClientStatementView({ statement, isArabic, printAll = false }: {
                     <tr className={TOTAL_ROW}>
                       <td className="px-4 py-2.5">{t('Total', 'الإجمالي')}</td>
                       {tb.columns.map((c) => (
-                        <td key={c} className={TEXT_COLUMNS.has(c) ? textCell : num}>{c === 'net' ? tb.net : ''}</td>
+                        <td key={c} className={TEXT_COLUMNS.has(c) ? textCell : num}>{c === 'net' ? money(tb.net) : ''}</td>
                       ))}
                     </tr>
                   </tbody>

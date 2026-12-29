@@ -28,13 +28,13 @@ type AnyOrder = Record<string, unknown> & {
   paymentMethod?: string | null;
   currency?: string | null;
   notes?: string | null;
-  carrier?: string | null;
-  trackingNumber?: string | null;
   warehouseStatus?: string | null;
   needsInformation?: boolean | null;
   rejectionReason?: string | null;
   subtotal?: unknown;
   shippingFee?: unknown;
+  /** D-181: only on a lira order, whose fee is then in lira (`withShopFees`). */
+  shippingFeeState?: string | null;
   total?: unknown;
   codStatus?: string | null;
   createdAt?: unknown;
@@ -84,7 +84,9 @@ function externalOrderIdOf(order: AnyOrder): string | null {
   return str(order.externalReference) ?? str(order.clientReference);
 }
 
-/** List row — Online orders table columns. */
+const feeState = (order: AnyOrder) => ('shippingFeeState' in order ? { shippingFeeState: order.shippingFeeState ?? null } : {});
+
+/** List row — Online orders table columns; a lira order also has its shipping fee and the state of it. */
 export function publicOmsOrderListItem(order: AnyOrder) {
   return {
     orderNumber: order.orderNumber,
@@ -92,6 +94,7 @@ export function publicOmsOrderListItem(order: AnyOrder) {
     recipientName: order.recipientName ?? null,
     city: order.city ?? null,
     total: str(order.total),
+    ...('shippingFeeState' in order ? { shippingFee: str(order.shippingFee), ...feeState(order) } : {}),
     currency: order.currency ?? null,
     createdAt: order.createdAt ?? null,
     incomplete: Boolean(order.needsInformation),
@@ -113,14 +116,16 @@ export function publicOmsOrder(order: AnyOrder) {
     address: order.addressLine1 ?? order.destinationAddress ?? null,
     city: order.city ?? null,
     district: order.district ?? null,
+    // The keys stay for old integrations, always null: the client never learns of the carrier.
     carrier: null,
-    trackingNumber: order.trackingNumber ?? null,
+    trackingNumber: null,
     requiredShipDate: order.requiredShipDate ?? null,
     createdAt: order.createdAt ?? null,
     warehouseStatus: order.warehouseStatus ?? null,
     notes: order.notes ?? null,
     paymentMethod: order.paymentMethod ?? null,
     shippingFee: str(order.shippingFee),
+    ...feeState(order),
     subtotal: str(order.subtotal),
     currency: order.currency ?? null,
     codStatus: order.codStatus ?? null,
@@ -218,8 +223,9 @@ export function publicOutboundOrder(order: AnyOrder) {
     externalOrderId: externalOrderIdOf(order),
     destination: order.destinationAddress ?? null,
     requiredShipDate: order.requiredShipDate ?? null,
+    // The keys stay for old integrations, always null: the client never learns of the carrier.
     carrier: null,
-    trackingNumber: order.trackingNumber ?? null,
+    trackingNumber: null,
     createdAt: order.createdAt ?? null,
     confirmedAt: order.confirmedAt ?? null,
     shippedAt: order.shippedAt ?? null,

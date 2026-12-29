@@ -19,7 +19,7 @@ import {
 } from '@prisma/client';
 
 import { EmptyToUndefined } from '../../../common/transformers/query-transform';
-import { IsTraderCurrency } from '../../../common/money/usd-only';
+import { IsOrderCurrencyCode } from '../../../common/money/request-currency';
 
 class ShippingCartonLineDto {
   @IsUUID()
@@ -198,8 +198,8 @@ export class UpdateShippingDetailsDto {
   @MaxLength(500)
   addressLine2?: string | null;
 
-  /** FIN-0004: USD only (the carrier collection currency below may differ). */
-  @IsTraderCurrency()
+  /** The order's currency; a request never changes it (the carrier collection currency below may differ). */
+  @IsOrderCurrencyCode()
   currency?: string | null;
 
   /** Carrier collection currency. Does not overwrite the order currency or COD amount. */

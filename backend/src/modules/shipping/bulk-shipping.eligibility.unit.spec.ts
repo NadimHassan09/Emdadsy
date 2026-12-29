@@ -78,12 +78,14 @@ describe('bulk-shipping.eligibility', () => {
     });
 
     it('recommends cheapest valid quote taking currency differences into account', () => {
-      // 2 USD = ~29,000 SYP, whereas 200 SYP = ~0.0138 USD
-      // 200 SYP must be recommended over 2 USD even though raw number 200 > 2
-      const best = recommendCheapestProvider([
+      // D-160: 200 SYP is new lira, $1.43 at 140, so it is recommended over 2 USD even though raw number 200 > 2.
+      const quotes = [
         { providerCode: 'EXPENSIVE_USD', price: 2, currency: 'USD' },
         { providerCode: 'CHEAP_SYP', price: 200, currency: 'SYP' },
-      ]);
+      ];
+      const best = recommendCheapestProvider(quotes, { usdToSypRate: 14000, source: 'manual', timestamp: '2026-12-28' });
+      // D-168: without a rate nothing is recommended across currencies.
+      expect(recommendCheapestProvider(quotes, { usdToSypRate: 0, source: 'none', timestamp: '2026-12-28' })).toBeNull();
       expect(best?.providerCode).toBe('CHEAP_SYP');
       expect(best?.price).toBe(200);
     });

@@ -57,6 +57,16 @@ describe('M2-04 online-orders template in the client portal', () => {
     expect(templateProblemMessage('outdated', 'en').body).toMatch(/older|newest|latest/i);
   });
 
+  it('C7 (D-166): a file whose prices are in the other currency has its own message: new template, type the prices again', () => {
+    expect(templateProblemOf(apiError('IMPORT_TEMPLATE_CURRENCY'))).toBe('currency');
+    const en = templateProblemMessage('currency', 'en');
+    const ar = templateProblemMessage('currency', 'ar');
+    expect(`${en.title} ${en.body}`).toMatch(/another currency[\s\S]*download/i);
+    expect(en.body).toMatch(/again/i);
+    expect(`${ar.title} ${ar.body}`).toMatch(/عملة[\s\S]*نزّل/);
+    expect(JSON.stringify([en, ar])).not.toMatch(/SYP_NEW|rate|سعر الصرف/);
+  });
+
   it('C5: the upload window uses the shared template rules for online orders', () => {
     expect(modal).toMatch(/onlineOrdersTemplateNotice/);
     expect(modal).toMatch(/templateProblemOf/);

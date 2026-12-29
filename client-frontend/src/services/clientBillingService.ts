@@ -9,7 +9,8 @@ export type ClientBillingPlan = {
   companyId: string;
   active: boolean;
   cycleLengthDays: number;
-  fixedSubscriptionFee: string;
+  /** D-181: no price of the plan is sent while new orders are in SYP. */
+  fixedSubscriptionFee?: string;
   inboundOrderFee: string;
   outboundOrderFee: string;
   outboundBaseFee?: string;

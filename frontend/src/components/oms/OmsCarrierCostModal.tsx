@@ -5,11 +5,11 @@ import { Button, Modal, TextField } from '@ds';
 import { OmsApi } from '../../api/oms';
 import { useToast } from '../ToastProvider';
 import { carrierCostLine, hasFeeReason, type CarrierCostView } from '../../lib/shipping-fee-rates';
-import { tr } from '../../lib/ui-text';
+import { isArabicUi, tr } from '../../lib/ui-text';
 
 /**
- * FIN-0035 / FIN-0213 / FIN-0039: staff enter the real carrier cost (USD, or SYP with the
- * admin's SYP-per-USD rate), or only the rate for a carrier SYP cost. A reason is required.
+ * FIN-0035 / FIN-0039: staff enter the real carrier cost, in USD or SYP. A reason is required.
+ * D-183: a cost in SYP needs no rate here; the rate of the settlement counts.
  */
 export function OmsCarrierCostModal({
   open,
@@ -25,35 +25,23 @@ export function OmsCarrierCostModal({
   onSuccess?: () => void;
 }) {
   const toast = useToast();
-  const rateOnly = current?.missing === 'no_rate' && current.originalAmount != null;
-  const [mode, setMode] = useState<'cost' | 'rate'>(rateOnly ? 'rate' : 'cost');
+  // The carrier's own currency is the likely one.
+  const usual = current?.originalCurrency === 'SYP' || current?.originalCurrency === 'SYP_NEW' ? 'SYP' : 'USD';
   const [amount, setAmount] = useState('');
-  const [currency, setCurrency] = useState<'USD' | 'SYP'>('USD');
-  const [fxRate, setFxRate] = useState('');
-  const [fxRateDate, setFxRateDate] = useState(new Date().toISOString().slice(0, 10));
+  const [currency, setCurrency] = useState<'USD' | 'SYP'>(usual);
   const [reason, setReason] = useState('');
 
   useEffect(() => {
     if (!open) return;
-    setMode(rateOnly ? 'rate' : 'cost');
     setAmount('');
-    setCurrency('USD');
-    setFxRate('');
+    setCurrency(usual);
     setReason('');
-  }, [open, rateOnly]);
+  }, [open, usual]);
 
-  const needsRate = mode === 'rate' || currency === 'SYP';
-  const amountOk = mode === 'rate' || Number(amount) > 0;
-  const rateOk = !needsRate || Number(fxRate) > 0;
-  const canSave = amountOk && rateOk && hasFeeReason(reason);
+  const canSave = Number(amount) > 0 && hasFeeReason(reason);
 
   const mut = useMutation({
-    mutationFn: () =>
-      OmsApi.adjustCarrierCost(orderId, {
-        ...(mode === 'cost' ? { amount: Number(amount), currency } : {}),
-        ...(needsRate ? { fxRate: Number(fxRate), fxRateDate } : {}),
-        reason: reason.trim(),
-      }),
+    mutationFn: () => OmsApi.adjustCarrierCost(orderId, { amount: Number(amount), currency, reason: reason.trim() }),
     onSuccess: () => {
       toast.success(tr('Carrier cost saved.', 'تم حفظ تكلفة الناقل.'));
       onSuccess?.();
@@ -65,48 +53,24 @@ export function OmsCarrierCostModal({
   return (
     <Modal open={open} onClose={mut.isPending ? () => {} : onClose} title={tr('Carrier cost', 'تكلفة الناقل')} widthClass="max-w-lg">
       <div className="space-y-4">
-        <p className="text-xs text-text-muted">{tr('Current: ', 'الحالية: ')}<span className="font-semibold text-text-strong">{carrierCostLine(current, 'en')}</span>{tr('. Internal only; the client never sees it.', '. للاستخدام الداخلي فقط؛ لا يراها العميل أبدًا.')}</p>
-        {current?.originalCurrency === 'SYP' ? (
-          <div className="flex gap-2 text-xs">
-            <Button variant={mode === 'cost' ? 'primary' : 'secondary'} onClick={() => setMode('cost')}>{tr('Enter a new cost', 'إدخال تكلفة جديدة')}</Button>
-            <Button variant={mode === 'rate' ? 'primary' : 'secondary'} onClick={() => setMode('rate')}>{tr('Only set the SYP rate', 'تحديد سعر صرف الليرة السورية فقط')}</Button>
-          </div>
-        ) : null}
-        {mode === 'cost' ? (
-          <div className="grid grid-cols-2 gap-3">
-            <TextField
-              label={tr('Amount', 'المبلغ')}
-              type="number"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-            />
-            <label className="flex flex-col gap-1 text-xs font-semibold text-text-strong">{tr('Currency', 'العملة')}<select
-                className="rounded border border-border-subtle bg-white px-2 py-2 text-sm"
-                value={currency}
-                onChange={(e) => setCurrency(e.target.value as 'USD' | 'SYP')}
-              >
-                <option value="USD">USD</option>
-                <option value="SYP">SYP</option>
-              </select>
-            </label>
-          </div>
-        ) : null}
-        {needsRate ? (
-          <div className="grid grid-cols-2 gap-3">
-            <TextField
-              label={tr('SYP per 1 USD (same pound unit as the amount)', 'ليرة سورية لكل 1 USD (بنفس وحدة الليرة المستخدمة في المبلغ)')}
-              type="number"
-              value={fxRate}
-              onChange={(e) => setFxRate(e.target.value)}
-            />
-            <TextField
-              label={tr('Rate date', 'تاريخ سعر الصرف')}
-              type="date"
-              value={fxRateDate}
-              onChange={(e) => setFxRateDate(e.target.value)}
-            />
-          </div>
-        ) : null}
+        <p className="text-xs text-text-muted">{tr('Current: ', 'الحالية: ')}<span className="font-semibold text-text-strong">{carrierCostLine(current, isArabicUi() ? 'ar' : 'en')}</span>{tr('. Internal only; the client never sees it.', '. للاستخدام الداخلي فقط؛ لا يراها العميل أبدًا.')}</p>
+        <div className="grid grid-cols-2 gap-3">
+          <TextField
+            label={tr('Amount', 'المبلغ')}
+            type="number"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+          />
+          <label className="flex flex-col gap-1 text-xs font-semibold text-text-strong">{tr('Currency', 'العملة')}<select
+              className="rounded border border-border-subtle bg-surface-card px-2 py-2 text-sm text-text-strong"
+              value={currency}
+              onChange={(e) => setCurrency(e.target.value as 'USD' | 'SYP')}
+            >
+              <option value="USD">USD</option>
+              <option value="SYP">SYP</option>
+            </select>
+          </label>
+        </div>
         <TextField
           label={tr('Reason (required)', 'السبب (مطلوب)')}
           value={reason}

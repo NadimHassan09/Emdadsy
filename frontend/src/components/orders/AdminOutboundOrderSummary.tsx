@@ -1,6 +1,6 @@
 import { statusLabel } from '../../../../shared/design-system-next/lib/statusMeta';
 import { stripPackedErrorBlock } from '../../lib/safe-error-text';
-import { parsePackedShipmentError } from '../shipping/ShipmentErrorActions';
+import { parsePackedShipmentError, shipmentErrorText } from '../shipping/ShipmentErrorActions';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
@@ -528,7 +528,7 @@ export function AdminOutboundOrderSummary({ order }: Props) {
               !/^Manually cancelled by admin/i.test(latestCarrierShipment.lastErrorSafe) ? (
                 <DetailRow
                   label={tr('Error', 'الخطأ')}
-                  value={stripPackedErrorBlock(latestCarrierShipment.lastErrorSafe)}
+                  value={shipmentErrorText(parsePackedShipmentError(latestCarrierShipment.lastErrorSafe)).problem || stripPackedErrorBlock(latestCarrierShipment.lastErrorSafe)}
                  
                   preWrap
                 />

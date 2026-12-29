@@ -13,6 +13,8 @@ import { FINANCE_LEVEL_ROLES, assertFinanceLevel } from '../../../common/auth/fi
 import { CompanyAccessService } from '../../../common/company-access/company-access.service';
 import { FINANCE_AUDIT_ACTIONS, recordFinanceAudit } from '../../../common/finance/finance-audit';
 import { missingReasonText } from '../../../common/finance/missing-reasons';
+import { canSeeDollars } from '../../../common/money/money-settings';
+import { assertMaySetDollarFee } from '../../../common/money/request-currency';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import { withTenantRls } from '../../../common/prisma/tenant-rls';
 import { getMissingValueField, listMissingValueFields } from './missing-value-fields';
@@ -206,6 +208,23 @@ export async function flagPlansWithoutRates(
   return inserted;
 }
 
+/** D-164: the rows that hold a dollar price or cost of a lira order, when this person may not see dollars there. */
+async function dollarsOfLiraOrders(
+  tx: Prisma.TransactionClient,
+  user: AuthPrincipal,
+  rows: Array<{ id: string; entityType: string; entityId: string }>,
+): Promise<Set<string>> {
+  if (canSeeDollars(user)) return new Set();
+  const ofOrders = rows.filter((r) => r.entityType === 'oms_order');
+  if (!ofOrders.length) return new Set();
+  const lira = await tx.omsOrder.findMany({
+    where: { id: { in: ofOrders.map((r) => r.entityId) }, currency: 'SYP_NEW' },
+    select: { id: true },
+  });
+  const ids = new Set(lira.map((o) => o.id));
+  return new Set(ofOrders.filter((r) => ids.has(r.entityId)).map((r) => r.id));
+}
+
 @Injectable()
 export class MissingValuesService implements OnApplicationBootstrap {
   constructor(
@@ -266,9 +285,11 @@ export class MissingValuesService implements OnApplicationBootstrap {
         counts[g.status as 'open' | 'resolved'] = g._count._all;
         counts.all += g._count._all;
       }
+      const hidden = await dollarsOfLiraOrders(tx, user, rows);
       const items = rows.map((r) => ({
         ...r,
-        correctable: Boolean(getMissingValueField(r.entityType, r.field)?.apply),
+        ...(hidden.has(r.id) ? { defaultValue: null, correctedValue: null, dollarsHidden: true } : {}),
+        correctable: !hidden.has(r.id) && Boolean(getMissingValueField(r.entityType, r.field)?.apply),
       }));
       return { items, total, limit, offset, counts };
     });
@@ -297,10 +318,11 @@ export class MissingValuesService implements OnApplicationBootstrap {
         const problem = def.validate(value);
         if (problem) throw new BadRequestException(problem);
       }
+      if ((await dollarsOfLiraOrders(tx, user, markers)).size) assertMaySetDollarFee('SYP_NEW', user);
 
       const now = new Date();
       for (const m of markers) {
-        await getMissingValueField(m.entityType, m.field)!.apply!(tx, m, value);
+        await getMissingValueField(m.entityType, m.field)!.apply!(tx, m, value, { user, reason: dto.reason });
         await tx.financeMissingValue.update({
           where: { id: m.id },
           data: { status: 'resolved', correctedValue: value, resolvedAt: now, resolvedBy: user.id },

@@ -51,6 +51,8 @@ jobs:
         run: bash ops/server/tests/notice.test.sh
       - name: Image clean-up (keeps every release's images for rollback) self-tests
         run: bash ops/server/tests/image-cleanup.test.sh
+      - name: Rollback guard (never an older program on lira orders) self-tests
+        run: bash ops/server/tests/rollback-lira.test.sh
 
   finance-tree:
     name: Finance problem tree (validator + self-tests)
@@ -138,6 +140,12 @@ jobs:
         run: npx prisma migrate deploy
       - name: Seed test data
         run: npm run db:seed
+      - name: Rollback guard, counting on a real database
+        working-directory: .
+        run: LIRA_TEST_PSQL="psql postgresql://postgres:postgres@localhost:5432/wms_db" bash ops/server/tests/rollback-lira.test.sh
+      - name: Daily lira check, each count seen wrong once
+        working-directory: .
+        run: LIRA_TEST_PSQL="psql postgresql://postgres:postgres@localhost:5432/wms_db" bash ops/server/tests/lira-check.test.sh
       # Each suite runs even if an earlier one failed, so one run reports every failure.
       - run: npm run test:integration:sprint2
       - if: ${{ !cancelled() }}
@@ -172,6 +180,15 @@ jobs:
         run: npm run test:integration:p009
       - if: ${{ !cancelled() }}
         run: npm run test:integration:d159
+      - if: ${{ !cancelled() }}
+        run: npm run test:integration:d170
+      - if: ${{ !cancelled() }}
+        run: npm run test:integration:lira-a
+      - if: ${{ !cancelled() }}
+        run: npm run test:integration:lira-b
+      # Owner rule: a client never learns of the outside carrier (every client response, export and API document).
+      - if: ${{ !cancelled() }}
+        run: npm run test:integration:client-no-carrier
       - if: ${{ !cancelled() }}
         name: Try migrations on an empty database (known to fail until baselined; does not block)
         continue-on-error: true
@@ -219,6 +236,8 @@ jobs:
       - run: npm run build
       # The built CSS must contain shared/ds5/ds5-fixes.css (a production build once dropped it).
       - run: node ../shared/ds5/check-built-css.mjs dist
+      # Owner rule: a client never learns of the outside carriers, not even from the JavaScript of the portal.
+      - run: node scripts/check-no-carrier-text.mjs dist
 
   # One stable check name for branch rules, so adding or renaming jobs never needs a settings change.
   docker:

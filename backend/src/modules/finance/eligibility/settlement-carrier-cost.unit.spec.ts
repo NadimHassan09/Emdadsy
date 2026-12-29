@@ -23,10 +23,10 @@ describe('D-138 A2.1: the settlement carrier cost counts every shipment of the o
       { kind: 'oms', sourceId: 'oms2', outboundOrderId: 'ob2' },
       { kind: 'oms', sourceId: 'oms3', outboundOrderId: 'ob3' },
     ];
-    const out: Map<string, string | null> = await source.carrierCosts(db, items);
-    expect(out.get('oms1')).toBe('7.00');
-    expect(out.get('oms2')).toBe('3.00');
-    expect(out.get('oms3')).toBeNull();
+    const out: Map<string, { usd: string | null; lira: string | null }> = await source.carrierCosts(db, items);
+    expect(out.get('oms1')).toEqual({ usd: '7.00', lira: null });
+    expect(out.get('oms2')).toEqual({ usd: '3.00', lira: null });
+    expect(out.get('oms3')).toEqual({ usd: null, lira: null });
     expect(db.carrierShipment.findMany.mock.calls[0][0].where).toEqual({ outboundOrderId: { in: ['ob1', 'ob2', 'ob3'] } });
   });
 });

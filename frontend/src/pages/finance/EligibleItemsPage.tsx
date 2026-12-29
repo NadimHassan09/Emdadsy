@@ -18,6 +18,9 @@ import {
   periodProblem,
   sourceLink,
 } from '../../lib/eligibility';
+import { moneyText } from '../../../../shared/lib/money-text';
+import { CURRENCY_LABEL, normalizeCurrency } from '../../lib/money';
+import { shippingFeeText } from '../../lib/order-money-cell';
 import { ClientFilterSelect } from '../../components/ClientFilterSelect';
 
 function when(v: string | null | undefined): string {
@@ -48,6 +51,10 @@ export function EligibleItemsPage() {
     enabled: !!companyId && !problem,
   });
   const data = previewQuery.data;
+  /** Dollars as this page always wrote them; lira as everywhere else. */
+  const codText = (amount: string, currency: string) => (currency === 'USD' ? `${amount} USD` : moneyText(amount, currency, isArabic ? 'ar' : 'en'));
+  // D-171: a shop with dollars alone keeps the table it has.
+  const hasLira = !!data?.items.some((r) => r.currency === 'SYP_NEW');
 
   const columns: Column<EligibleItemRow>[] = [
     { header: t('Type', 'النوع'), accessor: (r) => label(KIND_LABEL[r.kind], isArabic) },
@@ -62,15 +69,25 @@ export function EligibleItemsPage() {
     { header: t('Why eligible', 'سبب الأهلية'), accessor: (r) => label(BASIS_LABEL[r.basis], isArabic, r.basis) },
     { header: t('Eligible since', 'مؤهل منذ'), accessor: (r) => when(r.eligibleAt) },
     { header: t('Left the warehouse', 'غادر المستودع'), accessor: (r) => (r.kind === 'inbound' ? '—' : when(r.leftWarehouseAt)) },
+    ...(hasLira
+      ? [
+          {
+            header: t('Currency', 'العملة'),
+            accessor: (r: EligibleItemRow) => (
+              <span data-testid="eligible-currency">{label(CURRENCY_LABEL[normalizeCurrency(r.currency)].short, isArabic)}</span>
+            ),
+          },
+        ]
+      : []),
     {
       header: t('Fulfillment fee (fixed)', 'رسوم التنفيذ (مثبتة)'),
-      accessor: (r) => (r.price ? `${r.price.fulfillmentFee} USD` : <span className="text-status-warning-fg">{t('Not fixed', 'غير مثبت')}</span>),
+      accessor: (r) => (r.price ? (r.price.fulfillmentFee === null ? '—' : `${r.price.fulfillmentFee} USD`) : <span className="text-status-warning-fg">{t('Not fixed', 'غير مثبت')}</span>),
     },
-    { header: t('Shipping fee', 'رسوم الشحن'), accessor: (r) => (r.kind === 'inbound' ? '—' : r.shippingFee ? `${r.shippingFee} USD` : '—') },
+    { header: t('Shipping fee', 'رسوم الشحن'), accessor: (r) => (r.kind === 'inbound' ? '—' : shippingFeeText(r, isArabic)) },
     {
       header: t('COD', 'التحصيل'),
       accessor: (r) =>
-        r.cod ? `${r.cod.currentAmount} ${r.cod.currency}${r.price ? ` (${t('fee', 'رسوم')} ${r.price.codFeePercent}%)` : ''}` : '—',
+        r.cod ? `${codText(r.cod.currentAmount, r.cod.currency)}${r.price ? ` (${t('fee', 'رسوم')} ${r.price.codFeePercent}%)` : ''}` : '—',
     },
     {
       header: t('Notes', 'ملاحظات'),
@@ -181,7 +198,15 @@ export function EligibleItemsPage() {
             </div>
             <div>
               <dt className="text-text-muted">{t('Available COD', 'التحصيل المتاح')}</dt>
-              <dd className="text-lg font-semibold">{data.totals.cod} USD</dd>
+              {data.totals.cod !== null ? (
+                <dd className="text-lg font-semibold">{data.totals.cod} USD</dd>
+              ) : (
+                data.totals.codByCurrency.map((c) => (
+                  <dd key={c.currency} className="text-lg font-semibold">
+                    {codText(c.amount, c.currency)}
+                  </dd>
+                ))
+              )}
             </div>
             <div>
               <dt className="text-text-muted">{t('Without a fixed price', 'بدون سعر مثبت')}</dt>

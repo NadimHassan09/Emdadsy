@@ -139,7 +139,7 @@ export function m15Cases(prisma: PrismaClient): Case[] {
             update: { mode: 'automatic', manualRate: null, lastAutoRate: new Prisma.Decimal(13000), lastAutoAt: new Date() },
           });
           assert.equal(await readManagedUsdToSypRate(prisma as never), null);
-          const fx = new ShippingFxService(prisma as never, { logBestEffort: async () => undefined } as never);
+          const fx = new ShippingFxService(prisma as never, {} as never);
           const view = await fx.getSettings();
           assert.equal(view.usable, false);
           assert.equal(view.retiredAutomaticRate?.rate, 13000);
