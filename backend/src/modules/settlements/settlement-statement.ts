@@ -7,13 +7,14 @@
  * (client: + = Emdad owes the client; admin: + = the client owes Emdad, R-080).
  * The client statement never carries the carrier cost, the margin or the rule snapshot.
  */
-import { Prisma } from '@prisma/client';
+import { Prisma, type Settlement } from '@prisma/client';
 
 import { totalText } from '../../common/money/currency-totals';
 import { roundMoney, sumMoney } from '../../common/money/money';
 import type { OrderCurrency } from '../../common/money/order-currency';
 import { isLateCodLine } from './late-cod';
 import type { LineDetails } from './settlement-line-details';
+import { isLinePaid, lineCurrency, type PaidDates } from './settlement-parts';
 import { presentNet, whoOwes } from './settlement-rules';
 
 type D = Prisma.Decimal;
@@ -206,3 +207,30 @@ export function buildStatement(
 }
 
 export type Statement = ReturnType<typeof buildStatement>;
+
+export type PaperSettlement = Pick<Settlement, 'paymentReference'> & { status: string } &
+  Partial<Pick<Settlement, 'sypPaymentReference' | 'usdPaymentReference' | 'rateFixedAt'>> &
+  Partial<Omit<PaidDates, 'status'>>;
+
+/** D-180: when a cancelled settlement has no lines left, the fixed rate still tells that it was in lira. */
+export const emptyCurrency = (s: Pick<PaperSettlement, 'rateFixedAt'>): OrderCurrency => (s.rateFixedAt ? 'SYP_NEW' : 'USD');
+
+/** D-180: the payment of one currency. A settlement in dollars alone may only have the reference of the whole. */
+export function partPayment(s: PaperSettlement, currency: OrderCurrency): { paid: boolean; paymentReference: string | null } {
+  const paid = isLinePaid({ currency }, { status: s.status as PaidDates['status'], sypPaidAt: s.sypPaidAt ?? null, usdPaidAt: s.usdPaidAt ?? null });
+  const own = currency === 'SYP_NEW' ? s.sypPaymentReference : s.usdPaymentReference;
+  return { paid, paymentReference: own ?? (currency === 'USD' && s.status === 'settled' ? s.paymentReference : null) };
+}
+
+/** D-180: one settlement on paper: a statement per currency, lira first, each with its own payment. Nothing adds the two. */
+export function statementParts(s: PaperSettlement, lines: StatementLineInput[], audience: Audience, details?: Map<string, LineDetails>) {
+  const of = (l: StatementLineInput) => lineCurrency({ currency: l.currency ?? 'USD' });
+  const found = (['SYP_NEW', 'USD'] as const).filter((currency) => lines.some((l) => !l.removedAt && of(l) === currency));
+  return (found.length ? found : [emptyCurrency(s)]).map((currency) => ({
+    currency,
+    ...partPayment(s, currency),
+    statement: buildStatement(lines.filter((l) => of(l) === currency), audience, details, currency),
+  }));
+}
+
+export type StatementPart = ReturnType<typeof statementParts>[number];

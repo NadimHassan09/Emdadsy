@@ -307,14 +307,15 @@ export const liraPayEachCases: LiraCase[] = [
     }),
   },
   {
-    name: 'B5: until B10 the shop gets no message and no page for a half paid settlement either',
+    name: 'B5: the shop sees a half paid settlement and gets one message for each payment (D-180)',
     run: at('USD', 140, async (w) => {
       const { shop, s } = await mixed(w);
       const client = { id: w.admin.id, companyId: shop.id, companyName: shop.name } as unknown as ClientPrincipal;
-      for (const currency of ['SYP', 'USD'] as const) {
+      for (const [i, currency] of (['SYP', 'USD'] as const).entries()) {
         await pay(w, s.id, currency);
-        assert.deepEqual((await w.app.get(ClientSettlementsController, { strict: false }).list(client)).items, []);
-        assert.equal(await w.prisma.notification.count({ where: { companyId: shop.id } }), 0);
+        const [row] = (await w.app.get(ClientSettlementsController, { strict: false }).list(client)).items;
+        assert.deepEqual([row.status, row.parts.map((p) => p.paid)], [i ? 'settled' : 'issued', [true, i === 1]]);
+        assert.equal(await w.prisma.notification.count({ where: { companyId: shop.id } }), 2 + i);
       }
     }),
   },

@@ -2464,3 +2464,25 @@ The decisions of the order side (rate, switch, order entry, COD, carriers) come 
 - Not changed: the number of database questions (dashboard 8, list 9), the profit and fees of the home dashboard (B14).
 - Tests: `settlements.m11`, `financial-lira`, `settlement-totals`, `business-dashboard-currencies`,
   `test:integration:lira-b` (B9).
+
+## D-180 What the shop sees of a settlement with SYP (member B 2026-12-29)
+- Status: approved by the owner as task B10 of the lira plan. The first number after the range of member B (D-170 to D-179).
+- Problem: the shop's page, message, PDF and Excel could only say dollars, so a settlement with lira was hidden from the shop
+  and its files were refused.
+- Decision:
+  1. One settlement stays one row, one page and one paper. Each currency is a part with its own orders, fees, total,
+     direction and payment reference, SYP first. No line adds the two.
+  2. PDF: the lira pages have whole numbers, the full name of the currency and nothing about dollars. The dollars start on a
+     new page. Dollars alone give the same HTML as before, byte for byte.
+  3. Excel and CSV: with lira there is a last column "Currency", SYP rows first, and in Excel a block of totals per currency.
+     The staff file says that the carrier cost is in dollars. Dollars alone give the same file as before.
+  4. The shop's answer has `parts` with `SYP` or `USD`, never a rate, a dollar price of a lira fee or a database code. The
+     old single amounts hold a settlement in dollars alone, and are null as soon as there is lira.
+  5. Message: "Emdad owes you 2,480 SYP and $85.00", or a sentence for each direction. When one of two currencies is paid the
+     message names only that one, and its part of the page says "Emdad paid you". Old messages read as they did.
+  6. A cancelled settlement without lines is shown in SYP when its rate was fixed.
+  7. Staff read next to the payment reference and the custom line that the client sees these texts.
+- To know: a shop that has the same fee in both currencies on one settlement can divide the two and find the rate. No page
+  says it, but nothing can hide it there.
+- Not changed: settlements in dollars alone, drafts (never shown to the shop). No migration.
+- Tests: `settlement-client-lira`, `test:integration:lira-b` (B10), `settlements-lira` and `notification-text-client` (portal).

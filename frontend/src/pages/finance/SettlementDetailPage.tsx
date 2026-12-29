@@ -140,7 +140,6 @@ export function SettlementDetailPage() {
   // Owner request (2026-12-07): the old mixed line table is gone; the draft line buttons sit on the rows of
   // the per-type tables instead (same buttons, same rules).
   const hasLira = s.parts.some((p) => p.currency !== 'USD');
-  const fileNotReady = hasLira ? t('Not ready yet for a settlement with SYP orders.', 'غير جاهز بعد لتسوية فيها طلبات بالليرة السورية.') : undefined;
   const lineById = new Map(s.lines.map((l) => [l.id, l] as const));
   const lineActions = (row: { id: string }) => {
     const l = lineById.get(row.id);
@@ -200,8 +199,6 @@ export function SettlementDetailPage() {
           {t('All settlements', 'كل التسويات')}
         </Link>
         <Button
-          disabled={hasLira}
-          title={fileNotReady}
           size="sm"
           variant="secondary"
           data-testid="settlement-export"
@@ -216,15 +213,9 @@ export function SettlementDetailPage() {
         <Link to={`/finance/settlements/${s.id}/print`} className="ed-btn ed-btn-sm" data-testid="settlement-print-link">
           {t('Print Emdad copy', 'طباعة نسخة إمداد')}
         </Link>
-        {hasLira ? (
-          <Button size="sm" variant="secondary" disabled title={fileNotReady}>
-            {t('Print client copy', 'طباعة نسخة العميل')}
-          </Button>
-        ) : (
-          <Link to={`/finance/settlements/${s.id}/print?copy=client`} className="ed-btn ed-btn-sm" data-testid="settlement-print-client-link">
-            {t('Print client copy', 'طباعة نسخة العميل')}
-          </Link>
-        )}
+        <Link to={`/finance/settlements/${s.id}/print?copy=client`} className="ed-btn ed-btn-sm" data-testid="settlement-print-client-link">
+          {t('Print client copy', 'طباعة نسخة العميل')}
+        </Link>
       </div>
 
       {s.status === 'draft' && (s.rateChoice || leftOut.data?.some((i) => i.code === 'no_rate')) ? (
@@ -369,6 +360,7 @@ export function SettlementDetailPage() {
             >
               {t('Add line', 'إضافة سطر')}
             </Button>
+            <p className="w-full text-xs text-text-muted">{t('The client sees the description and the reason.', 'العميل يرى الوصف والسبب.')}</p>
           </div>
         </Card>
       )}
@@ -425,6 +417,9 @@ export function SettlementDetailPage() {
                   {t('Cancel settlement', 'إلغاء التسوية')}
                 </Button>
               </>
+            )}
+            {can.settle && s.parts.length <= 1 && (
+              <p className="w-full text-xs text-text-muted">{t('The client sees the payment reference.', 'العميل يرى مرجع الدفع.')}</p>
             )}
           </div>
         </Card>

@@ -243,7 +243,7 @@ export const liraSpecialRateCases: LiraCase[] = [
     }),
   },
   {
-    name: 'B4 13: the shop reads nothing of it: not its history, not its page, not its list, no message',
+    name: 'B4 13: the shop reads its amounts and nothing of the rate: not in the history, the page, the list or the message',
     run: at('USD', 140, async (w) => {
       const { shop, draft } = await example(w);
       const s = await special(w, draft.id, '130');
@@ -251,15 +251,20 @@ export const liraSpecialRateCases: LiraCase[] = [
       for (const e of rateEvents(issued)) assert.ok(INTERNAL_EVENT_ACTIONS.has(String(e[0])), String(e[0]));
       const portal = w.app.get(ClientSettlementsController, { strict: false });
       const client = { id: w.admin.id, companyId: shop.id, companyName: shop.name } as unknown as ClientPrincipal;
-      assert.deepEqual((await portal.list(client)).items, []);
-      await assert.rejects(portal.get(client, s.id), /not found/);
+      const own = await portal.get(client, s.id);
+      const told = await w.prisma.notification.findMany({ where: { companyId: shop.id }, select: { title: true, body: true } });
+      assert.doesNotMatch(textOf([await portal.list(client), own, told]), /rate|usd|special|\$/i);
+      // The number 130 is on the page only as the packing fee of this order ($1 at 130).
+      const { fees } = own.parts[0].statement;
+      assert.equal(fees.fulfillment, '130');
+      assert.doesNotMatch(textOf([told, own.events, own.parts.map(({ statement: _, ...part }) => part)]), /130/);
 
       // A dollar settlement the shop does open, that once had a special rate.
       await createDemoOrder(w.prisma, { ...ORDER, companyId: shop.id, currency: 'USD', cod: '45', estimateRate: undefined });
       const dollars = await build(w, shop.id);
       await special(w, dollars.id, '131');
       await service(w).issue(w.admin, dollars.id);
-      const page = [await portal.get(client, dollars.id), await portal.list(client), await w.prisma.notification.findMany({ where: { companyId: shop.id } })];
+      const page = [await portal.get(client, dollars.id), (await portal.list(client)).items.filter((i) => i.id === dollars.id), await w.prisma.notification.findMany({ where: { companyId: shop.id, referenceId: dollars.id } })];
       assert.doesNotMatch(textOf(page), /rate|131|syp|special/i);
     }),
   },

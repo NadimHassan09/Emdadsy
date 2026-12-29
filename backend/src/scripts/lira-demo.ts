@@ -4,11 +4,14 @@
  *   docker compose -p emdad-demo exec -T backend node dist/src/scripts/lira-demo.js example
  *   docker compose -p emdad-demo exec -T backend node dist/src/scripts/lira-demo.js mixed
  *
- * Every run makes its own demo shop and prints its name. It changes no shop that is already there.
+ * Every run makes its own demo shop and prints its name and its sign-in for the shop portal. It changes no shop that is
+ * already there.
  */
 import { randomUUID } from 'node:crypto';
 
 import { CodRecordStatus, Prisma, PrismaClient, UserRole, UserStatus } from '@prisma/client';
+
+import { hash } from 'bcrypt';
 
 import type { OrderCurrency } from '../common/money/order-currency';
 import { legacyOrderCodStatus } from '../modules/cod/cod-lifecycle';
@@ -139,6 +142,25 @@ export async function createDemoSet(prisma: PrismaClient, set: keyof typeof DEMO
   return { shop, orders };
 }
 
+/** The password of the seeded demo users (prisma/seed.ts, README.md). */
+const DEMO_PASSWORD = 'demo123';
+
+/** So that a person can read the settlement as the shop. Only `main` makes it: demos, never a real server. */
+export async function createDemoLogin(prisma: PrismaClient, shop: { id: string; name: string }): Promise<string> {
+  const { email } = await prisma.user.create({
+    data: {
+      email: `${shop.name.toLowerCase().replace(/\s+/g, '-')}@example.test`,
+      passwordHash: await hash(DEMO_PASSWORD, 10),
+      fullName: shop.name,
+      role: UserRole.client_admin,
+      companyId: shop.id,
+      status: UserStatus.active,
+    },
+    select: { email: true },
+  });
+  return email;
+}
+
 /** Why this machine may not get demo data, or null. */
 export function demoRefusal(env: Record<string, string | undefined>): string | null {
   if (env.NODE_ENV === 'production') return 'Refused: NODE_ENV is production.';
@@ -153,7 +175,8 @@ async function main() {
   const prisma = new PrismaClient();
   try {
     const { shop, orders } = await createDemoSet(prisma, set as keyof typeof DEMO_SETS);
-    console.log(`Demo shop: ${shop.name}\nOrders: ${orders.map((o) => o.orderNumber).join(', ')}`);
+    const email = await createDemoLogin(prisma, shop);
+    console.log(`Demo shop: ${shop.name}\nShop portal: ${email} / ${DEMO_PASSWORD}\nOrders: ${orders.map((o) => o.orderNumber).join(', ')}`);
   } finally {
     await prisma.$disconnect();
   }

@@ -2,10 +2,13 @@
  * FIN-0218 (Q-35, D-101): settlement export. One Excel (or CSV) per settlement: a summary block with
  * the same totals as the screen (built from the same statement), then every active line with its
  * table, amounts and net in the audience's sign. The client export never has carrier cost or margin.
+ * D-180: with lira on the settlement a column names the currency of each line, lira first, and each currency has its
+ * own block of totals. A settlement in dollars alone gives the file it always gave.
  */
-import type { ExcelExportColumn, ExcelSummaryStat } from '../../common/utils/excel-export.util';
+import { currencyText, outsideCode } from '../../common/money/order-currency';
+import type { ExcelExportColumn, ExcelSummaryBlock, ExcelSummaryStat } from '../../common/utils/excel-export.util';
 import { buildTabularExport, type TabularExportFormat } from '../../common/utils/tabular-export.util';
-import type { Audience, Statement } from './settlement-statement';
+import type { Audience, Statement, StatementPart } from './settlement-statement';
 
 const TABLE_LABEL: Record<string, string> = {
   oms: 'OMS',
@@ -72,16 +75,22 @@ export function settlementExportRows(statement: Statement): Array<Record<string,
   );
 }
 
+type ExportSettlement = { number: string; status: string; companyName: string; periodFrom: Date | null; periodTo: Date | null; paymentReference: string | null };
+
+const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : '—');
+const settlementFacts = (s: ExportSettlement): ExcelSummaryStat[] => [
+  { label: 'Settlement', value: s.number },
+  { label: 'Client', value: s.companyName },
+  { label: 'Status', value: s.status },
+  { label: 'Period', value: `${day(s.periodFrom)} to ${day(s.periodTo)}` },
+];
+
 export function settlementExportSummary(
-  s: { number: string; status: string; companyName: string; periodFrom: Date | null; periodTo: Date | null; paymentReference: string | null },
+  s: ExportSettlement,
   statement: Statement,
 ): ExcelSummaryStat[] {
-  const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : '—');
   return [
-    { label: 'Settlement', value: s.number },
-    { label: 'Client', value: s.companyName },
-    { label: 'Status', value: s.status },
-    { label: 'Period', value: `${day(s.periodFrom)} to ${day(s.periodTo)}` },
+    ...settlementFacts(s),
     { label: 'COD collected', value: statement.summary.codCollected },
     { label: 'Emdad charges', value: statement.summary.charges },
     { label: 'Adjustments', value: statement.summary.adjustments },
@@ -91,16 +100,43 @@ export function settlementExportSummary(
   ];
 }
 
+/** The totals of one currency, as numbers, so a person can go on counting with them. */
+const partTotals = ({ currency, paymentReference, statement }: StatementPart): ExcelSummaryBlock => ({
+  title: `Totals in ${currencyText(currency, 'en')}`,
+  stats: [
+    { label: 'COD collected', value: Number(statement.summary.codCollected) },
+    { label: 'Emdad charges', value: Number(statement.summary.charges) },
+    { label: 'Adjustments', value: Number(statement.summary.adjustments) },
+    { label: 'Net', value: Number(statement.summary.net) },
+    { label: 'Result', value: WHO[statement.summary.whoOwes][statement.audience] },
+    { label: 'Payment reference', value: paymentReference ?? '—' },
+  ],
+});
+
+/** Carrier costs are in dollars, whatever the currency of the line. */
+const IN_DOLLARS: Record<string, string> = { carrierCost: 'Carrier cost (USD)', margin: 'Margin (USD)' };
+
 export function buildSettlementExport(
   format: TabularExportFormat,
-  s: Parameters<typeof settlementExportSummary>[0],
-  statement: Statement,
+  s: ExportSettlement,
+  /** One statement for dollars alone, or the parts of a settlement. */
+  of: Statement | StatementPart[],
 ) {
+  const file = { format, baseName: `settlement-${s.number}`, sheetName: 'Settlement', title: `Settlement ${s.number} · ${s.companyName}` };
+  if (Array.isArray(of) && of.some((p) => p.currency !== 'USD')) {
+    const columns = settlementExportColumns(of[0].statement.audience).map((c) => ({ ...c, header: IN_DOLLARS[c.key] ?? c.header }));
+    return buildTabularExport({
+      ...file,
+      // At the end, so every other column keeps its position.
+      columns: [...columns, { header: 'Currency', key: 'currency', width: 10 }],
+      rows: of.flatMap((p) => settlementExportRows(p.statement).map((row) => ({ ...row, currency: outsideCode(p.currency) }))),
+      summary: settlementFacts(s),
+      summaryBlocks: of.map(partTotals),
+    });
+  }
+  const statement = Array.isArray(of) ? of[0].statement : of;
   return buildTabularExport({
-    format,
-    baseName: `settlement-${s.number}`,
-    sheetName: 'Settlement',
-    title: `Settlement ${s.number} · ${s.companyName}`,
+    ...file,
     columns: settlementExportColumns(statement.audience),
     rows: settlementExportRows(statement),
     summary: settlementExportSummary(s, statement),

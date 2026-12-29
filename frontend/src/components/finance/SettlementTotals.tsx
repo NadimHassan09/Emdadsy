@@ -63,6 +63,7 @@ function PartPayment({ part, pending, isArabic, onPay }: { part: SettlementPart;
       <Button disabled={!reference.trim() || pending} onClick={() => onPay(reference.trim())}>
         {part.currency === 'USD' ? t('Mark dollars paid (final)', 'تأكيد دفع الدولار (نهائي)') : t('Mark SYP paid (final)', 'تأكيد دفع الليرة السورية (نهائي)')}
       </Button>
+      <p className="w-full text-xs text-text-muted">{t('The client sees the payment reference.', 'العميل يرى مرجع الدفع.')}</p>
     </div>
   );
 }

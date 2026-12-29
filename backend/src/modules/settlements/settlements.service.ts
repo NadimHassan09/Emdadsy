@@ -65,7 +65,7 @@ import {
   type LineCount,
   type PaidDates,
 } from './settlement-parts';
-import { buildStatement } from './settlement-statement';
+import { buildStatement, statementParts } from './settlement-statement';
 import { loadLineDetails } from './settlement-line-details';
 import { isLateCodLine, lateCodReason } from './late-cod';
 import { recomputeSettlementTotals, syncOrderEditCorrections } from './order-edit-money';
@@ -242,7 +242,6 @@ export class SettlementsService {
       });
       if (!s) throw new NotFoundException('Settlement not found.');
       this.companyAccess.validateResourceOwnership(user, s);
-      refuseLiraFile(s.lines);
       return {
         copy: buildClientCopy(s, await loadLineDetails(tx, s.lines)),
         layout: chosenPdfLayout(chosen, s.company.settlementPdfLayout),
@@ -301,11 +300,10 @@ export class SettlementsService {
       });
       if (!s) throw new NotFoundException('Settlement not found.');
       this.companyAccess.validateResourceOwnership(user, s);
-      refuseLiraFile(s.lines);
       return buildSettlementExport(
         format,
         { ...s, companyName: s.company.name },
-        buildStatement(s.lines, 'admin', await loadLineDetails(tx, s.lines)),
+        statementParts(s, s.lines, 'admin', await loadLineDetails(tx, s.lines)),
       );
     });
   }
@@ -864,8 +862,9 @@ export class SettlementsService {
       }
       await tx.settlement.update({ where: { id: s.id }, data: { status: 'issued', issuedAt: now, issuedBy: user.id, ...fixed } });
       const amounts = { net: net.toFixed(2), ...(rate ? { netSyp: netSyp.toFixed(0), newSypPerUsd: rate.toString() } : {}) };
-      // Q-36 (D-104): the client is told in the app, in the same transaction. With lira only from B10: the message says dollars.
-      if (!hasLira) await notifyClient(tx, s, 'issued', net);
+      // Q-36 (D-104): the client is told in the app, in the same transaction. D-180: each currency with its own amount.
+      const nets = [{ currency: 'SYP_NEW' as const, net: netSyp }, { currency: 'USD' as const, net }].filter((n) => currencies.has(n.currency));
+      await notifyClient(tx, s, 'issued', nets);
       await this.event(tx, s, user, SETTLEMENT_ACTIONS.ISSUED, null, amounts);
       await this.audit(tx, user, FINANCE_AUDIT_ACTIONS.SETTLEMENT_STATUS_CHANGED, s, null, { status: 'draft' }, { status: 'issued', ...amounts });
     }, { skipTotals: true });
@@ -931,7 +930,7 @@ export class SettlementsService {
         });
       }
       const net = lira ? totals.netSyp.toFixed(0) : totals.net.toFixed(2);
-      if (!s.rateFixedAt) await notifyClient(tx, s, 'settled', totals.net, reference);
+      await notifyClient(tx, s, 'settled', [{ currency, net: lira ? totals.netSyp : totals.net }], reference, all.size > 1);
       if (all.size > 1) {
         const paid = { currency, paymentReference: reference, net, codSettled: codLines.length };
         await this.event(tx, s, user, SETTLEMENT_ACTIONS.CURRENCY_PAID, null, paid);
@@ -1417,12 +1416,6 @@ function assertTakesLira(s: LockedSettlement): void {
   throw new InvalidStateException(
     'This settlement is issued in dollars. SYP orders go on the next settlement. / صدرت هذه التسوية بالدولار. تضاف طلبات الليرة السورية إلى التسوية التالية.',
   );
-}
-
-/** Until B10: the client's paper says that every amount is in dollars, and the Excel file names no currency. */
-function refuseLiraFile(lines: Array<{ currency: string; removedAt: Date | null }>): void {
-  if (!lines.some((l) => !l.removedAt && isLira(l))) return;
-  throw new InvalidStateException('The client copy and the Excel file of a settlement with SYP orders are not ready yet. / نسخة العميل وملف Excel لتسوية فيها طلبات بالليرة السورية غير جاهزين بعد.');
 }
 
 type DollarPrices = Pick<SettlementLine, 'shippingFeeUsd' | 'fulfillmentFeeUsd' | 'subscriptionFeeUsd'>;

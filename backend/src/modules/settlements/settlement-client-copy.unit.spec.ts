@@ -44,7 +44,7 @@ describe('buildClientCopy', () => {
   });
 
   it('is in the client sign', () => {
-    expect(copy.statement.audience).toBe('client');
-    expect(copy.net).toBe(copy.statement.summary.net);
+    expect(copy.statement!.audience).toBe('client');
+    expect(copy.net).toBe(copy.statement!.summary.net);
   });
 });

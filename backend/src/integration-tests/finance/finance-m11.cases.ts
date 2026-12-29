@@ -111,10 +111,10 @@ export function m11Cases(prisma: PrismaClient): Case[] {
             const adminView = await settlements.get(user, s.id);
             const clientView = await client.get(principal, s.id);
             assert.equal(adminView.statement!.reconciles, true);
-            assert.equal(clientView.statement.reconciles, true);
-            assert.equal(clientView.statement.summary.net, '22.50');
+            assert.equal(clientView.statement!.reconciles, true);
+            assert.equal(clientView.statement!.summary.net, '22.50');
             assert.equal(adminView.statement!.summary.net, '-22.50');
-            assert.equal(clientView.net, clientView.statement.summary.net, 'header and statement agree');
+            assert.equal(clientView.net, clientView.statement!.summary.net, 'header and statement agree');
             assert.doesNotMatch(JSON.stringify(clientView), /carrierCost|margin|flags/);
 
             const adminCsv = await settlements.exportOne(user, s.id, 'csv');

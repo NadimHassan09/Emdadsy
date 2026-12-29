@@ -244,7 +244,7 @@ export const liraIssueCases: LiraCase[] = [
     }),
   },
   {
-    name: 'B3: until B10 the shop gets nothing that calls its SYP dollars: no message, no page, no file; its dollar settlements stay',
+    name: 'B3: the shop reads its SYP settlement as SYP and its dollar settlement as dollars, each with its messages (D-180)',
     run: at('USD', 140, async (w) => {
       const { shop, draft } = await example(w);
       await createDemoOrder(w.prisma, { ...ORDER, companyId: shop.id, currency: 'USD', cod: '45', estimateRate: undefined });
@@ -254,26 +254,27 @@ export const liraIssueCases: LiraCase[] = [
       await pay(w, s.id);
       const portal = w.app.get(ClientSettlementsController, { strict: false });
       const client = { id: w.admin.id, companyId: shop.id, companyName: shop.name } as unknown as ClientPrincipal;
-      assert.deepEqual((await portal.list(client)).items.map((i) => i.id), [dollars.id]);
-      await assert.rejects(portal.get(client, s.id), /not found/);
-      await assert.rejects(portal.pdf(client, s.id, 'en', {} as never), /not found/);
-      await assert.rejects(portal.export(client, s.id, 'xlsx', {} as never), /not found/);
-      assert.equal(await messages(w, shop.id), 1);
+      assert.deepEqual((await portal.list(client)).items.map((i) => [i.id, i.parts.map((p) => p.currency)]), [[s.id, ['SYP']], [dollars.id, ['USD']]]);
+      assert.equal((await portal.get(client, s.id)).net, null);
+      assert.equal(await messages(w, shop.id), 3);
     }),
   },
   {
-    name: 'B3: issued with both currencies, then its SYP orders are removed: the dollars are paid, and the shop gets no message about a page it cannot open',
+    name: 'B3: issued with both currencies, then its SYP orders are removed: the dollars are paid, and the message says that the settlement is settled, in dollars',
     run: at('USD', 140, async (w) => {
       const { shop } = await createDemoSet(w.prisma, 'mixed');
       let s = await issue(w, await build(w, shop.id));
       for (const l of s.lines.filter((x) => x.currency === 'SYP_NEW')) s = await service(w).removeLine(w.admin, s.id, l.id, 'agreed with the shop');
       const paid = await pay(w, s.id);
       assert.deepEqual([paid.status, paid.parts.map((p) => [p.currency, p.payment?.reference])], ['settled', [['USD', 'BANK-1']]]);
-      assert.equal(await messages(w, shop.id), 0);
+      assert.equal(await messages(w, shop.id), 2);
+      const last = await w.prisma.notification.findFirstOrThrow({ where: { companyId: shop.id, title: { endsWith: 'settled' } } });
+      assert.match(last.body, /is settled \(payment reference BANK-1\): .*\$/);
+      assert.doesNotMatch(last.body, /SYP/);
     }),
   },
   {
-    name: 'B3 speed: issuing 100 lira lines takes no more queries than 100 dollar lines, and under 3 seconds',
+    name: 'B3 speed: issuing 100 lira lines takes one query more than 100 dollar lines (it reads the rate), and under 3 seconds',
     run: at('USD', 140, async (w, ctx) => {
       const access = w.app.get(CompanyAccessService, { strict: false });
       const own = new SettlementsService(w.prisma as never, access, new Milestone9EligibilitySource(w.prisma as never, new EligibilityService(w.prisma as never, access)));
@@ -289,7 +290,8 @@ export const liraIssueCases: LiraCase[] = [
         assert.ok(Date.now() - started < 3000, `${Date.now() - started} ms`);
       }
       console.log(`     queries: issuing 100 dollar lines ${counts.USD}, 100 lira lines ${counts.SYP_NEW}`);
-      assert.ok(counts.USD > 0 && counts.SYP_NEW <= counts.USD, JSON.stringify(counts));
+      // Since D-180 both send the shop a message; the one more is the exchange rate, whatever the number of lines.
+      assert.ok(counts.USD > 0 && counts.SYP_NEW <= counts.USD + 1, JSON.stringify(counts));
     }),
   },
 ];

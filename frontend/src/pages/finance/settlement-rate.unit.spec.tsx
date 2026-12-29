@@ -138,13 +138,15 @@ describe('D-172 the amounts of the SYP block', () => {
     expect(screen.getByTestId('settlement-statement').textContent).not.toContain('$');
   });
 
-  it('what is not ready yet is not offered: the files that say dollars; amounts are typed (D-176)', async () => {
+  it('the Excel file and the client copy are offered with SYP too (D-180); amounts are typed (D-176)', async () => {
     settlementsApi.get.mockResolvedValue(lira({}));
     mount();
     expect(await screen.findByTestId('settlement-line-remove')).toBeInTheDocument();
     expect(screen.getByTestId('settlement-line-edit-amounts')).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Export Excel' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Print client copy' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Export Excel' })).toBeEnabled();
+    expect(screen.getByRole('link', { name: 'Print client copy' })).toHaveAttribute('href', '/finance/settlements/s1/print?copy=client');
+    // The two texts of a custom line are on the client's paper.
+    expect(screen.getByText('The client sees the description and the reason.')).toBeInTheDocument();
     expect(screen.getByTestId('settlement-print-link')).toHaveAttribute('href', '/finance/settlements/s1/print');
     expect(screen.getByText('Amount (SYP)')).toBeInTheDocument();
   });

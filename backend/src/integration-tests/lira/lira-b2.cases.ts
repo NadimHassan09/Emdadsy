@@ -226,13 +226,10 @@ export const liraFeesCases: LiraCase[] = [
     }),
   },
   {
-    name: 'B2: until B10 there is no file for the shop; removing the line frees the order and cancelling works',
+    name: 'B2: removing the line frees the order and cancelling works',
     run: at('USD', 140, async (w) => {
       const { order, draft } = await example(w);
       const line = draft.lines[0].id;
-      // Both files say "US dollars", or no currency at all, until B10.
-      await assert.rejects(service(w).clientPdfData(w.admin, draft.id), /SYP.*not ready yet/);
-      await assert.rejects(service(w).exportOne(w.admin, draft.id, 'xlsx'), /SYP.*not ready yet/);
       assert.equal(String((await w.prisma.omsOrder.findUniqueOrThrow({ where: { id: order.omsOrderId } })).shippingFee), '2.5');
       // Removing it frees the order, and cancelling works.
       assert.deepEqual((await service(w).removeLine(w.admin, draft.id, line)).parts, []);

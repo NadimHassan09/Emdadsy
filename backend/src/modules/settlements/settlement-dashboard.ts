@@ -5,6 +5,7 @@
 import { Prisma, Settlement } from '@prisma/client';
 
 import { totalText } from '../../common/money/currency-totals';
+import type { OrderCurrency } from '../../common/money/order-currency';
 import { presentNet } from './settlement-rules';
 import { settlementPartViews, settlementParts } from './settlement-parts';
 
@@ -123,26 +124,64 @@ export function listTotals(count: number, sum: Totals) {
 
 export const SETTLEMENT_NOTIFICATION_TYPES = { issued: 'settlement_issued', settled: 'settlement_settled' } as const;
 
+export type PartNet = { currency: OrderCurrency; net: Prisma.Decimal };
+
+const messageAmount = (currency: OrderCurrency, v: Prisma.Decimal) =>
+  currency === 'SYP_NEW' ? `${v.abs().toNumber().toLocaleString('en-US', { maximumFractionDigits: 0 })} SYP` : `$${v.abs().toFixed(2)}`;
+
+/** "Emdad owes you 2,480 SYP and $85.00", or a sentence for each direction. Two currencies are never one amount. */
+function resultText(nets: PartNet[], emdad: string, client: string, none: string): string {
+  const owed = nets.map((n) => ({ currency: n.currency, v: presentNet(n.net, 'client') })).filter((n) => !n.v.isZero());
+  if (!owed.length) return none;
+  const say = (positive: boolean) => {
+    const amounts = owed.filter((n) => n.v.isPositive() === positive).map((n) => messageAmount(n.currency, n.v));
+    return amounts.length ? `${positive ? emdad : client} ${amounts.join(' and ')}` : null;
+  };
+  const first = owed[0].v.isPositive();
+  const second = say(!first);
+  return `${say(first)}${second ? `. ${second[0].toUpperCase()}${second.slice(1)}` : ''}`;
+}
+
+/**
+ * What the client is told, in English; the portal says it in Arabic (notification-text-client.ts), so a change of the
+ * words belongs in both. `half`: one currency was paid of a settlement that has two, so only that one is named.
+ */
+export function settlementMessage(
+  s: { number: string },
+  kind: 'issued' | 'settled',
+  nets: PartNet[],
+  paymentReference?: string,
+  half = false,
+): { title: string; body: string } {
+  const reference = `payment reference ${paymentReference ?? '—'}`;
+  if (half) {
+    const lira = nets[0].currency === 'SYP_NEW';
+    return {
+      title: `Settlement ${s.number}: ${lira ? 'SYP' : 'dollars'} paid`,
+      body: `The ${lira ? 'SYP' : 'dollar'} part of settlement ${s.number} is paid (${reference}): ${resultText(nets, 'Emdad paid you', 'you paid Emdad', 'nothing was owed')}.`,
+    };
+  }
+  const result = resultText(nets, 'Emdad owes you', 'you owe Emdad', 'nothing is owed');
+  return kind === 'issued'
+    ? { title: `Settlement ${s.number} issued`, body: `Settlement ${s.number} is ready to review: ${result}.` }
+    : { title: `Settlement ${s.number} settled`, body: `Settlement ${s.number} is settled (${reference}): ${result}.` };
+}
+
 /** Q-36: one in-app notification to the client company, written with the status change. */
 export async function notifyClient(
   tx: Prisma.TransactionClient,
   s: { id: string; companyId: string; number: string },
   kind: 'issued' | 'settled',
-  net: Prisma.Decimal,
+  /** One amount is dollars alone. */
+  net: Prisma.Decimal | PartNet[],
   paymentReference?: string,
+  half = false,
 ) {
-  const v = presentNet(net, 'client');
-  const amount = v.abs().toFixed(2);
-  const result = v.isZero() ? 'nothing is owed' : v.isPositive() ? `Emdad owes you $${amount}` : `you owe Emdad $${amount}`;
   await tx.notification.create({
     data: {
       companyId: s.companyId,
       type: SETTLEMENT_NOTIFICATION_TYPES[kind],
-      title: kind === 'issued' ? `Settlement ${s.number} issued` : `Settlement ${s.number} settled`,
-      body:
-        kind === 'issued'
-          ? `Settlement ${s.number} is ready to review: ${result}.`
-          : `Settlement ${s.number} is settled (payment reference ${paymentReference ?? '—'}): ${result}.`,
+      ...settlementMessage(s, kind, Array.isArray(net) ? net : [{ currency: 'USD', net }], paymentReference, half),
       referenceType: 'settlement',
       referenceId: s.id,
     },
