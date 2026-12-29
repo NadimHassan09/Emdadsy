@@ -2444,3 +2444,23 @@ The decisions of the order side (rate, switch, order entry, COD, carriers) come 
   database keeps its default.
 - Not changed: rows made before; the old invoices, which count in dollars. No migration.
 - Tests: `test:integration:lira-b`.
+
+## D-179 The finance totals are one per currency (member B 2026-12-29)
+- Status: approved by the owner as task B9 of the lira plan.
+- Problem: the finance dashboard and the totals of the settlements list read only the dollars of a settlement and added
+  every COD into one number. With both currencies that is lira plus dollars, or a debt nobody sees.
+- Decision:
+  1. Every figure of the finance dashboard has one amount per currency, SYP first, then dollars. They are never added,
+     and never set off against each other. Dollars alone look as before.
+  2. A settlement with both currencies is one settlement in every count. A currency that is paid is not owed any more.
+  3. A COD saved with the old code `SYP` is an amount of its own: "saved before the change".
+  4. The totals of the settlements list have a part per currency (`parts`). The old single fields hold a list in dollars
+     alone, and are null as soon as there is lira, as on one settlement (D-171).
+  5. The list can be filtered by currency. A settlement with both is found under each; a draft without lines reads as
+     dollars. While the currencies of an issued settlement are paid one by one, each balance says "Paid" or "Open".
+  6. The home dashboard shows the same figures in the same way.
+  7. The retired accounts, invoices and payouts stay in dollars. A lira COD cannot be confirmed or credited there, the
+     repair leaves it out, and the old COD list gives no dollar value for it: a shop could read the rate from that.
+- Not changed: the number of database questions (dashboard 8, list 9), the profit and fees of the home dashboard (B14).
+- Tests: `settlements.m11`, `financial-lira`, `settlement-totals`, `business-dashboard-currencies`,
+  `test:integration:lira-b` (B9).

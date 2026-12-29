@@ -13,6 +13,7 @@ import {
   Prisma,
 } from '@prisma/client';
 
+import { storedCurrency } from '../../common/money/order-currency';
 import { readManagedUsdToSypRate, toAccountAmount } from './account-currency';
 import { AuthPrincipal } from '../../common/auth/current-user.types';
 import { PrismaService } from '../../common/prisma/prisma.service';
@@ -20,6 +21,13 @@ import { FinancialAccountsService } from './financial-accounts.service';
 import { FinancialPoliciesService } from './financial-policies.service';
 import { FinancialTransactionsService } from './financial-transactions.service';
 import { ListCodFinancialQueryDto } from './dto/financial.dto';
+
+const isLiraCod = (r: { currency: string }) => storedCurrency(r.currency) === 'SYP_NEW';
+
+/** D-179: the retired accounts are in dollars, and a lira COD never enters them. */
+function assertNotLira(r: { currency: string }): void {
+  if (isLiraCod(r)) throw new BadRequestException('A COD in SYP is paid on a settlement, not on the client account.');
+}
 
 @Injectable()
 export class FinancialCodService {
@@ -76,6 +84,8 @@ export class FinancialCodService {
     });
     if (!codRecord) throw new NotFoundException('COD record not found');
 
+    assertNotLira(codRecord);
+
     if (codRecord.carrierCollectedAt) {
       this.logger.warn(`COD collection already confirmed for codRecord ${codRecordId}`);
       return codRecord;
@@ -115,6 +125,8 @@ export class FinancialCodService {
       include: { omsOrder: true, adjustments: true },
     });
     if (!codRecord) throw new NotFoundException('COD record not found');
+
+    assertNotLira(codRecord);
 
     if (codRecord.carrierRemittedAt) {
       this.logger.warn(`COD remittance already confirmed for codRecord ${codRecordId}`);
@@ -160,6 +172,7 @@ export class FinancialCodService {
         include: { omsOrder: true, adjustments: true },
       });
       if (!record) throw new NotFoundException('COD record not found');
+      assertNotLira(record);
 
       if (record.creditedToAccountAt) {
         this.logger.warn(`COD record ${codRecordId} already credited to account`);
@@ -350,7 +363,8 @@ export class FinancialCodService {
     ]);
 
     // Records stamped at creation keep their own rate; legacy rows without one are shown with the current managed rate.
-    const needsRate = items.some((r) => r.accountAmount == null && r.currency !== 'USD');
+    // D-179: a lira COD has no dollar value, and a shop never learns the rate.
+    const needsRate = items.some((r) => r.accountAmount == null && r.currency !== 'USD' && !isLiraCod(r));
     const liveRate = needsRate ? await readManagedUsdToSypRate(this.prisma) : null;
 
     const serialized = items.map((r) => {
@@ -363,8 +377,8 @@ export class FinancialCodService {
         ? { rate: Number(r.accountFxRate), source: r.accountFxSource ?? 'recorded' }
         : liveRate;
       const originalUsd =
-        r.accountAmount ?? toAccountAmount(r.originalAmount, r.currency, rate)?.amount ?? null;
-      const currentUsd = toAccountAmount(currentAmount, r.currency, rate)?.amount ?? null;
+        isLiraCod(r) ? null : (r.accountAmount ?? toAccountAmount(r.originalAmount, r.currency, rate)?.amount ?? null);
+      const currentUsd = isLiraCod(r) ? null : toAccountAmount(currentAmount, r.currency, rate)?.amount ?? null;
       return {
         id: r.id,
         companyId: r.companyId,

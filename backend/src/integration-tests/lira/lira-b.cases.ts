@@ -18,7 +18,7 @@ const eligibility = (w: LiraWorld) => w.app.get(EligibilityService, { strict: fa
 
 const FEES = { shippingUsd: '0', packingUsd: '0', codFeePercent: '0' };
 /** The text a person or a program reads. A date or an id may hold any digits, so they are taken out. */
-const textOf = (answer: unknown) =>
+export const textOf = (answer: unknown) =>
   JSON.stringify(answer).replace(/\d{4}-\d\d-\d\dT[\d:.]+Z|[0-9a-f]{8}-[0-9a-f-]{27}|(STL|OMS|OUT)-\d{4}-\d+/g, '');
 const parts = (s: { parts?: Array<{ currency: string; lines: number; codTotal: string }> }) => (s.parts ?? []).map((p) => [p.currency, p.lines, p.codTotal]);
 

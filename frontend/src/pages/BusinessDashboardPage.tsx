@@ -6,11 +6,13 @@ import type { IconName, StatusCardItem, Tone } from '@ds5';
 
 import { BusinessDashboardApi, type BusinessDashboard, type StatusCounts } from '../api/business-dashboard';
 import { CompaniesApi } from '../api/companies';
+import type { CurrencyFigure } from '../api/settlements';
 import { useAuth } from '../auth/AuthContext';
 import { CarrierPerformanceCard } from '../components/dashboard/CarrierPerformanceCard';
 import { ShippingFeeCalculator } from '../components/dashboard/ShippingFeeCalculator';
 import { useClaimSectionNav } from '../components/section-nav-ownership';
 import { QK } from '../constants/query-keys';
+import { figureLines } from '../lib/settlements';
 import { PERIODS, periodRange, listLink, type DashboardPeriod } from '../lib/business-dashboard';
 import { isOmsCodReturnsPath, isOmsCodReturnsUiEnabled } from '../lib/oms-cod-returns-ui';
 import { canAccessPath, isFixedReadOnlyRole, isViewerRole } from '../lib/rbac';
@@ -87,6 +89,14 @@ const WAREHOUSE_RETURN_LABELS: Labels = {
 const num = (v: number) => v.toLocaleString('en-US');
 const usd = (v: string) => Number(v).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 const rate = (v: number | null) => (v == null ? '—' : `${v}%`);
+
+/** D-179: one line per currency. */
+const figure = (f: CurrencyFigure) => figureLines(f, isArabicUi()).map(({ text, note }) => (
+  <span key={text + note} style={{ display: 'block' }}>
+    <bdi>{text}</bdi>
+    {note ? <small style={{ display: 'block' }}>{note}</small> : null}
+  </span>
+));
 
 type Open = (() => void) | undefined;
 
@@ -380,8 +390,8 @@ function MoneySections({ money, go, companyId }: {
       <div className="ed-dash-kpis" data-testid="dashboard-money">
         {money.settlementsEnabled ? (
           <>
-            <Kpi testId="kpi-owed-to-clients" tone="warning" icon="send" title={tr('We owe clients', 'مستحق للعملاء علينا')} value={usd(money.owedToClients.amount)} hint={`${num(money.owedToClients.count)} ${tr('issued settlements.', 'تسوية صادرة.')} ${outstanding}`} onClick={settlements('issued')} />
-            <Kpi testId="kpi-owed-by-clients" tone="info" icon="inbox" title={tr('Clients owe us', 'مستحق لنا على العملاء')} value={usd(money.owedByClients.amount)} hint={`${num(money.owedByClients.count)} ${tr('issued settlements.', 'تسوية صادرة.')} ${outstanding}`} onClick={settlements('issued')} />
+            <Kpi testId="kpi-owed-to-clients" tone="warning" icon="send" title={tr('We owe clients', 'مستحق للعملاء علينا')} value={figure(money.owedToClients)} hint={`${num(money.owedToClients.count)} ${tr('issued settlements.', 'تسوية صادرة.')} ${outstanding}`} onClick={settlements('issued')} />
+            <Kpi testId="kpi-owed-by-clients" tone="info" icon="inbox" title={tr('Clients owe us', 'مستحق لنا على العملاء')} value={figure(money.owedByClients)} hint={`${num(money.owedByClients.count)} ${tr('issued settlements.', 'تسوية صادرة.')} ${outstanding}`} onClick={settlements('issued')} />
           </>
         ) : null}
         <Kpi
@@ -423,8 +433,8 @@ function MoneySections({ money, go, companyId }: {
         />
         {money.settlementsEnabled ? (
           <>
-            <Kpi testId="kpi-cod-pending" tone="warning" icon="hourglass" title={tr('COD pending', 'تحصيل معلق')} value={usd(money.pendingCod.amount)} hint={`${num(money.pendingCod.count)} ${tr('records.', 'سجل.')} ${outstanding}`} onClick={cod('pending')} />
-            <Kpi testId="kpi-cod-available" tone="success" icon="wallet" title={tr('COD available', 'تحصيل متاح')} value={usd(money.availableCod.amount)} hint={`${tr('Not on a settlement yet', 'غير مضاف إلى تسوية بعد')} (${num(money.availableCod.count)}). ${tr('On open settlements', 'ضمن تسويات مفتوحة')}: ${usd(money.codOnOpenSettlements.amount)}`} onClick={cod('available')} />
+            <Kpi testId="kpi-cod-pending" tone="warning" icon="hourglass" title={tr('COD pending', 'تحصيل معلق')} value={figure(money.pendingCod)} hint={`${num(money.pendingCod.count)} ${tr('records.', 'سجل.')} ${outstanding}`} onClick={cod('pending')} />
+            <Kpi testId="kpi-cod-available" tone="success" icon="wallet" title={tr('COD available', 'تحصيل متاح')} value={figure(money.availableCod)} hint={`${tr('Not on a settlement yet', 'غير مضاف إلى تسوية بعد')} (${num(money.availableCod.count)}). ${tr('On open settlements', 'ضمن تسويات مفتوحة')}: ${figureLines(money.codOnOpenSettlements, isArabicUi()).map((l) => l.text + l.note).join(' · ')}`} onClick={cod('available')} />
           </>
         ) : null}
       </div>

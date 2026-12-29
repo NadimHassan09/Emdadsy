@@ -4,7 +4,7 @@ import { Fragment, useState, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { CompaniesApi } from '../../api/companies';
-import { SettlementsApi, type Settlement, type SettlementMoney, type SettlementStatus } from '../../api/settlements';
+import { SettlementsApi, type Settlement, type SettlementMoney, type SettlementPart, type SettlementStatus, type SettlementTotals } from '../../api/settlements';
 import { useAuth } from '../../auth/AuthContext';
 import { SectionSubNavCard } from '../../components/SectionSubNavCard';
 import { useClaimSectionNav } from '../../components/section-nav-ownership';
@@ -33,15 +33,16 @@ import {
 } from '@ds5';
 import { useFilters } from '../../hooks/useFilters';
 import { useFiltersFromAddress } from '../../hooks/useFiltersFromAddress';
-import { adminOwesText, currencyPaidLabel, halfPaid, SETTLEMENT_STATUS_LABEL, SPECIAL_RATE_LABEL } from '../../lib/settlements';
+import { adminOwesText, currencyPaidLabel, halfPaid, partStateText, SETTLEMENT_STATUS_LABEL, SPECIAL_RATE_LABEL } from '../../lib/settlements';
 import { moneyText } from '../../../../shared/lib/money-text';
 import { serverText } from '../../lib/ui-text';
 import { ClientFilterSelect } from '../../components/ClientFilterSelect';
 
 const PAGE_SIZE = 25;
-const INITIAL_FILTERS: { status: SettlementStatus | ''; companyId: string; page: number } = {
+const INITIAL_FILTERS: { status: SettlementStatus | ''; companyId: string; currency: 'SYP' | 'USD' | ''; page: number } = {
   status: '',
   companyId: '',
+  currency: '',
   page: 1,
 };
 const WRITERS = new Set(['super_admin', 'wh_manager', 'finance']);
@@ -74,7 +75,7 @@ export function SettlementsPage() {
   const [search] = useSearchParams();
   // Filters and page stay until "Reset filters" (list -> detail -> back); a new link wins when it carries them.
   const { appliedFilters, applyPatch, resetFilters } = useFilters(INITIAL_FILTERS);
-  const { status, companyId, page } = appliedFilters;
+  const { status, companyId, currency, page } = appliedFilters;
   useFiltersFromAddress((params) => {
     const urlStatus = params.get('status');
     const urlCompany = params.get('companyId');
@@ -82,12 +83,14 @@ export function SettlementsPage() {
       applyPatch({
         status: urlStatus && urlStatus in SETTLEMENT_STATUS_LABEL ? (urlStatus as SettlementStatus) : '',
         companyId: urlCompany ?? '',
+        currency: '',
         page: 1,
       });
     }
   });
   const setStatus = (v: SettlementStatus | '') => applyPatch({ status: v, page: 1 });
   const setCompanyId = (v: string) => applyPatch({ companyId: v, page: 1 });
+  const setCurrency = (v: string) => applyPatch({ currency: v as 'SYP' | 'USD' | '', page: 1 });
   const setPage = (v: number) => applyPatch({ page: v });
 
   // The dashboard's "New settlement" quick action opens the create sheet (?create=1).
@@ -96,7 +99,7 @@ export function SettlementsPage() {
   const [periodFrom, setPeriodFrom] = useState('');
   const [periodTo, setPeriodTo] = useState('');
 
-  const params = { status: status || undefined, companyId: companyId || undefined, page, limit: PAGE_SIZE };
+  const params = { status: status || undefined, companyId: companyId || undefined, currency: currency || undefined, page, limit: PAGE_SIZE };
   const list = useQuery({ placeholderData: keepPreviousData, queryKey: ['finance', 'settlements', params], queryFn: () => SettlementsApi.list(params) });
   const companiesQuery = useQuery({ queryKey: ['companies', 'settlements'], queryFn: () => CompaniesApi.list() });
   const companies = companiesQuery.data ?? [];
@@ -139,6 +142,7 @@ export function SettlementsPage() {
   if (status) chips.push({ key: 'status', label: t('Status', 'الحالة'), value: statusLabel(status), onRemove: () => setStatus('') });
   if (companyId)
     chips.push({ key: 'client', label: t('Client', 'العميل'), value: companyName(companyId), onRemove: () => setCompanyId('') });
+  if (currency) chips.push({ key: 'currency', label: t('Currency', 'العملة'), value: currency, onRemove: () => setCurrency('') });
 
   const period = (s: Settlement) =>
     s.periodFrom || s.periodTo ? `${formatDate(s.periodFrom, isArabic)} – ${formatDate(s.periodTo, isArabic)}` : t('Any time', 'كل الفترات');
@@ -146,7 +150,7 @@ export function SettlementsPage() {
   const abs = (amount: string, currency: string) =>
     currency === 'USD' ? usd(amount) : moneyText(Math.abs(Number(amount)), currency, isArabic ? 'ar' : 'en');
   /** D-171: one amount for a settlement in dollars alone, else one under the other for each currency. */
-  const perCurrency = (s: Settlement, show: (m: SettlementMoney) => ReactNode) =>
+  const perCurrency = (s: Settlement, show: (m: SettlementMoney & Partial<Pick<SettlementPart, 'payment'>>) => ReactNode) =>
     s.net !== null ? (
       show({ ...s, currency: 'USD' })
     ) : (
@@ -193,13 +197,14 @@ export function SettlementsPage() {
             testId="settlement-row-amount"
             amount={abs(m.adminAmount, m.currency)}
             owes={m.whoOwes}
-            who={
+            who={[
               m.whoOwes === 'client_owes_emdad'
                 ? t('Client owes Emdad', 'العميل يدين لإمداد')
                 : m.whoOwes === 'emdad_owes_client'
                   ? t('Emdad owes the client', 'إمداد تدين للعميل')
-                  : t('Nothing owed', 'لا مستحقات')
-            }
+                  : t('Nothing owed', 'لا مستحقات'),
+              partStateText(s, !!m.payment, isArabic),
+            ].filter(Boolean).join(' · ')}
           />
         </span>
       )),
@@ -216,7 +221,21 @@ export function SettlementsPage() {
   ];
 
   const totals = list.data?.totals;
-  const net = Number(totals?.net ?? 0);
+  const owes = (amount: string | null) => {
+    const net = Number(amount ?? 0);
+    return {
+      tone: net > 0 ? ('red' as const) : net < 0 ? ('green' as const) : undefined,
+      text: net > 0 ? t('Clients owe Emdad', 'العملاء يدينون لإمداد') : net < 0 ? t('Emdad owes clients', 'إمداد تدين للعملاء') : t('Nothing owed', 'لا مستحقات'),
+    };
+  };
+  /** D-179: with SYP in the list, a line per currency instead of the one number. */
+  const totalLines = (key: 'codTotal' | 'chargesTotal' | 'adjustmentsTotal' | 'net', all: SettlementTotals) =>
+    all.parts.map((p) => (
+      <b key={p.currency} className={`block${key === 'net' && owes(p.net).tone ? ` ed-${owes(p.net).tone}` : ''}`}>
+        <bdi>{moneyText(p[key], p.currency, isArabic ? 'ar' : 'en')}</bdi>
+        {key === 'net' ? <small className="ed-strip-sub block">{owes(p.net).text}</small> : null}
+      </b>
+    ));
 
   const statusFilter = (
     <Select aria-label={t('Status', 'الحالة')} value={status} onChange={(e) => setStatus(e.target.value as SettlementStatus | '')}>
@@ -226,6 +245,14 @@ export function SettlementsPage() {
           {statusLabel(s)}
         </option>
       ))}
+    </Select>
+  );
+
+  const currencyFilter = (
+    <Select data-testid="settlements-currency-filter" aria-label={t('Currency', 'العملة')} value={currency} onChange={(e) => setCurrency(e.target.value)}>
+      <option value="">{t('All currencies', 'كل العملات')}</option>
+      <option value="SYP">{t('Syrian lira (SYP)', 'ليرة سورية (ل.س)')}</option>
+      <option value="USD">{t('US dollars (USD)', 'دولار أمريكي (USD)')}</option>
     </Select>
   );
 
@@ -271,11 +298,13 @@ export function SettlementsPage() {
               value={companyId}
               onChange={setCompanyId}
             />
+            {currencyFilter}
           </>
         }
         chips={chips}
         chipEditors={{
           status: () => statusFilter,
+          currency: () => currencyFilter,
           client: (close) => (
           <ClientFilterSelect
             inTag
@@ -303,21 +332,15 @@ export function SettlementsPage() {
           label={t('Totals', 'الإجماليات')}
           items={[
             { key: 'count', label: t('Settlements (not cancelled)', 'التسويات (غير الملغاة)'), value: totals.count },
-            { key: 'cod', label: t('COD total', 'إجمالي التحصيل'), value: usd(totals.codTotal) },
-            { key: 'charges', label: t('Charges', 'الرسوم'), value: usd(totals.chargesTotal) },
-            { key: 'adj', label: t('Adjustments', 'التعديلات'), value: totals.adjustmentsTotal },
+            { key: 'cod', label: t('COD total', 'إجمالي التحصيل'), value: totals.net === null ? totalLines('codTotal', totals) : usd(totals.codTotal) },
+            { key: 'charges', label: t('Charges', 'الرسوم'), value: totals.net === null ? totalLines('chargesTotal', totals) : usd(totals.chargesTotal) },
+            { key: 'adj', label: t('Adjustments', 'التعديلات'), value: totals.net === null ? totalLines('adjustmentsTotal', totals) : totals.adjustmentsTotal },
             {
               key: 'net',
               label: t('Net (+ client owes Emdad)', 'الصافي (+ العميل يدين لإمداد)'),
-              value: totals.net,
+              value: totals.net === null ? totalLines('net', totals) : totals.net,
               testId: 'settlement-list-net',
-              tone: net > 0 ? 'red' : net < 0 ? 'green' : undefined,
-              sub:
-                net > 0
-                  ? t('Clients owe Emdad', 'العملاء يدينون لإمداد')
-                  : net < 0
-                    ? t('Emdad owes clients', 'إمداد تدين للعملاء')
-                    : t('Nothing owed', 'لا مستحقات'),
+              ...(totals.net === null ? {} : { tone: owes(totals.net).tone, sub: owes(totals.net).text }),
             },
           ]}
         />

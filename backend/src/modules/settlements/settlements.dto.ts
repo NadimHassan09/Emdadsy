@@ -25,6 +25,8 @@ const SOURCE_TYPES = ['oms_order', 'inbound_order', 'outbound_order', 'billing_c
 export class ListSettlementsQueryDto {
   @IsOptional() @IsUUID() companyId?: string;
   @IsOptional() @IsIn(STATUSES) status?: (typeof STATUSES)[number];
+  /** D-179: every settlement that has this currency; one with both is found under each. */
+  @IsOptional() @IsIn(['SYP', 'USD']) currency?: 'SYP' | 'USD';
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) limit?: number;
 }

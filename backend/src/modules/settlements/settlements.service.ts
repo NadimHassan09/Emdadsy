@@ -80,7 +80,7 @@ import {
   rateView,
   SettlementRateChangedException,
 } from './settlement-lira';
-import { buildDashboard, notifyClient } from './settlement-dashboard';
+import { buildDashboard, type CodBucketRow, listTotals, type OpenRow, notifyClient } from './settlement-dashboard';
 import type { TabularExportFormat } from '../../common/utils/tabular-export.util';
 
 type Tx = Prisma.TransactionClient;
@@ -127,7 +127,7 @@ export class SettlementsService {
 
   // ------------------------------------------------------------------ reads
 
-  async list(user: AuthPrincipal, query: { companyId?: string; status?: SettlementStatus; page?: number; limit?: number }) {
+  async list(user: AuthPrincipal, query: { companyId?: string; status?: SettlementStatus; currency?: 'SYP' | 'USD'; page?: number; limit?: number }) {
     assertSettlementsEnabled();
     assertFinanceLevel(user, 'read');
     const companyId = readCompanyIdCatalogFilter(this.companyAccess, user, query.companyId);
@@ -136,6 +136,7 @@ export class SettlementsService {
     const where: Prisma.SettlementWhereInput = {
       ...(companyId ? { companyId } : {}),
       ...(query.status ? { status: query.status } : {}),
+      ...(query.currency ? withCurrency(query.currency) : {}),
     };
     return withTenantRls(this.prisma, user, async (tx) => {
       const [rows, total] = await Promise.all([
@@ -151,10 +152,12 @@ export class SettlementsService {
       // FIN-0123: totals of the filtered list in the admin sign; Cancelled settlements move no money.
       const sum = await tx.settlement.aggregate({
         where: { AND: [where, { status: { not: 'cancelled' } }] },
-        _sum: { codTotal: true, chargesTotal: true, adjustmentsTotal: true, net: true },
+        _sum: {
+          codTotal: true, chargesTotal: true, adjustmentsTotal: true, net: true,
+          codTotalSyp: true, chargesTotalSyp: true, adjustmentsTotalSyp: true, netSyp: true,
+        },
         _count: { _all: true },
       });
-      const dec = (d: Prisma.Decimal | null) => new Prisma.Decimal(d ?? 0);
       const counted = await tx.settlementLine.groupBy({
         by: ['settlementId', 'currency'],
         where: { settlementId: { in: rows.map((s) => s.id) }, removedAt: null },
@@ -167,13 +170,7 @@ export class SettlementsService {
           const count = lineCounts.get(s.id)!;
           return { ...adminSettlementView(s, count), company: s.company, lineCount: count.USD + count.SYP_NEW };
         }),
-        totals: {
-          count: sum._count._all,
-          codTotal: dec(sum._sum.codTotal).toFixed(2),
-          chargesTotal: dec(sum._sum.chargesTotal).toFixed(2),
-          adjustmentsTotal: dec(sum._sum.adjustmentsTotal).toFixed(2),
-          net: presentNet(dec(sum._sum.net), 'admin').toFixed(2),
-        },
+        totals: listTotals(sum._count._all, sum._sum),
         total,
         page,
         limit,
@@ -316,8 +313,8 @@ export class SettlementsService {
   /**
    * FIN-0121 (R-110, D-102): the finance dashboard. Every figure is counted once: an Available COD on
    * an open (Draft or Issued) settlement is shown with that settlement, never again as unsettled;
-   * Pending is never added to Available; invalidated and returned CODs are never counted. D-175: dollars that were
-   * paid while the lira of the same settlement is open are not owed any more.
+   * Pending is never added to Available; invalidated and returned CODs are never counted. D-175: a currency that was
+   * paid while the other one of the same settlement is open is not owed any more. D-179: one amount per currency.
    */
   async dashboard(user: AuthPrincipal, query: { companyId?: string } = {}) {
     assertSettlementsEnabled();
@@ -326,9 +323,9 @@ export class SettlementsService {
     const company = companyId ? Prisma.sql`AND c.company_id = ${companyId}::uuid` : Prisma.empty;
     const sCompany = companyId ? Prisma.sql`AND s.company_id = ${companyId}::uuid` : Prisma.empty;
     return withTenantRls(this.prisma, user, async (tx) => {
-      const cod = await tx.$queryRaw<{ bucket: string; n: bigint; amount: Prisma.Decimal | null }[]>`
+      const cod = await tx.$queryRaw<CodBucketRow[]>`
         WITH cur AS (
-          SELECT c.id, c.status::text AS status,
+          SELECT c.id, c.status::text AS status, c.currency,
                  c.original_amount + COALESCE((SELECT SUM(a.amount) FROM cod_adjustments a WHERE a.cod_record_id = c.id), 0) AS amount,
                  EXISTS (SELECT 1 FROM settlement_lines l JOIN settlements s ON s.id = l.settlement_id
                          WHERE l.cod_record_id = c.id AND l.removed_at IS NULL AND s.status IN ('draft', 'issued')) AS on_open
@@ -336,21 +333,25 @@ export class SettlementsService {
           WHERE c.status IN ('pending', 'available') ${company}
         )
         SELECT CASE WHEN status = 'pending' THEN 'pending' WHEN on_open THEN 'on_open' ELSE 'available' END AS bucket,
-               COUNT(*)::bigint AS n, SUM(amount) AS amount
-        FROM cur GROUP BY 1`;
-      const open = await tx.$queryRaw<
-        { status: string; n: bigint; n_client: bigint; n_emdad: bigint; owes_client: Prisma.Decimal | null; owes_emdad: Prisma.Decimal | null; subscription: Prisma.Decimal | null; adjustments: Prisma.Decimal | null }[]
-      >`
-        SELECT s.status::text AS status, COUNT(*)::bigint AS n,
-               COUNT(*) FILTER (WHERE s.net > 0 AND s.usd_paid_at IS NULL)::bigint AS n_client,
-               COUNT(*) FILTER (WHERE s.net < 0 AND s.usd_paid_at IS NULL)::bigint AS n_emdad,
-               SUM(CASE WHEN s.net > 0 AND s.usd_paid_at IS NULL THEN s.net ELSE 0 END) AS owes_client,
-               SUM(CASE WHEN s.net < 0 AND s.usd_paid_at IS NULL THEN -s.net ELSE 0 END) AS owes_emdad,
-               SUM((SELECT COALESCE(SUM(l.subscription_fee), 0) FROM settlement_lines l WHERE l.settlement_id = s.id AND l.removed_at IS NULL AND s.usd_paid_at IS NULL)) AS subscription,
-               SUM(CASE WHEN s.usd_paid_at IS NULL THEN s.adjustments_total ELSE 0 END) AS adjustments
+               currency, COUNT(*)::bigint AS n, SUM(amount) AS amount
+        FROM cur GROUP BY 1, currency`;
+      // The totals of each currency that is not paid yet. The row without a currency counts every settlement once.
+      const open = await tx.$queryRaw<OpenRow[]>`
+        SELECT s.status::text AS status, p.currency, COUNT(DISTINCT s.id)::bigint AS n,
+               COUNT(DISTINCT s.id) FILTER (WHERE p.net > 0)::bigint AS n_client,
+               COUNT(DISTINCT s.id) FILTER (WHERE p.net < 0)::bigint AS n_emdad,
+               SUM(GREATEST(p.net, 0)) AS owes_client,
+               SUM(GREATEST(-p.net, 0)) AS owes_emdad,
+               SUM((SELECT SUM(l.subscription_fee) FROM settlement_lines l
+                    WHERE l.settlement_id = s.id AND l.removed_at IS NULL AND l.currency = p.currency AND p.net IS NOT NULL)) AS subscription,
+               SUM(p.adjustments) AS adjustments
         FROM settlements s
+        CROSS JOIN LATERAL (VALUES
+          ('USD', CASE WHEN s.usd_paid_at IS NULL THEN s.net END, CASE WHEN s.usd_paid_at IS NULL THEN s.adjustments_total END),
+          ('SYP_NEW', CASE WHEN s.syp_paid_at IS NULL THEN s.net_syp END, CASE WHEN s.syp_paid_at IS NULL THEN s.adjustments_total_syp END)
+        ) AS p(currency, net, adjustments)
         WHERE s.status IN ('draft', 'issued') ${sCompany}
-        GROUP BY 1`;
+        GROUP BY GROUPING SETS ((s.status, p.currency), (s.status))`;
       const rows = await tx.settlement.findMany({
         where: { status: { in: ['draft', 'issued'] }, ...(companyId ? { companyId } : {}) },
         orderBy: [{ status: 'asc' }, { createdAt: 'desc' }],
@@ -1451,6 +1452,12 @@ function lineMoney(l: Pick<SettlementLine, 'codAmount' | 'fulfillmentFee' | 'shi
     subscriptionFee: l.subscriptionFee.toFixed(2),
     net: l.net.toFixed(2),
   };
+}
+
+/** D-179: a settlement has a currency when a line that is not removed has it. An empty draft reads as dollars. */
+function withCurrency(currency: 'SYP' | 'USD'): Prisma.SettlementWhereInput {
+  if (currency === 'SYP') return { lines: { some: { removedAt: null, currency: 'SYP_NEW' } } };
+  return { OR: [{ lines: { some: { removedAt: null, currency: 'USD' } } }, { lines: { none: { removedAt: null } } }] };
 }
 
 type MoneyFields = 'net' | 'codTotal' | 'chargesTotal' | 'adjustmentsTotal';

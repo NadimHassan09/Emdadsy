@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client';
 
-import { buildDashboard, notifyClient, SETTLEMENT_NOTIFICATION_TYPES } from './settlement-dashboard';
+import { buildDashboard, notifyClient, type OpenRow, SETTLEMENT_NOTIFICATION_TYPES } from './settlement-dashboard';
 import { buildSettlementExport, settlementExportColumns, settlementExportRows, settlementExportSummary } from './settlement-export';
 import { buildStatement, lineFlags, StatementLineInput, tableOf } from './settlement-statement';
 
@@ -142,28 +142,36 @@ describe('FIN-0218 settlement export (D-101)', () => {
   });
 });
 
+const n = (v: number) => BigInt(v);
+const dollars = (amount: string, count: number) => ({ count, byCurrency: [{ currency: 'USD', amount, count }] });
+/** The rows the database gives for one status: one per currency, and one (currency null) that counts each settlement once. */
+function open(status: string, settlements: number, by: Record<string, Partial<OpenRow>>, once: Partial<OpenRow> = by.USD ?? {}): OpenRow[] {
+  const none = { n: n(settlements), n_client: n(0), n_emdad: n(0), owes_client: null, owes_emdad: null, subscription: null, adjustments: null };
+  const counts = { n_client: once.n_client ?? n(0), n_emdad: once.n_emdad ?? n(0) };
+  return [...Object.entries(by).map(([currency, r]) => ({ ...none, ...r, status, currency })), { ...none, ...counts, status, currency: null }];
+}
+
 describe('FIN-0121 finance dashboard (D-102)', () => {
   it('FIN-0121 every figure comes from its own bucket; no carried-forward amount exists', () => {
-    const n = (v: number) => BigInt(v);
     const d = buildDashboard(
       [
-        { bucket: 'available', n: n(2), amount: D(30) },
-        { bucket: 'on_open', n: n(1), amount: D(10) },
-        { bucket: 'pending', n: n(4), amount: D(50) },
+        { bucket: 'available', currency: 'USD', n: n(2), amount: D(30) },
+        { bucket: 'on_open', currency: 'USD', n: n(1), amount: D(10) },
+        { bucket: 'pending', currency: 'USD', n: n(4), amount: D(50) },
       ],
       [
-        { status: 'issued', n: n(3), n_client: n(2), n_emdad: n(1), owes_client: D(40), owes_emdad: D(15), subscription: D(30), adjustments: D(5) },
-        { status: 'draft', n: n(1), n_client: n(0), n_emdad: n(1), owes_client: null, owes_emdad: D(2), subscription: D(10), adjustments: null },
+        ...open('issued', 3, { USD: { n_client: n(2), n_emdad: n(1), owes_client: D(40), owes_emdad: D(15), subscription: D(30), adjustments: D(5) } }),
+        ...open('draft', 1, { USD: { n_emdad: n(1), owes_emdad: D(2), subscription: D(10) } }),
       ],
       [],
     );
-    expect(d.availableUnsettledCod).toEqual({ amount: '30.00', count: 2 });
-    expect(d.codOnOpenSettlements).toEqual({ amount: '10.00', count: 1 });
-    expect(d.pendingCod).toEqual({ amount: '50.00', count: 4 });
-    expect(d.emdadOwesClients).toEqual({ amount: '40.00', count: 2 });
-    expect(d.clientsOweEmdad).toEqual({ amount: '15.00', count: 1 });
-    expect(d.unsettledSubscriptions.amount).toBe('40.00');
-    expect(d.openAdjustments.amount).toBe('5.00');
+    expect(d.availableUnsettledCod).toEqual(dollars('30.00', 2));
+    expect(d.codOnOpenSettlements).toEqual(dollars('10.00', 1));
+    expect(d.pendingCod).toEqual(dollars('50.00', 4));
+    expect(d.emdadOwesClients).toEqual(dollars('40.00', 2));
+    expect(d.clientsOweEmdad).toEqual(dollars('15.00', 1));
+    expect(d.unsettledSubscriptions.byCurrency).toEqual([{ currency: 'USD', amount: '40.00' }]);
+    expect(d.openAdjustments.byCurrency).toEqual([{ currency: 'USD', amount: '5.00' }]);
     expect(d.carriedForward).toBeNull();
     expect(d.drafts).toBe(1);
     expect(d.issued).toBe(3);
@@ -171,9 +179,46 @@ describe('FIN-0121 finance dashboard (D-102)', () => {
 
   it('FIN-0121 an empty system shows zeros', () => {
     const d = buildDashboard([], [], []);
-    expect(d.availableUnsettledCod.amount).toBe('0.00');
+    expect(d.availableUnsettledCod).toEqual(dollars('0.00', 0));
     expect(d.emdadOwesClients.count).toBe(0);
+    expect(d.unsettledSubscriptions.byCurrency).toEqual([{ currency: 'USD', amount: '0.00' }]);
     expect(d.open).toEqual([]);
+  });
+
+  it('B9 1: one settlement with both currencies: two amounts, SYP first, and one settlement', () => {
+    const d = buildDashboard([], open('issued', 1, { USD: { n_client: n(1), owes_client: D(85) }, SYP_NEW: { n_client: n(1), owes_client: D(2480) } }, { n_client: n(1) }), []);
+    expect(d.emdadOwesClients).toEqual({ count: 1, byCurrency: [{ currency: 'SYP_NEW', amount: '2480', count: 1 }, { currency: 'USD', amount: '85.00', count: 1 }] });
+    expect(d.clientsOweEmdad).toEqual(dollars('0.00', 0));
+    expect(d.issued).toBe(1);
+    expect(JSON.stringify(d)).not.toContain('2565');
+  });
+
+  it('B9 2: a shop owes 200 lira and another is owed 300: two figures, never the difference', () => {
+    const d = buildDashboard([], open('issued', 2, { SYP_NEW: { n_client: n(1), n_emdad: n(1), owes_client: D(300), owes_emdad: D(200) } }, { n_client: n(1), n_emdad: n(1) }), []);
+    expect(d.emdadOwesClients.byCurrency).toEqual([{ currency: 'SYP_NEW', amount: '300', count: 1 }]);
+    expect(d.clientsOweEmdad.byCurrency).toEqual([{ currency: 'SYP_NEW', amount: '200', count: 1 }]);
+  });
+
+  it('B9 4: COD saved with the old code SYP is its own amount, after the others', () => {
+    const cod = (currency: string, amount: number) => ({ bucket: 'available', currency, n: n(1), amount: D(amount) });
+    const d = buildDashboard([cod('SYP', 7000), cod('USD', 5), cod('SYP_NEW', 3000)], [], []);
+    expect(d.availableUnsettledCod).toEqual({
+      count: 3,
+      byCurrency: [{ currency: 'SYP_NEW', amount: '3000', count: 1 }, { currency: 'USD', amount: '5.00', count: 1 }, { currency: 'SYP', amount: '7000.00', count: 1 }],
+    });
+  });
+
+  it('B9: subscriptions and adjustments of drafts and issued settlements, per currency', () => {
+    const d = buildDashboard(
+      [],
+      [
+        ...open('issued', 1, { SYP_NEW: { subscription: D(7500), adjustments: D(-500) }, USD: { subscription: D(10) } }),
+        ...open('draft', 1, { SYP_NEW: { subscription: D(1500) }, USD: { adjustments: D(5) } }),
+      ],
+      [],
+    );
+    expect(d.unsettledSubscriptions.byCurrency).toEqual([{ currency: 'SYP_NEW', amount: '9000' }, { currency: 'USD', amount: '10.00' }]);
+    expect(d.openAdjustments.byCurrency).toEqual([{ currency: 'SYP_NEW', amount: '-500' }, { currency: 'USD', amount: '5.00' }]);
   });
 });
 

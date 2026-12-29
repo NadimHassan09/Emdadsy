@@ -300,10 +300,10 @@ export const liraPayEachCases: LiraCase[] = [
     name: 'B5: the finance dashboard no longer says that paid dollars are owed',
     run: at('USD', 140, async (w) => {
       const { shop, s } = await mixed(w);
-      const owed = async () => (await service(w).dashboard(w.admin, { companyId: shop.id })).emdadOwesClients;
-      assert.deepEqual(await owed(), { amount: part(s, 'USD').net, count: 1 });
+      const owed = async () => (await service(w).dashboard(w.admin, { companyId: shop.id })).emdadOwesClients.byCurrency.find((x) => x.currency === 'USD');
+      assert.deepEqual(await owed(), { currency: 'USD', amount: part(s, 'USD').net, count: 1 });
       await pay(w, s.id, 'USD');
-      assert.deepEqual(await owed(), { amount: '0.00', count: 0 });
+      assert.equal(await owed(), undefined);
     }),
   },
   {

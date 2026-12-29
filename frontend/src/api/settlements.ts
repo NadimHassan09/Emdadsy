@@ -162,7 +162,9 @@ export type LeftOutItem = {
   reason: { en: string; ar: string };
 };
 
-export type SettlementTotals = { count: number; codTotal: string; chargesTotal: string; adjustmentsTotal: string; net: string };
+type TotalAmounts = { codTotal: string; chargesTotal: string; adjustmentsTotal: string; net: string };
+/** Admin sign. As on a settlement, the single amounts are null when there is lira: read `parts` (lira first). */
+export type SettlementTotals = { count: number; parts: Array<TotalAmounts & { currency: SettlementCurrency }> } & (TotalAmounts | { [K in keyof TotalAmounts]: null });
 
 export type SettlementsPage = { items: Settlement[]; total: number; page: number; limit: number; totals?: SettlementTotals };
 
@@ -184,15 +186,18 @@ export type EligibleItem = {
   lateCod?: { settlementNumber: string };
 };
 
-type Bucket = { amount: string; count: number };
+/** D-179: one amount per currency, lira first, never added together. The code `SYP` is a row saved before the change. */
+export type CurrencyFigure = { byCurrency: Array<{ currency: SettlementCurrency | 'SYP'; amount: string }> };
+/** `count` counts a settlement with both currencies once. */
+export type CountedFigure = CurrencyFigure & { count: number };
 export type FinanceDashboard = {
-  emdadOwesClients: Bucket;
-  clientsOweEmdad: Bucket;
-  availableUnsettledCod: Bucket;
-  codOnOpenSettlements: Bucket;
-  pendingCod: Bucket;
-  unsettledSubscriptions: { amount: string };
-  openAdjustments: { amount: string };
+  emdadOwesClients: CountedFigure;
+  clientsOweEmdad: CountedFigure;
+  availableUnsettledCod: CountedFigure;
+  codOnOpenSettlements: CountedFigure;
+  pendingCod: CountedFigure;
+  unsettledSubscriptions: CurrencyFigure;
+  openAdjustments: CurrencyFigure;
   carriedForward: null;
   drafts: number;
   issued: number;
@@ -201,10 +206,7 @@ export type FinanceDashboard = {
     number: string;
     status: SettlementStatus;
     company: { id: string; name: string };
-    codTotal: string;
-    chargesTotal: string;
-    adjustmentsTotal: string;
-    adminAmount: string;
+    parts: Array<Pick<SettlementMoney, 'currency' | 'codTotal' | 'chargesTotal' | 'adjustmentsTotal' | 'adminAmount'> & { paid: boolean }>;
   }>;
 };
 
@@ -214,7 +216,7 @@ export const SettlementsApi = {
   features() {
     return api.get<{ settlementsEnabled: boolean }>('/finance/features').then((r) => r.data);
   },
-  list(params: { companyId?: string; status?: SettlementStatus; page?: number; limit?: number }) {
+  list(params: { companyId?: string; status?: SettlementStatus; currency?: 'SYP' | 'USD'; page?: number; limit?: number }) {
     const clean = Object.fromEntries(Object.entries(params).filter(([, v]) => v !== '' && v !== undefined));
     return api.get<SettlementsPage>('/finance/settlements', { params: clean }).then((r) => r.data);
   },

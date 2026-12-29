@@ -1,6 +1,6 @@
 import { moneyText } from '../../../shared/lib/money-text';
 import { omsCommercialStatusLabel } from './oms-commercial-status';
-import type { SettlementEvent, SettlementLine, SettlementPart, SettlementStatus, WhoOwes } from '../api/settlements';
+import type { CurrencyFigure, SettlementEvent, SettlementLine, SettlementPart, SettlementStatus, WhoOwes } from '../api/settlements';
 import { rateText } from './exchange-rate';
 
 /** FIN-0098: what an admin may do on a settlement in each status. */
@@ -30,6 +30,21 @@ export function adminOwesText(adminAmount: string, whoOwes: WhoOwes, isArabic: b
   if (whoOwes === 'even') return isArabic ? 'لا مستحقات' : 'Nothing owed';
   if (whoOwes === 'client_owes_emdad') return isArabic ? `العميل يدين لإمداد بـ ${amount}` : `Client owes Emdad ${amount}`;
   return isArabic ? `إمداد تدين للعميل بـ ${amount}` : `Emdad owes the client ${amount}`;
+}
+
+/** D-179: "2,480 SYP" and "$85.00". An amount of the old code SYP has the note that it was saved before the change. */
+export function figureLines(figure: CurrencyFigure, isArabic: boolean): Array<{ text: string; note: string }> {
+  return figure.byCurrency.map(({ currency, amount }) => ({
+    text: moneyText(amount, currency, isArabic ? 'ar' : 'en'),
+    note: currency === 'SYP' ? (isArabic ? ' (حُفظ قبل التغيير)' : ' (saved before the change)') : '',
+  }));
+}
+
+/** "Paid" or "Open" beside an amount, while both currencies of an issued settlement are paid one by one (D-175). */
+export function partStateText(s: { status: SettlementStatus; parts: unknown[] }, paid: boolean, isArabic: boolean): string | null {
+  if (s.status !== 'issued' || s.parts.length < 2) return null;
+  if (paid) return isArabic ? 'مدفوع' : 'Paid';
+  return isArabic ? 'مفتوح' : 'Open';
 }
 
 export const REASON_MIN = 3;

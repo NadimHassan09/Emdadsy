@@ -12,6 +12,7 @@ import { createDemoOrder, createDemoSet, createDemoShop } from '../../scripts/li
 import { at, refusalOf } from './lira-a-create.cases';
 import type { LiraWorld } from './lira-app';
 import { amounts, build, example, ORDER, saved, service, type Detail } from './lira-b2.cases';
+import { textOf } from './lira-b.cases';
 import { countQueries, setRate, type LiraCase } from './lira-harness';
 
 const part = (s: Detail, currency = 'SYP_NEW') => s.parts.find((p) => p.currency === currency)!;
@@ -259,7 +260,7 @@ export const liraSpecialRateCases: LiraCase[] = [
       await special(w, dollars.id, '131');
       await service(w).issue(w.admin, dollars.id);
       const page = [await portal.get(client, dollars.id), await portal.list(client), await w.prisma.notification.findMany({ where: { companyId: shop.id } })];
-      assert.doesNotMatch(JSON.stringify(page), /rate|131|syp|special/i);
+      assert.doesNotMatch(textOf(page), /rate|131|syp|special/i);
     }),
   },
   {

@@ -1,4 +1,5 @@
 import { api } from './client';
+import type { CountedFigure as Figure } from './settlements';
 
 export type StatusCounts = { total: number; byStatus: Record<string, number> };
 export type DeliveryRates = {
@@ -7,7 +8,6 @@ export type DeliveryRates = {
   successRate: number | null;
   returnRate: number | null;
 };
-type Figure = { amount: string; count: number };
 
 export type BusinessDashboardMoney = {
   carrierUnpaid: { totals: Array<{ currency: string; amount: string; count: number }>; withoutCost: number };
