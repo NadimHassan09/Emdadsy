@@ -1445,7 +1445,7 @@ export const OmsApi = {
       .then((r) => r.data);
   },
 
-  /** FIN-0039 / FIN-0213: USD or SYP (with the admin rate), or only the rate for the carrier's SYP cost. */
+  /** FIN-0039 / FIN-0213: USD or SYP. D-183: a SYP cost needs no rate. */
   adjustCarrierCost(
     id: string,
     input: {

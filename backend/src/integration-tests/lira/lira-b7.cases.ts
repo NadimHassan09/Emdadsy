@@ -46,7 +46,7 @@ async function paidAt140(w: LiraWorld, typed?: string) {
 }
 
 /** An order that was paid with its fees only, as a returned order, and delivered later. */
-async function paidAsReturned(w: LiraWorld) {
+export async function paidAsReturned(w: LiraWorld) {
   const shop = await createDemoShop(w.prisma);
   const order = await createDemoOrder(w.prisma, { ...ORDER, companyId: shop.id });
   const now = new Date();

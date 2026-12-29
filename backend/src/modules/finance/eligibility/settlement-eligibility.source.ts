@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
-import { orderCarrierCost } from '../../../common/finance/carrier-cost';
+import { carrierCostParts, type CarrierCostParts } from '../../../common/finance/carrier-cost';
 import { totalText } from '../../../common/money/currency-totals';
 import { roundMoney, toDecimal } from '../../../common/money/money';
 import { codFeeInLira, type OrderCurrency } from '../../../common/money/order-currency';
@@ -114,7 +114,7 @@ export class Milestone9EligibilitySource implements EligibilitySource {
   private async all(companyId: string, period: SettlementPeriod, db: Db): Promise<SettlementItem[]> {
     const items = await this.eligibility.listEligibleItems(companyId, period.from ?? null, period.to ?? null, db);
     const carrierCosts = await this.carrierCosts(db, items);
-    const out = await withLateCod(db, companyId, items.map((i) => settlementItem(i, carrierCosts.get(i.sourceId) ?? null)));
+    const out = await withLateCod(db, companyId, items.map((i) => settlementItem(i, carrierCosts.get(i.sourceId) ?? NO_COST)));
 
     for (const c of await subscriptionItems(db as Prisma.TransactionClient, companyId)) {
       if (!inPeriod(c.startsAt, period.from ?? null, period.to ?? null)) continue;
@@ -133,14 +133,14 @@ export class Milestone9EligibilitySource implements EligibilitySource {
     return out;
   }
 
-  /** USD carrier cost (all shipments, D-138) of each OMS / outbound item's outbound order. */
-  private async carrierCosts(db: Db, items: EligibleItem[]): Promise<Map<string, string | null>> {
+  /** Carrier cost (all shipments, D-138) of each OMS / outbound item's outbound order. D-183: its lira stays lira here. */
+  private async carrierCosts(db: Db, items: EligibleItem[]): Promise<Map<string, CarrierCostParts>> {
     const outboundOf = new Map<string, string>();
     for (const i of items) {
       const outboundId = i.kind === 'oms' ? i.outboundOrderId : i.kind === 'outbound' ? i.sourceId : null;
       if (outboundId) outboundOf.set(outboundId, i.sourceId);
     }
-    const out = new Map<string, string | null>();
+    const out = new Map<string, CarrierCostParts>();
     if (!outboundOf.size) return out;
     const shipments = await db.carrierShipment.findMany({
       where: { outboundOrderId: { in: [...outboundOf.keys()] } },
@@ -148,20 +148,22 @@ export class Milestone9EligibilitySource implements EligibilitySource {
     });
     for (const [outboundId, sourceId] of outboundOf) {
       // D-138 (A2.1): every shipment of the order counts, active and superseded (a re-shipped order
-      // paid each carrier). Each is converted at its own rate; USD and SYP are never added raw.
+      // paid each carrier). USD and SYP are never added raw.
       const all = shipments.filter((s) => s.outboundOrderId === outboundId);
-      out.set(sourceId, all.length ? orderCarrierCost(all).usd : null);
+      out.set(sourceId, carrierCostParts(all));
     }
     return out;
   }
 }
+
+const NO_COST: CarrierCostParts = { usd: null, lira: null };
 
 /** The COD fee in the currency of the COD: whole lira, or dollars with 2 decimals (half-up, D-030 (3)). */
 const codFeeOf = (currency: OrderCurrency, cod: string, percent: string): string =>
   totalText(currency === 'SYP_NEW' ? codFeeInLira(cod, percent) : roundMoney(toDecimal(cod).mul(percent).div(100)), currency);
 
 /** The settlement item of an eligible order, at its fixed amounts. */
-export function settlementItem(i: EligibleItem, carrierCost: string | null): SettlementItem {
+export function settlementItem(i: EligibleItem, carrierCost: CarrierCostParts): SettlementItem {
   const codFee = i.cod && i.price ? codFeeOf(i.currency, i.cod.currentAmount, i.price.codFeePercent) : undefined;
   const occurredAt = i.eligibleAt ?? i.leftWarehouseAt ?? i.price?.fixedAt ?? new Date(0);
   return {
@@ -177,7 +179,8 @@ export function settlementItem(i: EligibleItem, carrierCost: string | null): Set
     ...(i.price ? { fulfillmentFee: i.price.fulfillmentFee } : {}),
     ...(i.kind !== 'inbound' && i.shippingFee !== null ? { shippingFee: i.shippingFee } : {}),
     ...(codFee !== undefined ? { codFee } : {}),
-    carrierCost: i.kind === 'inbound' ? null : carrierCost,
+    carrierCost: i.kind === 'inbound' ? null : carrierCost.usd,
+    ...(i.kind !== 'inbound' && carrierCost.lira !== null ? { carrierCostLira: carrierCost.lira } : {}),
     ruleSnapshot: {
       eligibility: i.basis,
       eligibleAt: i.eligibleAt?.toISOString() ?? null,

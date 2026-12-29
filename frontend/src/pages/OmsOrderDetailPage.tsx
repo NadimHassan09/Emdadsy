@@ -28,7 +28,7 @@ import { CodAmountModal } from '../components/oms/CodAmountEditor';
 import { ZeroCodModal } from '../components/oms/ZeroCodModal';
 import { canAccessPath, canSeeCodAmount, canSeeMoney, isFixedReadOnlyRole, isReadOnlyRole } from '../lib/rbac';
 import { OmsCarrierCostModal } from '../components/oms/OmsCarrierCostModal';
-import { carrierCostLine, marginText } from '../lib/shipping-fee-rates';
+import { carrierCostLine, carrierCurrencyText, marginLine } from '../lib/shipping-fee-rates';
 import { CancelShipmentModal } from '../components/oms/CancelShipmentModal';
 import { DeleteOrderPermanentlyModal } from '../components/oms/DeleteOrderPermanentlyModal';
 import { QK } from '../constants/query-keys';
@@ -910,7 +910,7 @@ export function OmsOrderDetailPage() {
                       <div className="flex items-center justify-end gap-2">
                         {/* FIN-0035 / FIN-0213 / FIN-0037: the effective cost (manual wins); missing is shown, never 0. */}
                         <span className={order.carrierCost?.originalAmount == null || order.carrierCost?.missing === 'no_currency' ? 'font-semibold text-amber-700' : ''}>
-                          {carrierCostLine(order.carrierCost, 'en')}
+                          {carrierCostLine(order.carrierCost, isArabicUi() ? 'ar' : 'en')}
                         </span>
                         {canSeeCarrierHistory ? (
                           <button
@@ -928,20 +928,9 @@ export function OmsOrderDetailPage() {
                   <Field
                     label={tr('Shipping margin', 'هامش الشحن')}
                     value={
-                      order.shippingMargin?.margin != null ? (
-                        <span className={order.shippingMargin.loss ? 'font-semibold text-red-700' : 'font-semibold'}>
-                          {marginText(order.shippingMargin, 'en')}
-                        </span>
-                      ) : (
-                        <span className="text-text-muted">
-                          {order.carrierCost?.missing === 'no_rate'
-                            ? tr(
-                                'Enter the exchange rate (Edit on the carrier cost) to see the margin in USD',
-                                'أدخل سعر الصرف (تعديل تكلفة الشحن) لرؤية الهامش بالدولار',
-                              )
-                            : tr('No carrier cost yet', 'لا توجد تكلفة شحن بعد')}
-                        </span>
-                      )
+                      <span className={order.shippingMargin?.margin == null ? 'text-text-muted' : order.shippingMargin.loss ? 'font-semibold text-red-700' : 'font-semibold'}>
+                        {marginLine(order.shippingMargin, order.carrierCost, isArabicUi() ? 'ar' : 'en')}
+                      </span>
                     }
                   />
                 ) : null}
@@ -980,7 +969,7 @@ export function OmsOrderDetailPage() {
                   {carrierCostQuery.data?.shipments.map((shipment) => (
                     <div key={shipment.id} className="rounded-lg border border-border-subtle p-3 text-sm">
                       <div className="text-text-body">
-                        {shipment.providerCode}: {shipment.actualCost ? `${shipment.actualCost} ${shipment.actualCostCurrency ?? ''}` : tr('Pending', 'قيد الانتظار')}
+                        {shipment.providerCode}: {shipment.actualCost ? `${shipment.actualCost} ${carrierCurrencyText(shipment.actualCostCurrency, isArabicUi() ? 'ar' : 'en')}` : tr('Pending', 'قيد الانتظار')}
                       </div>
                       {shipment.history.length === 0 ? (
                         <p className="mt-1 text-text-muted">{tr('No verified cost changes yet.', 'لا توجد تغييرات تكلفة موثقة بعد.')}</p>
@@ -988,8 +977,8 @@ export function OmsOrderDetailPage() {
                         <ul className="mt-2 space-y-1 text-text-muted">
                           {shipment.history.map((change) => (
                             <li key={change.id}>
-                              {change.previousAmount ?? '—'} {change.previousCurrency ?? ''} → {change.amount}{' '}
-                              {change.currency ?? ''} · {change.source}
+                              {change.previousAmount ?? '—'} {carrierCurrencyText(change.previousCurrency, isArabicUi() ? 'ar' : 'en')} → {change.amount}{' '}
+                              {carrierCurrencyText(change.currency, isArabicUi() ? 'ar' : 'en')} · {change.source}
                               {change.eventAt ? ` · ${new Date(change.eventAt).toLocaleString()}` : ''}
                             </li>
                           ))}

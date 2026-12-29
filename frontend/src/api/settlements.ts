@@ -151,7 +151,12 @@ export type SettlementDetail = SettlementRow & {
   rate?: SettlementRate | null;
   /** D-174: what a draft can use. Null when it has no SYP orders and no special rate. */
   rateChoice?: { special: string | null; global: string | null } | null;
+  /** Only for a super admin, and only with SYP orders. */
+  profit?: SettlementProfit | null;
 };
+
+/** D-183: what shipping earned, in dollars, for both currencies together. */
+export type SettlementProfit = { feeUsd: string; costUsd: string; profitUsd: string; ordersWithoutCost: number };
 
 /** Why an order is left out: no plan rule (D-111), no exchange rate (D-172), or saved with the old code SYP (D-171). */
 export type LeftOutItem = {

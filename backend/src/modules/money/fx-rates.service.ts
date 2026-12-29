@@ -6,6 +6,7 @@ import { AuthPrincipal } from '../../common/auth/current-user.types';
 import { activeNewSypPerUsd } from '../../common/money/money-settings';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { isBigChange, parseTypedRate } from './rate-rules';
+import { closeCostsWithoutRate } from '../shipping/carrier-cost.store';
 
 export type RateSource = 'manual' | 'cbs_bulletin' | 'api';
 export type RateMode = 'manual' | 'api';
@@ -133,6 +134,7 @@ export class FxRatesService {
     const manualRate = row.newSypPerUsd.times(OLD_PER_NEW);
     const written = { mode: 'manual', manualRate, updatedByUserId: user?.id ?? null, lastError: null };
     await tx.shippingFxSettings.upsert({ where: ROW, create: { ...ROW, ...written }, update: written });
+    await closeCostsWithoutRate(tx, user?.id ?? null);
     await this.log(tx, user, 'exchange_rate_changed', { newSypPerUsd: before?.toString() ?? null }, {
       newSypPerUsd: row.newSypPerUsd.toString(),
       source: row.source,

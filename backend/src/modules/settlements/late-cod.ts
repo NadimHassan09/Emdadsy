@@ -72,6 +72,7 @@ export async function withLateCod(db: Db, companyId: string, items: EligibleItem
       fulfillmentFee: 0,
       shippingFee: 0,
       carrierCost: null,
+      carrierCostLira: undefined,
       ruleSnapshot: { ...item.ruleSnapshot, flags: corrected ? [...flags, COD_CORRECTED_BEFORE] : flags },
       lateCod: { paidLineId: line.id, settlementNumber: line.settlement.number },
     };

@@ -45,7 +45,8 @@ export async function runLiraSuite(title: string, all: LiraCase[], after?: () =>
   if (!LOCAL_HOSTS.includes(host)) throw new Error(`Refusing to run ${title} against ${host}.`);
   const prisma = new PrismaClient({ log: [{ emit: 'event', level: 'query' }] });
   let queries = 0;
-  prisma.$on('query', () => (queries += 1));
+  // Prisma now and then tests a pooled connection with a bare `SELECT 1` before it uses it: not a query of the program.
+  prisma.$on('query', (e) => { if (e.query !== 'SELECT 1') queries += 1; });
   const saved = await prisma.moneySettings.findUniqueOrThrow({ where: { id: 'default' } });
   const savedRate = await prisma.shippingFxSettings.findUnique({ where: { id: 'default' } });
   let failed = 0;

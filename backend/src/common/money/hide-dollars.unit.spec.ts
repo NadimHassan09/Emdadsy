@@ -26,6 +26,15 @@ describe('hideDollars', () => {
     expect(hideDollars([usd, lira()])[0]).toEqual(usd);
   });
 
+  it('D-183: a new carrier cost in the history and in the audit log; the amount of a COD stays', () => {
+    const event = { orderId: A, originalAmount: '490', originalCurrency: 'SYP_NEW', newCarrierCostUsd: '3.5', fxRate: '140', reason: 'it was 490' };
+    expect(hideDollars(event, true)).toEqual({ ...event, originalAmount: null, newCarrierCostUsd: null, fxRate: null, reason: null });
+    const audit = { shipmentId: A, carrierAmount: '280', manualAmount: '490', usd: '3.5', fxRate: null };
+    expect(hideDollars(audit, true)).toEqual({ shipmentId: A, carrierAmount: null, manualAmount: null, usd: null, fxRate: null });
+    expect(hideDollars({ codFee: '30', originalAmount: '3000' }, true)).toEqual({ codFee: '30', originalAmount: '3000' });
+    expect(hideDollars(event, false)).toEqual(event);
+  });
+
   it('a list of costs becomes empty, so a page that goes through it still works', () => {
     const row = { orderCurrency: 'SYP_NEW', currency: 'USD', shippingCost: '3', recentCostChanges: [{ amount: '3' }], providerCode: 'X' };
     expect(hideDollars(row)).toEqual({ orderCurrency: 'SYP_NEW', currency: 'USD', shippingCost: null, recentCostChanges: [], providerCode: 'X', shippingCostHidden: true });

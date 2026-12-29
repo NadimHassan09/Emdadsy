@@ -45,7 +45,7 @@ describe('owner dashboard calculations', () => {
     expect(r).toEqual({
       totals: [
         { currency: 'USD', amount: '5.00', count: 2 },
-        { currency: 'SYP', amount: '5.00', count: 1 },
+        { currency: 'SYP_NEW', amount: '5.00', count: 1 },
       ],
       withoutCost: 1,
     });

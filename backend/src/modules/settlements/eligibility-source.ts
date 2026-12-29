@@ -43,7 +43,9 @@ export type EligibleItem = EligibleItemRef & {
   shippingFee?: string | number;
   codFee?: string | number;
   subscriptionFee?: string | number;
+  /** In dollars. D-183: `carrierCostLira` comes on top, at the rate of the settlement; it never leaves the server. */
   carrierCost?: string | number | null;
+  carrierCostLira?: string;
   /** The billing rule that produced the amounts (FIN-0092, R-062). */
   ruleSnapshot: Record<string, unknown>;
   /** D-170: the order was paid as a returned order; the item is its COD and COD fee only (`late-cod.ts`). */

@@ -7,6 +7,7 @@ import { assertFinanceLevel } from '../../common/auth/finance-level.guard';
 import { CompanyAccessService } from '../../common/company-access/company-access.service';
 import { InvalidStateException } from '../../common/errors/domain-exceptions';
 import { chosenPdfLayout, savedPdfLayout, type SettlementPdfLayout } from './settlement-pdf-layout';
+import { costInUsd, lineProfitUsd } from '../../common/finance/carrier-cost';
 import { FINANCE_AUDIT_ACTIONS, FinanceAuditAction, recordFinanceAudit } from '../../common/finance/finance-audit';
 import { assertSettlementsEnabled } from '../../common/finance/go-live-switch';
 import { roundMoney, toDecimal } from '../../common/money/money';
@@ -65,7 +66,7 @@ import {
   type LineCount,
   type PaidDates,
 } from './settlement-parts';
-import { buildStatement, statementParts } from './settlement-statement';
+import { buildStatement, statementParts, settlementProfit } from './settlement-statement';
 import { loadLineDetails } from './settlement-line-details';
 import { isLateCodLine, lateCodReason } from './late-cod';
 import { recomputeSettlementTotals, syncOrderEditCorrections } from './order-edit-money';
@@ -206,7 +207,7 @@ export class SettlementsService {
     const liraLines = s.lines.filter((l) => !l.removedAt && lineCurrency(l) === 'SYP_NEW');
     // Milestone 11 (FIN-0125..FIN-0127): the statement views, reconciling to the same net. D-171: one per currency.
     const statementOf = (currency: OrderCurrency) =>
-      buildStatement(s.lines.filter((l) => lineCurrency(l) === currency), 'admin', details, currency);
+      buildStatement(s.lines.filter((l) => lineCurrency(l) === currency), 'admin', details, currency, dollarsAt);
     return {
       ...view,
       rate: lineCount.SYP_NEW > 0 ? rateView(s, rateNow) : null,
@@ -217,6 +218,7 @@ export class SettlementsService {
         statement: statementOf(p.currency),
       })),
       company: s.company,
+      profit: dollarsAt && liraLines.length ? settlementProfit(s.lines, dollarsAt) : null,
       lines: s.lines.map((l) => adminLineView(l, dollarsAt)),
       events: await withRateAuthors(tx, s.events),
       statement: view.net === null ? null : statementOf('USD'),
@@ -303,7 +305,7 @@ export class SettlementsService {
       return buildSettlementExport(
         format,
         { ...s, companyName: s.company.name },
-        statementParts(s, s.lines, 'admin', await loadLineDetails(tx, s.lines)),
+        statementParts(s, s.lines, 'admin', await loadLineDetails(tx, s.lines), canSeeDollars(user) ? s.newSypPerUsd : null),
         canSeeDollars(user),
       );
     });
@@ -369,9 +371,9 @@ export class SettlementsService {
     if (!s) throw new NotFoundException('Settlement not found.');
     this.companyAccess.validateResourceOwnership(user, s);
     const items = await this.source.list(s.companyId, eligibilityPeriod(s), this.prisma);
-    if (!items.some(isLira)) return items;
+    if (!items.some((i) => isLira(i) || i.carrierCostLira)) return items;
     const { newSypPerUsd } = rateInUse(s, await activeNewSypPerUsd(this.prisma));
-    return items.filter((i) => newSypPerUsd || !isLira(i)).map((i) => (isLira(i) ? withLiraFees(i, newSypPerUsd) : i));
+    return items.filter((i) => newSypPerUsd || !isLira(i)).map((i) => withCostInDollars(isLira(i) ? withLiraFees(i, newSypPerUsd) : i, newSypPerUsd));
   }
 
   /** D-111, D-171: orders left out of this settlement's eligible items, with the reason. */
@@ -476,7 +478,8 @@ export class SettlementsService {
       const now = await this.resolveAll(s.companyId, refs, tx);
       const lira = [...now.values()].some((i) => i && isLira(i));
       if (lira) assertTakesLira(s);
-      const newSypPerUsd = lira ? rateInUse(s, await liveRate(tx, s)).newSypPerUsd : null;
+      const cost = [...now.values()].some((i) => i?.carrierCostLira);
+      const newSypPerUsd = lira || cost ? rateInUse(s, await liveRate(tx, s)).newSypPerUsd : null;
       for (const ref of refs) {
         const item = now.get(refKey(ref)) ?? null;
         if (!item || item.companyId !== s.companyId) {
@@ -488,7 +491,7 @@ export class SettlementsService {
       }
       await this.event(tx, s, user, SETTLEMENT_ACTIONS.LINES_ADDED, why, { lineIds: added, refs });
       // One rate for the whole draft: the lines that were here are counted again when it moved.
-      if (newSypPerUsd && !s.newSypPerUsd?.eq(newSypPerUsd)) await this.reviewSources(tx, s, user);
+      if (lira && newSypPerUsd && !s.newSypPerUsd?.eq(newSypPerUsd)) await this.reviewSources(tx, s, user);
     });
   }
 
@@ -792,7 +795,8 @@ export class SettlementsService {
       const item = await this.currentItem(tx, s.companyId, line);
       if (!item.ok) throw new InvalidStateException(`${item.problem}. Remove the line instead.`);
       const before = lineMoney(line);
-      const a = this.amountsFor(item.item, s.newSypPerUsd, line);
+      const rate = s.newSypPerUsd ?? (item.item.carrierCostLira ? rateInUse(s, await liveRate(tx, s)).newSypPerUsd : null);
+      const a = this.amountsFor(item.item, rate, line);
       await tx.settlementLine.update({
         where: { id: line.id },
         data: { ...a.data, sourceChangedAt: null, sourceChange: null },
@@ -1079,7 +1083,7 @@ export class SettlementsService {
     keep?: TypedAmounts,
   ) {
     const own = lineMoneyFor(item, newSypPerUsd);
-    const v = itemAmountsWithOverrides({ ...own, carrierCost: item.carrierCost }, keep);
+    const v = itemAmountsWithOverrides({ ...own, carrierCost: itemCostInUsd(item, newSypPerUsd) }, keep);
     const a = lineAmounts(v);
     const priceOf = (f: 'shippingFee' | 'fulfillmentFee' | 'subscriptionFee') => (keep && isTyped(keep, f) ? null : own[`${f}Usd`]);
     return {
@@ -1251,6 +1255,9 @@ export class SettlementsService {
       lines.flatMap((l) => itemRefOf(l) ?? []),
       tx,
     );
+    // D-183: a dollar order whose carrier asks lira needs a rate too; it moves no amount of the client.
+    const costRate =
+      rate ?? (s.status === 'draft' && [...resolved.values()].some((i) => i?.carrierCostLira) ? rateInUse(s, globalRate ?? (await activeNewSypPerUsd(tx))).newSypPerUsd : null);
     for (const line of lines) {
       const now = await this.currentItem(tx, s.companyId, line, resolved);
       if (!now.ok) {
@@ -1261,14 +1268,18 @@ export class SettlementsService {
         continue;
       }
       if (isLira(line) && !rate) continue;
-      const next = this.amountsFor(now.item, rate, line);
+      const next = this.amountsFor(now.item, costRate, line);
+      // Without a rate a lira cost cannot be counted again: the one that is there stays.
+      if (now.item.carrierCostLira && !costRate) next.data.carrierCost = line.carrierCost;
       const differs = (money: object) => JSON.stringify(money) !== JSON.stringify(lineMoney(line));
       if (!differs(next.money)) {
         // D-170: a line that took the COD amount before D-170 did not take the COD itself.
         const link = !line.codRecordId && now.item.codRecordId ? { codRecordId: now.item.codRecordId } : null;
         const usd = newDollarPrices(line, next.data);
-        if (line.sourceChangedAt || link || usd) {
-          await tx.settlementLine.update({ where: { id: line.id }, data: { sourceChangedAt: null, sourceChange: null, ...link, ...usd } });
+        // D-183: a draft follows the carrier's cost; after issuing it stays, so the profit stays too.
+        const cost = s.status === 'draft' && line.carrierCost?.toFixed(2) !== next.data.carrierCost?.toFixed(2) ? { carrierCost: next.data.carrierCost } : null;
+        if (line.sourceChangedAt || link || usd || cost) {
+          await tx.settlementLine.update({ where: { id: line.id }, data: { sourceChangedAt: null, sourceChange: null, ...link, ...usd, ...cost } });
         }
         continue;
       }
@@ -1403,6 +1414,15 @@ function withLiraFees(item: EligibleItem, newSypPerUsd: Prisma.Decimal | null): 
   return { ...item, ...fee('shippingFee'), ...fee('fulfillmentFee'), ...fee('subscriptionFee') };
 }
 
+const itemCostInUsd = (i: EligibleItem, newSypPerUsd: Prisma.Decimal | null) =>
+  costInUsd({ usd: i.carrierCost == null ? null : String(i.carrierCost), lira: i.carrierCostLira ?? null }, newSypPerUsd);
+
+/** The item as people read it: one carrier cost, in dollars. */
+function withCostInDollars(item: EligibleItem, newSypPerUsd: Prisma.Decimal | null): EligibleItem {
+  const { carrierCostLira: _l, ...rest } = item;
+  return { ...rest, carrierCost: itemCostInUsd(item, newSypPerUsd) };
+}
+
 const leftOutWithoutRate = (i: EligibleItem): LeftOutItem => ({
   sourceType: i.sourceType,
   sourceId: i.sourceId,
@@ -1490,8 +1510,8 @@ export function adminLineView(l: SettlementLine, dollarsAt: Prisma.Decimal | nul
     subscriptionFee: l.subscriptionFee.toFixed(2),
     adjustment: l.adjustment.toFixed(2),
     carrierCost: l.carrierCost?.toFixed(2) ?? null,
-    // The carrier cost is in dollars, so a lira line has no margin yet.
-    margin: l.carrierCost == null || lineCurrency(l) !== 'USD' ? null : l.shippingFee.minus(l.carrierCost).toFixed(2),
+    // D-183: in dollars; on a lira line only for a person who may read dollars.
+    margin: lineProfitUsd(l, dollarsAt)?.marginUsd ?? null,
     net: l.net.toFixed(2),
     lineType: l.lineType as SettlementLineType,
   };

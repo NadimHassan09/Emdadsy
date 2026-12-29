@@ -29,6 +29,7 @@ import {
   UpdateShippingFeeSettingsDto,
   UpsertShippingFeeGroupDto,
 } from './dto/shipping-fee.dto';
+import { orderCostRate } from './carrier-cost.store';
 
 type Db = PrismaService | Prisma.TransactionClient;
 
@@ -448,6 +449,7 @@ export class ShippingFeeService {
       where: { id: omsOrderId },
       select: {
         id: true,
+        outboundOrderId: true,
         shippingFee: true,
         currency: true,
         clientShippingRateAppliedAt: true,
@@ -487,6 +489,7 @@ export class ShippingFeeService {
       },
     });
     if (!order) throw new NotFoundException('Order not found.');
+    const costRate = await orderCostRate(this.prisma, [order.id, order.outboundOrderId], order.outboundOrder?.carrierShipments ?? []);
     return {
       orderCurrency: order.currency,
       clientShippingRate: order.shippingFee?.toString() ?? null,
@@ -502,7 +505,7 @@ export class ShippingFeeService {
         order.outboundOrder?.shippingQuotedCurrency ?? null,
       ),
       // D-138 (A2.1): the order's carrier cost is the sum of all its shipments (active and superseded).
-      total: orderCarrierCostTotals(order.outboundOrder?.carrierShipments ?? []),
+      total: orderCarrierCostTotals(order.outboundOrder?.carrierShipments ?? [], costRate),
       shipments: (order.outboundOrder?.carrierShipments ?? []).map((shipment) => ({
         id: shipment.id,
         providerCode: shipment.providerCode,
@@ -515,7 +518,7 @@ export class ShippingFeeService {
         quoteCurrency: shipment.quotedCurrency ?? null,
         awb: shipment.externalAwb,
         // FIN-0035 / FIN-0213: the one effective cost (USD), with the original and the admin rate.
-        effective: effectiveCarrierCost(shipment),
+        effective: effectiveCarrierCost(shipment, costRate),
         manualReason: shipment.manualCostReason,
         manualAt: shipment.manualCostAt,
         history: shipment.costChanges.map((change) => ({

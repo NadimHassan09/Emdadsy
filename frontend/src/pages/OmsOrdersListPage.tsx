@@ -2394,7 +2394,7 @@ export function OmsOrdersListPage() {
           </p>
           <p className="text-xs text-text-muted">
             {isArabic
-              ? 'ملاحظة: الشركات التي لا تدعم الإلغاء البرمجي (مثل بابل أو سينا) ستبقى شحناتها كما هي ولن تُحرر الطلبات.'
+              ? 'ملاحظة: الشركات التي لا تدعم الإلغاء البرمجي (مثل بابل) ستبقى شحناتها كما هي ولن تُحرر الطلبات.'
               : 'Note: Carriers without API cancellation support will remain unchanged and their orders will not be released.'}
           </p>
         </div>

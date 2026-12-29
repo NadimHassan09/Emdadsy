@@ -112,7 +112,13 @@ export type CarrierCostView = {
   fxRate: string | null;
   fxRateDate: string | null;
   missing: 'no_cost' | 'no_rate' | 'no_shipment' | 'no_currency' | null;
+  /** D-183: the dollars are at today's rate; the settlement may use another one. */
+  estimated?: boolean;
 };
+
+/** D-183: both codes of a carrier mean the same lira; people read SYP. */
+export const carrierCurrencyText = (code: string | null | undefined, lang: Lang): string =>
+  code === 'SYP' || code === 'SYP_NEW' ? (lang === 'ar' ? 'ل.س' : 'SYP') : (code ?? '');
 
 export function carrierCostLine(c: CarrierCostView | null | undefined, lang: Lang): string {
   const ar = lang === 'ar';
@@ -124,9 +130,11 @@ export function carrierCostLine(c: CarrierCostView | null | undefined, lang: Lan
   // Owner rule 2026-12-12 (all carriers): the fee in the currency the carrier charges; the USD value is
   // only added when a rate is known (the margin needs it, the fee does not).
   if (c.originalCurrency && c.originalCurrency !== 'USD') {
-    const own = `${c.originalAmount} ${c.originalCurrency} · ${source}`;
+    const own = `${c.originalAmount} ${carrierCurrencyText(c.originalCurrency, lang)} · ${source}`;
     if (c.usd == null) return own;
-    return `${own} ($${c.usd} ${ar ? 'بسعر' : 'at'} ${c.fxRate} ${ar ? 'للدولار' : 'per USD'}, ${c.fxRateDate})`;
+    const estimate = c.estimated ? (ar ? 'تقديري: ' : 'estimate: ') : '';
+    const date = c.fxRateDate ? `, ${c.fxRateDate}` : '';
+    return `${own} (${estimate}$${c.usd} ${ar ? 'بسعر' : 'at'} ${c.fxRate} ${ar ? 'للدولار' : 'per USD'}${date})`;
   }
   return `$${c.usd} · ${source}`;
 }
@@ -149,6 +157,14 @@ export function marginText(m: { margin: string | number | null; loss: boolean },
   const n = Number(m.margin);
   const money = `${n < 0 ? '-' : ''}$${Math.abs(n).toFixed(2)}`;
   return m.loss ? `${money} · ${lang === 'ar' ? 'خسارة' : 'loss'}` : money;
+}
+
+/** The shipping margin of an order as its page says it. D-183: an estimate until the settlement fixes the rate. */
+export function marginLine(m: { margin: string | number | null; loss: boolean } | null | undefined, cost: CarrierCostView | null | undefined, lang: Lang): string {
+  const ar = lang === 'ar';
+  if (m?.margin != null) return cost?.estimated ? `${marginText(m, lang)} · ${ar ? 'تقديري' : 'estimate'}` : marginText(m, lang);
+  if (cost?.missing === 'no_rate') return ar ? 'غير معروف بعد: لا يوجد سعر صرف' : 'Not known yet: there is no exchange rate';
+  return ar ? 'لا توجد تكلفة شحن بعد' : 'No carrier cost yet';
 }
 
 /** FIN-0039: a shipping fee change needs a reason of at least 3 characters (as the backend). */

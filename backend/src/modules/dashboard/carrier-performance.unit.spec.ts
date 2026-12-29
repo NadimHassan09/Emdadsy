@@ -85,7 +85,7 @@ describe('carrierPerformance', () => {
     expect(rows[0].carrierCost).toEqual({
       averages: [
         { currency: 'USD', average: '3.00', count: 2 },
-        { currency: 'SYP', average: '500.00', count: 1 },
+        { currency: 'SYP_NEW', average: '500.00', count: 1 },
       ],
       withoutCost: 1,
     });

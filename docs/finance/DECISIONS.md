@@ -2525,3 +2525,29 @@ The decisions of the order side (rate, switch, order entry, COD, carriers) come 
 - No migration.
 - Tests: `hide-dollars`, `lira-dollars-hidden`, `test:integration:lira-b` (B12; one case opens every staff route as four roles, and
   fails on a money name that nobody has classified).
+
+## D-183 Carrier cost and profit in dollars at the settlement's rate (member B 2026-12-29)
+- Status: approved by the owner as task B13 of the lira plan.
+- Problem: profit is the shipping fee minus the carrier's cost. 350 SYP minus $2.00 would read as a profit of 348, and the loss
+  warning would never fire. A cost in SYP needed a rate typed by hand for each shipment, so nearly every cost was missing.
+- Decision:
+  1. Profit on shipping is counted in dollars, for both parts of a settlement. It is the one total that joins the currencies.
+  2. The fee is the dollar price of the order. A fee typed in SYP on the settlement is divided by the settlement's rate.
+  3. `SYP` and `SYP_NEW` of a carrier are the same new lira, from every carrier. New costs are saved as `SYP_NEW`, so the same price
+     in the other code is not a change. A cost without a currency stays missing; it is never guessed.
+  4. A cost in SYP is divided by the settlement's rate. Before a settlement: by the rate of its draft, else today's, marked as an
+     estimate. An estimate is never saved, not in the history either. A rate typed by an admin on one cost still wins, and goes
+     away when a new cost is entered without one.
+  5. A draft follows the carrier's cost. Issuing fixes cost and profit: a later rate or a later cost changes neither.
+  6. A dollar order with a cost in SYP uses the rate in use when it is issued. A settlement in dollars alone still stores no rate,
+     so the page of such an order keeps showing today's estimate while its settlement line has the fixed cost.
+  7. No rate at all: the cost stays in SYP and the profit is "not known yet". Setting a rate closes the "Needs attention" rows that
+     only waited for one.
+  8. A settlement with SYP shows a super admin one box: fees, carrier cost, profit, and how many orders have no cost yet and are not
+     counted. Other staff get neither the box, nor cost, margin or loss warning of a SYP line, also not in the history, the audit
+     log or the file (D-182).
+- To know: a cost of 22,000 SYP that was really old lira reads as $157.14 at 140. Nothing divides it by 100; the loss warning shows it.
+- To know: the order that was paid as returned and delivered later (D-170) has no carrier cost on its second line, so its cost is
+  counted once and a second delivery attempt is in no settlement's profit. It never touches the money of the shop.
+- Not changed: settlements already issued, the business dashboard, the reports and the assistant (task B14). No migration.
+- Tests: `carrier-cost`, `carrier-cost.update`, `hide-dollars`, `lira-carrier-cost`, `test:integration:lira-b` (B13).

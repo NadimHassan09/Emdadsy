@@ -306,7 +306,7 @@ function StatementTableRow({
             className={`${cell} ${flagged(c) ? 'font-semibold text-amber-800 dark:text-amber-300' : ''}`}
             data-testid={c === 'net' ? 'settlement-line-net' : undefined}
           >
-            {v == null ? '—' : c === 'carrierCost' && currency !== 'USD' ? moneyText(String(v), 'USD', 'en') : amountText(String(v), currency, isArabic)}
+            {v == null ? '—' : (c === 'carrierCost' || c === 'margin') && currency !== 'USD' ? moneyText(String(v), 'USD', 'en') : amountText(String(v), currency, isArabic)}
             <InDollars amount={dollars?.[FEE_OF_COLUMN[c]]} />
           </td>
         );

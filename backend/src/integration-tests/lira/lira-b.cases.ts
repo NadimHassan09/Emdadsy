@@ -115,7 +115,7 @@ export const liraPartsCases: LiraCase[] = [
       const { omsOrderId } = await createDemoOrder(w.prisma, { currency: 'SYP_NEW', cod: '3050', shippingUsd: '2.50', packingUsd: '1.00', codFeePercent: '1' });
       const { companyId } = await w.prisma.omsOrder.findUniqueOrThrow({ where: { id: omsOrderId } });
       const [eligible] = await eligibility(w).listEligibleItems(companyId);
-      const item = settlementItem(eligible, null);
+      const item = settlementItem(eligible, { usd: null, lira: null });
       assert.deepEqual([item.currency, item.codAmount, item.codFee, item.shippingFee, item.fulfillmentFee], ['SYP_NEW', '3050', '31', '2.50', '1.00']);
     }),
   },

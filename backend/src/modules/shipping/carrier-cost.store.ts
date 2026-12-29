@@ -2,10 +2,13 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { CarrierShipmentStatus, Prisma } from '@prisma/client';
 
 import { AuthPrincipal } from '../../common/auth/current-user.types';
-import { EffectiveCarrierCost, effectiveCarrierCost, isUsd, orderCarrierCost } from '../../common/finance/carrier-cost';
+import { CarrierCostRow, CostRate, EffectiveCarrierCost, effectiveCarrierCost, isUsd, orderCarrierCost } from '../../common/finance/carrier-cost';
 import { FINANCE_AUDIT_ACTIONS, recordFinanceAudit } from '../../common/finance/finance-audit';
+import { activeNewSypPerUsd } from '../../common/money/money-settings';
 import { flagMissingValue, resolveOpenMissingValue } from '../finance/missing-values/missing-values.service';
+import { rateInUse } from '../settlements/settlement-lira';
 import { decideCarrierCostUpdate, planInitialCarrierFee } from './carrier-cost.update';
+import { carrierPriceCurrency } from './carrier-currency';
 import { pickActiveCarrierShipment } from './shipping-lifecycle.util';
 
 /**
@@ -49,9 +52,43 @@ export type CarrierCostEvent = {
   costSource?: string | null;
 };
 
+/** Only a lira cost without a rate of its own needs one, so nothing is read for any other. */
+const waitsForRate = (rows: CarrierCostRow[]) => rows.some((r) => effectiveCarrierCost(r).missing === 'no_rate');
+
+/** D-183: today's rate, for a cost that is on no settlement. */
+export async function todaysCostRate(db: Db, rows: CarrierCostRow[]): Promise<CostRate> {
+  return { newSypPerUsd: waitsForRate(rows) ? await activeNewSypPerUsd(db) : null, estimate: true };
+}
+
+/**
+ * D-183: the rate for the lira cost of one order: the one its settlement was issued at, else (as an estimate) the rate
+ * of its draft, else today's.
+ */
+export async function orderCostRate(db: Db, orderIds: Array<string | null>, rows: CarrierCostRow[]): Promise<CostRate> {
+  if (!waitsForRate(rows)) return { newSypPerUsd: null, estimate: false };
+  const line = await db.settlementLine.findFirst({
+    where: { sourceId: { in: orderIds.filter((id): id is string => !!id) }, lineType: { in: ['oms_order', 'outbound_order'] }, removedAt: null, settlement: { status: { not: 'cancelled' } } },
+    select: { settlement: { select: { ownSypPerUsd: true, newSypPerUsd: true, rateFixedAt: true } } },
+  });
+  const s = line?.settlement;
+  if (s?.rateFixedAt) return { newSypPerUsd: s.newSypPerUsd, estimate: false };
+  const today = await activeNewSypPerUsd(db);
+  return { newSypPerUsd: s ? rateInUse(s, today).newSypPerUsd : today, estimate: true };
+}
+
+/** D-183: with a rate in use no lira cost waits for one any more, so Needs attention closes those lines. */
+export async function closeCostsWithoutRate(db: Db, userId: string | null): Promise<number> {
+  const { count } = await db.financeMissingValue.updateMany({
+    where: { entityType: 'oms_order', field: CARRIER_COST_FIELD, reason: 'no_rate', status: 'open' },
+    data: { status: 'resolved', resolvedAt: new Date(), resolvedBy: userId },
+  });
+  return count;
+}
+
 /**
  * Recomputes and stores the USD equivalent of a shipment's effective cost, then closes the order's
  * carrier cost marker when a USD value is known, or (re)flags it when an SYP cost has no rate.
+ * D-183: dollars at today's rate are an estimate: they close the marker and are never stored.
  */
 export async function refreshCarrierCost(
   db: Db,
@@ -59,8 +96,8 @@ export async function refreshCarrierCost(
   actorUserId: string | null = null,
 ): Promise<EffectiveCarrierCost> {
   const row = await db.carrierShipment.findUniqueOrThrow({ where: { id: shipmentId }, select: SHIPMENT_COST_SELECT });
-  const effective = effectiveCarrierCost(row);
-  const usd = effective.usd == null ? null : new Prisma.Decimal(effective.usd);
+  const effective = effectiveCarrierCost(row, await todaysCostRate(db, [row]));
+  const usd = effective.usd == null || effective.estimated ? null : new Prisma.Decimal(effective.usd);
   const changed = (row.costUsd == null) !== (usd == null) || (row.costUsd != null && usd != null && !row.costUsd.eq(usd));
   if (changed) {
     await db.carrierShipment.update({ where: { id: shipmentId }, data: { costUsd: usd } });
@@ -108,7 +145,7 @@ export async function flagMissingCarrierCost(db: Db, omsOrderId: string): Promis
   });
   const active = pickActiveCarrierShipment(shipments);
   if (!active) return false;
-  const cost = orderCarrierCost([active]);
+  const cost = orderCarrierCost([active], await todaysCostRate(db, [active]));
   if (cost.usd != null) return false;
   await flagMissingValue(db, {
     companyId: order.companyId,
@@ -290,7 +327,8 @@ export type ManualCarrierCostInput = {
 };
 
 /**
- * FIN-0039 / FIN-0213: an admin's carrier cost, in USD or SYP (an SYP amount needs the rate).
+ * FIN-0039 / FIN-0213: an admin's carrier cost, in USD or SYP. D-183: a rate may come with it and then wins; without
+ * one the rate of the settlement counts, never the one typed for the cost before.
  * It wins over the carrier value, keeps the original amount, and is audited with its reason.
  */
 export async function setManualCarrierCost(db: Db, actor: AuthPrincipal, input: ManualCarrierCostInput) {
@@ -298,13 +336,13 @@ export async function setManualCarrierCost(db: Db, actor: AuthPrincipal, input: 
   if (typeof input.amount !== 'number' || !Number.isFinite(input.amount) || input.amount < 0) {
     throw new BadRequestException('Carrier cost must be a valid non-negative number.');
   }
-  const currency = isUsd(input.currency) ? 'USD' : String(input.currency).trim().toUpperCase();
-  if (currency !== 'USD' && !currency.startsWith('SYP')) {
+  const currency = isUsd(input.currency) ? 'USD' : carrierPriceCurrency(null, input.currency);
+  if (currency !== 'USD' && currency !== 'SYP_NEW') {
     throw new BadRequestException('A carrier cost is entered in USD or SYP.');
   }
   const { order, shipment } = await activeShipmentOf(db, input.omsOrderId);
   const before = effectiveCarrierCost(shipment);
-  const rate = currency === 'USD' ? null : parseRate(input.fxRate, input.fxRateDate);
+  const rate = currency === 'USD' ? null : input.fxRate == null ? { costFxRate: null, costFxRateDate: null } : parseRate(input.fxRate, input.fxRateDate);
   const amount = new Prisma.Decimal(String(input.amount));
   await db.carrierShipment.update({
     where: { id: shipment.id },

@@ -3,8 +3,9 @@ import { useState, type ReactNode } from 'react';
 import { Card } from '@ds';
 
 import { moneyText } from '../../../../shared/lib/money-text';
-import type { SettlementDetail, SettlementMoney } from '../../api/settlements';
+import type { SettlementDetail, SettlementMoney, SettlementProfit } from '../../api/settlements';
 import { adminOwesText } from '../../lib/settlements';
+import { marginText } from '../../lib/shipping-fee-rates';
 import { Button } from '../Button';
 
 type SettlementPart = SettlementDetail['parts'][number];
@@ -25,6 +26,35 @@ function TotalsGrid({ money, isArabic }: { money: SettlementMoney; isArabic: boo
         <div className="text-lg font-semibold" data-testid="settlement-owes">{adminOwesText(money.adminAmount, money.whoOwes, isArabic, money.currency)}</div>
       </div>
     </div>
+  );
+}
+
+/** D-183: the profit on shipping. Both currencies are in it, so it is in dollars. */
+function ShippingProfit({ profit, isArabic }: { profit: SettlementProfit; isArabic: boolean }) {
+  const t = (en: string, ar: string) => (isArabic ? ar : en);
+  const loss = Number(profit.profitUsd) < 0;
+  return (
+    <Card>
+      <section data-testid="settlement-profit">
+        <h2 className="px-3 pt-3 font-semibold">{t('Profit on shipping, in dollars (SYP and dollar orders together)', 'ربح الشحن بالدولار (طلبات الليرة والدولار معًا)')}</h2>
+        <div className="grid grid-cols-2 gap-3 p-3 text-sm md:grid-cols-5">
+          <div>{t('Shipping fees', 'رسوم الشحن')}<div className="text-lg font-semibold">{moneyText(profit.feeUsd, 'USD', 'en')}</div></div>
+          <div>{t('Carrier cost', 'تكلفة الناقل')}<div className="text-lg font-semibold">{moneyText(profit.costUsd, 'USD', 'en')}</div></div>
+          <div>
+            {t('Profit', 'الربح')}
+            <div className={`text-lg font-semibold ${loss ? 'text-red-700' : ''}`}>{marginText({ margin: profit.profitUsd, loss }, isArabic ? 'ar' : 'en')}</div>
+          </div>
+        </div>
+        {profit.ordersWithoutCost > 0 && (
+          <p className="px-3 pb-3 text-xs text-text-muted">
+            {t(
+              `${profit.ordersWithoutCost} order(s) have no carrier cost yet and are not counted here.`,
+              `${profit.ordersWithoutCost} طلب بلا تكلفة ناقل بعد، وهو غير محسوب هنا.`,
+            )}
+          </p>
+        )}
+      </section>
+    </Card>
   );
 }
 
@@ -102,6 +132,7 @@ export function SettlementTotals({
   }
   return (
     <>
+      {s.profit && <ShippingProfit profit={s.profit} isArabic={isArabic} />}
       {s.parts.map((p) => (
         <Card key={p.currency}>
           <section data-testid={`settlement-part-${p.currency === 'USD' ? 'USD' : 'SYP'}`}>

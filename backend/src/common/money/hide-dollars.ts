@@ -9,9 +9,10 @@ export const DOLLAR_FIELDS: ReadonlySet<string> = new Set([
   // The history of that fee.
   'previousShippingFee', 'newShippingFee', 'shippingFeeDelta', 'difference',
   // What the carrier asks, and what is left.
-  'carrierCost', 'carrierCostUsd', 'carrierCostOriginal', 'carrierQuote', 'shippingCost', 'shippingCostUsd', 'shippingMargin', 'margin',
+  'carrierCost', 'carrierCostUsd', 'carrierCostOriginal', 'carrierQuote', 'shippingCost', 'shippingCostUsd', 'shippingMargin', 'margin', 'profit',
   'shippingQuotedPrice', 'quotedAmount', 'quote', 'actualCost', 'manualCostAmount', 'costUsd', 'costFxRate', 'effective',
   'usd', 'amountUsd', 'byCurrency', 'costChanges', 'recentCostChanges', 'history',
+  'previousCarrierCostUsd', 'newCarrierCostUsd', 'carrierAmount', 'manualAmount',
   // The prices of a plan.
   'fixedSubscriptionFee', 'inboundOrderFee', 'outboundOrderFee', 'outboundBaseFee', 'outboundAdditionalItemFee', 'packagingFee',
   'qualityCheckFee', 'excessVolumeFeePerDay', 'excessWeightFeePerDay', 'basePrice', 'weightStepPrice', 'unitStepPrice',
@@ -20,7 +21,9 @@ export const DOLLAR_FIELDS: ReadonlySet<string> = new Set([
 /** On a line of a settlement in lira these are lira. Only such a line has a COD fee of its own. */
 const LIRA_ON_A_LINE: ReadonlySet<string> = new Set(['shippingFee', 'fulfillmentFee']);
 /** Staff type a reason with a new fee, and often the old price in it. */
-const FEE_CHANGE = ['shippingFee', 'newShippingFee', 'previousShippingFee'];
+const FEE_CHANGE = ['shippingFee', 'newShippingFee', 'previousShippingFee', 'newCarrierCostUsd', 'manualAmount'];
+/** D-183: beside a new carrier cost these are the carrier's too. A COD has an `originalAmount` of its own, in lira. */
+const OF_A_NEW_COST: ReadonlySet<string> = new Set(['originalAmount', 'fxRate']);
 
 type Json = Record<string, unknown>;
 
@@ -46,10 +49,11 @@ export function hideDollars<T>(body: T, lira?: boolean): T {
   const o = body as Json;
   const here = inLira(o, lira);
   const line = 'codFee' in o;
+  const newCost = here && ('newCarrierCostUsd' in o || 'manualAmount' in o);
   const feeChange = here && FEE_CHANGE.some((k) => k in o);
   const out: Json = {};
   for (const [key, value] of Object.entries(o)) {
-    const hidden = here && ((DOLLAR_FIELDS.has(key) && !(line && LIRA_ON_A_LINE.has(key))) || (feeChange && key === 'reason'));
+    const hidden = here && ((DOLLAR_FIELDS.has(key) && !(line && LIRA_ON_A_LINE.has(key))) || (feeChange && key === 'reason') || (newCost && OF_A_NEW_COST.has(key)));
     out[key] = !hidden ? hideDollars(value, here) : Array.isArray(value) ? [] : null;
   }
   if (here && !line && 'orderNumber' in o && 'shippingFee' in o) out.shippingFeeHidden = true;
