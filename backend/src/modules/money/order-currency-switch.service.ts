@@ -6,7 +6,7 @@ import type { OrderCurrency } from '../../common/money/order-currency';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { mayCollectLira } from '../shipping/carrier-money';
 import { FxRatesService, type RateView } from './fx-rates.service';
-import { LIRA_RELEASE_READY } from './lira-ready';
+import { LIRA_RELEASE_READY, liraReleased } from './lira-ready';
 
 export type SwitchChecklist = {
   /** Blocks when there is none. */
@@ -95,7 +95,7 @@ export class OrderCurrencySwitchService {
   }
 
   private released(): boolean {
-    return this.releaseReady || process.env.NODE_ENV !== 'production';
+    return liraReleased(this.releaseReady);
   }
 
   private async waitingRate(db: Pick<PrismaService, 'fxRate'>): Promise<string | null> {
