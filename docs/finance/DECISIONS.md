@@ -2151,9 +2151,10 @@ Rules:
      carriers that may not collect lira, and a typed word. Going back to dollars is always possible. Orders keep the
      currency they were made in.
   7. Production refuses the switch to lira while `LIRA_RELEASE_READY` is false (`modules/money/lira-ready.ts`).
+     Staging may switch before that, so the lira can be tested there: it is the server whose `BACKUP_ENV_ID` is `staging`.
   8. A warehouse manager reads the rate; only a super admin changes it or sees the switch. A shop can ask only for the
      currency of new orders: no rate, no date, no name.
-- Tests: `rate-rules`, `cbs-bulletin`, `rate-api`, `money.controller`, `lira-exchange-rate`, `lira-order-currency`,
+- Tests: `rate-rules`, `lira-ready`, `cbs-bulletin`, `rate-api`, `money.controller`, `lira-exchange-rate`, `lira-order-currency`,
   `lira-carriers-tabs`, `test:integration:lira-a` (A1 to A3), `ops/server/tests/rollback-lira.test.sh`.
 
 ## D-162 A new order is made in the currency of the switch (client 2026-12-27, member A 2026-12-28)
