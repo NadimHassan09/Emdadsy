@@ -144,7 +144,7 @@ import { OrderAllocationService } from './order-allocation.service';
 import { ShippingGeoService } from '../shipping/shipping-geo.service';
 import { SHIPPING_FEE_FIELD, ShippingFeeService } from '../shipping/shipping-fee.service';
 import { effectiveCarrierCost, orderCarrierCostTotals, shippingMargin } from '../../common/finance/carrier-cost';
-import { SHIPMENT_COST_SELECT, setCarrierCostRate, setManualCarrierCost } from '../shipping/carrier-cost.store';
+import { orderCostRate, SHIPMENT_COST_SELECT, setCarrierCostRate, setManualCarrierCost, todaysCostRate } from '../shipping/carrier-cost.store';
 import { resolveOpenMissingValue } from '../finance/missing-values/missing-values.service';
 import { FINANCE_AUDIT_ACTIONS, recordFinanceAudit } from '../../common/finance/finance-audit';
 import { ShippingService } from '../shipping/shipping.service';
@@ -1791,9 +1791,11 @@ export class OmsOrdersService {
             select: SHIPMENT_COST_SELECT,
           })
         : [];
-    const costTotals = costRows.length > 1 ? orderCarrierCostTotals(costRows) : null;
+    // D-183: a cost in lira at the rate of the order's settlement, before that at today's as an estimate.
+    const costRate = await orderCostRate(this.prisma, [order.id, order.outboundOrderId], costRows);
+    const costTotals = costRows.length > 1 ? orderCarrierCostTotals(costRows, costRate) : null;
     return {
-      ...serializeOmsOrder(order),
+      ...serializeOmsOrder(order, costRate),
       ...(costTotals
         ? {
             carrierCostUsd: costTotals.usd == null ? null : Number(costTotals.usd).toFixed(4),
@@ -3279,17 +3281,17 @@ export class OmsOrdersService {
   async listCancelledLiveShipments(user: AuthPrincipal) {
     // FIN-0186 (D-093): staff also see what the carrier charges for it; clients never do.
     const staff = !String(user.role).startsWith('client');
-    const { rows, shipments } = await withTenantRls(this.prisma, user, async (tx) => {
+    const { rows, shipments, costRate } = await withTenantRls(this.prisma, user, async (tx) => {
       const rows = await this.cancellation!.listLiveShipments(tx);
       const outboundIds = staff ? rows.map((r) => r.outboundOrderId).filter((v): v is string => !!v) : [];
       const shipments = outboundIds.length
         ? await tx.carrierShipment.findMany({ where: { outboundOrderId: { in: outboundIds } }, select: SHIPMENT_COST_SELECT })
         : [];
-      return { rows, shipments };
+      return { rows, shipments, costRate: await todaysCostRate(tx, shipments) };
     });
     const costOf = (outboundOrderId: string | null) => {
       const active = pickActiveCarrierShipment(shipments.filter((s) => s.outboundOrderId === outboundOrderId));
-      return active ? effectiveCarrierCost(active).usd : null;
+      return active ? effectiveCarrierCost(active, costRate).usd : null;
     };
     return rows.map((r) => ({
       ...(staff ? { carrierCostUsd: costOf(r.outboundOrderId) } : {}),
@@ -3793,6 +3795,13 @@ export class OmsOrdersService {
   async timeline(id: string, user: AuthPrincipal) {
     const order = await this.resolveOrder(id, user);
     return this.events.listForOrder(order.id);
+  }
+
+  /** D-182: with the currency of the order, so the answer filter knows whether a changed fee may be read. */
+  async staffTimeline(id: string, user: AuthPrincipal) {
+    const order = await this.resolveOrder(id, user);
+    const events = await this.events.listForOrder(order.id);
+    return events.map((e) => ({ ...e, orderCurrency: order.currency }));
   }
 
   /** Called from outbound.create when OMS extras are supplied — keeps legacy path working. */
@@ -4955,7 +4964,8 @@ export class OmsOrdersService {
             reason,
           });
 
-      const usd4 = (v: string | null) => (v == null ? null : new Prisma.Decimal(v).toFixed(4));
+      // D-183: the history keeps no estimate; the amount itself is beside it.
+      const usd4 = (c: { usd: string | null; estimated: boolean }) => (c.usd == null || c.estimated ? null : new Prisma.Decimal(c.usd).toFixed(4));
       await this.events.record(tx, {
         omsOrderId: order.id,
         outboundOrderId: order.outboundOrderId ?? undefined,
@@ -4966,11 +4976,11 @@ export class OmsOrdersService {
           orderId: order.id,
           orderNumber: order.orderNumber,
           carrierShipmentId: result.shipmentId,
-          previousCarrierCostUsd: usd4(result.before.usd),
-          newCarrierCostUsd: usd4(result.after.usd),
+          previousCarrierCostUsd: usd4(result.before),
+          newCarrierCostUsd: usd4(result.after),
           originalAmount: result.after.originalAmount,
           originalCurrency: result.after.originalCurrency,
-          fxRate: result.after.fxRate,
+          fxRate: result.after.estimated ? null : result.after.fxRate,
           fxRateDate: result.after.fxRateDate,
           reason,
           actorUserId: user.id,

@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
+import { storedCodesFor, type CurrencyKind } from './reporting-currency';
 import type { ReportingEntityDef, ReportingFieldDef, ReportingQuerySpec } from './reporting-schema.allowlist';
 
 /**
@@ -59,17 +60,18 @@ export const LIVE_EXTRA_FIELDS: Record<string, Record<string, LiveExtraField>> =
  * last 10 orders"). Money and contact fields are dropped later when the caller may not see them.
  */
 export const LIVE_DEFAULT_FIELDS: Record<string, string[]> = {
-  oms_orders: ['orderNumber', 'companyName', 'status', 'recipientName', 'recipientPhone', 'city', 'codAmount', 'carrier', 'trackingNumber', 'createdAt'],
-  outbound_orders: ['orderNumber', 'companyName', 'status', 'recipientName', 'recipientPhone', 'city', 'codAmount', 'carrier', 'trackingNumber', 'createdAt'],
+  oms_orders: ['orderNumber', 'companyName', 'status', 'recipientName', 'recipientPhone', 'city', 'codAmount', 'currency', 'carrier', 'trackingNumber', 'createdAt'],
+  outbound_orders: ['orderNumber', 'companyName', 'status', 'recipientName', 'recipientPhone', 'city', 'codAmount', 'currency', 'carrier', 'trackingNumber', 'createdAt'],
   inbound_orders: ['orderNumber', 'companyName', 'status', 'sourceType', 'expectedArrivalDate', 'completedAt', 'createdAt'],
-  oms_order_lines: ['productSku', 'productName', 'companyName', 'orderStatus', 'requestedQuantity', 'unitPrice', 'lineTotal', 'orderCreatedAt'],
+  oms_order_lines: ['productSku', 'productName', 'companyName', 'orderStatus', 'requestedQuantity', 'unitPrice', 'lineTotal', 'currency', 'orderCreatedAt'],
   current_stock: ['productSku', 'productName', 'companyName', 'warehouseCode', 'locationPath', 'quantityOnHand', 'quantityReserved', 'quantityAvailable'],
   inventory_ledger: ['productSku', 'productName', 'companyName', 'movementType', 'referenceType', 'quantity', 'createdAt'],
   return_orders: ['orderNumber', 'companyName', 'warehouseCode', 'status', 'createdAt', 'completedAt'],
   oms_returns: ['orderNumber', 'companyName', 'status', 'carrierReturnStage', 'createdAt'],
   cod_records: ['orderNumber', 'companyName', 'status', 'city', 'carrier', 'originalAmount', 'currency', 'createdAt'],
   invoices: ['invoiceNumber', 'companyName', 'status', 'grandTotal', 'settledAmount', 'issuedAt', 'dueDate'],
-  settlements: ['number', 'companyName', 'status', 'codTotal', 'chargesTotal', 'net', 'settledAt', 'createdAt'],
+  settlements: ['number', 'companyName', 'status', 'codTotal', 'chargesTotal', 'net', 'codTotalSyp', 'chargesTotalSyp', 'netSyp', 'settledAt', 'createdAt'],
+  settlement_lines: ['settlementNumber', 'companyName', 'lineType', 'codAmount', 'codFee', 'shippingFee', 'fulfillmentFee', 'subscriptionFee', 'net', 'currency'],
   carrier_shipments: ['orderNumber', 'awb', 'providerCode', 'status', 'lastTrackingStatus', 'companyName', 'city', 'createdAt'],
   warehouse_tasks: ['taskType', 'status', 'priority', 'companyName', 'warehouseCode', 'createdAt', 'completedAt'],
   products: ['sku', 'name', 'companyName', 'uom', 'status', 'createdAt'],
@@ -91,7 +93,7 @@ export function liveExtrasFor(entity: string, allowContact: boolean): Record<str
 
 // ── Prisma helpers ─────────────────────────────────────────────────────────
 
-type PrismaField = { name: string; kind: string; type: string };
+type PrismaField = { name: string; kind: string; type: string; isRequired: boolean };
 
 function modelFields(model: string): PrismaField[] {
   const name = model.charAt(0).toUpperCase() + model.slice(1);
@@ -150,6 +152,8 @@ export interface LiveFieldDef {
   label: string;
   type: ReportingFieldDef['type'];
   path: string[];
+  currency?: CurrencyKind;
+  constant?: string;
 }
 
 export type LiveFilter = NonNullable<ReportingQuerySpec['filters']>[number];
@@ -167,6 +171,10 @@ function toDate(v: unknown): Date {
 export function filterToWhere(prismaModel: string, def: LiveFieldDef, flt: LiveFilter): Record<string, unknown> {
   const leaf = resolveLeaf(prismaModel, def.path);
   if (!leaf) throw new BadRequestException(`Cannot filter on "${def.key}".`);
+  if (def.currency) {
+    if (!['eq', 'neq', 'in', 'contains'].includes(flt.op)) throw new BadRequestException(`"${def.key}" can only be compared with eq, neq, in or contains.`);
+    return { OR: storedCodesFor(def.currency, flt.op, flt.value).filter((c) => c !== null || !leaf.isRequired).map((c) => nest(def.path, c)) };
+  }
   const values = Array.isArray(flt.value) ? flt.value : [flt.value];
 
   if (leaf.kind === 'enum') {
@@ -227,7 +235,7 @@ export function pathOfField(fd: ReportingFieldDef): string[] {
 export function liveFieldsFor(entityDef: ReportingEntityDef, extras: Record<string, LiveExtraField>): Record<string, LiveFieldDef> {
   const out: Record<string, LiveFieldDef> = {};
   for (const fd of Object.values(entityDef.fields)) {
-    out[fd.key] = { key: fd.key, label: fd.label, type: fd.type, path: pathOfField(fd) };
+    out[fd.key] = { key: fd.key, label: fd.label, type: fd.type, path: pathOfField(fd), currency: fd.currency, constant: fd.constant };
   }
   for (const ex of Object.values(extras)) out[ex.key] = { key: ex.key, label: ex.label, type: ex.type, path: ex.path };
   return out;

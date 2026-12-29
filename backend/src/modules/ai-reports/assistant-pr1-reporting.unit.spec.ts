@@ -84,7 +84,10 @@ function readOnlyPrisma(model: string, rows: unknown[]) {
     }),
     [model]: { findMany },
   };
-  const prisma = { $transaction: jest.fn().mockImplementation((cb: (t: typeof tx) => unknown) => cb(tx)) };
+  const prisma = {
+    $transaction: jest.fn().mockImplementation((cb: (t: typeof tx) => unknown) => cb(tx)),
+    moneySettings: { findUnique: jest.fn().mockResolvedValue({ orderCurrency: 'USD' }) },
+  };
   const svc = new ReportingQueryService(
     prisma as unknown as PrismaService,
     { getReadFilterCompanyId: jest.fn(() => undefined) } as unknown as CompanyAccessService,

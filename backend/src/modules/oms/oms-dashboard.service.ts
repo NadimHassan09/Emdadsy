@@ -5,8 +5,10 @@ import { AuthPrincipal } from '../../common/auth/current-user.types';
 import { readCompanyIdCatalogFilter } from '../../common/auth/company-read-scope';
 import { CompanyAccessService } from '../../common/company-access/company-access.service';
 import { shownOrderAmount } from '../../common/finance/order-payment';
+import { compareCurrency, totalText } from '../../common/money/currency-totals';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { withTenantRls } from '../../common/prisma/tenant-rls';
+import { openCodTotals } from '../cod/cod-open-totals';
 import {
   buildOmsOrderDateWhere,
   type OmsOrderDateMode,
@@ -85,7 +87,7 @@ export class OmsDashboardService {
         deliveredYesterday,
         returns,
         returnsYesterday,
-        codGrouped,
+        cod,
         revenueToday,
         revenueYesterday,
         byStatus,
@@ -153,17 +155,14 @@ export class OmsDashboardService {
           },
         }),
         // FIN-0051 / D-001 + M1-08: CodRecord (+ adjustments) is the single source of truth for COD totals.
-        tx.codRecord.groupBy({
-          by: ['status'],
-          where: codWhereBase,
-          _count: { _all: true },
-          _sum: { originalAmount: true },
-        }),
-        tx.omsOrder.aggregate({
+        openCodTotals(tx, codWhereBase),
+        tx.omsOrder.groupBy({
+          by: ['currency'],
           where: { ...whereBase, createdAt: { gte: todayStart } },
           _sum: { subtotal: true },
         }),
-        tx.omsOrder.aggregate({
+        tx.omsOrder.groupBy({
+          by: ['currency'],
           where: {
             ...whereBase,
             createdAt: { gte: yesterdayStart, lt: todayStart },
@@ -202,6 +201,7 @@ export class OmsDashboardService {
           where: { ...whereBase, createdAt: { gte: weekStart } },
           select: {
             createdAt: true,
+            currency: true,
             subtotal: true,
             codAmount: true,
             codStatus: true,
@@ -218,47 +218,10 @@ export class OmsDashboardService {
             payload: true,
             createdBy: true,
             creator: { select: { id: true, fullName: true } },
-            omsOrder: { select: { id: true, orderNumber: true } },
+            omsOrder: { select: { id: true, orderNumber: true, currency: true } },
           },
         }),
       ]);
-
-      // Reconcile COD current amounts (originalAmount + cod_adjustments) for pending, available (collected), settled.
-      const codStatusesToSum: CodRecordStatus[] = [
-        CodRecordStatus.pending,
-        CodRecordStatus.available,
-        CodRecordStatus.settled,
-      ];
-      const codAdjByStatus = await Promise.all(
-        codStatusesToSum.map((st) =>
-          tx.codAdjustment.aggregate({
-            where: {
-              codRecord: {
-                ...codWhereBase,
-                status: st,
-              },
-            },
-            _sum: { amount: true },
-          }),
-        ),
-      );
-
-      const codCountMap = new Map<CodRecordStatus, number>();
-      const codOrigMap = new Map<CodRecordStatus, Prisma.Decimal>();
-      for (const r of codGrouped) {
-        codCountMap.set(r.status, r._count._all);
-        codOrigMap.set(r.status, new Prisma.Decimal(r._sum.originalAmount ?? 0));
-      }
-      const codCurrentAmount = (st: CodRecordStatus, idx: number): Prisma.Decimal =>
-        (codOrigMap.get(st) ?? new Prisma.Decimal(0)).plus(
-          codAdjByStatus[idx]?._sum.amount ?? 0,
-        );
-
-      const codPendingCount = codCountMap.get(CodRecordStatus.pending) ?? 0;
-      const codCollectedCount = codCountMap.get(CodRecordStatus.available) ?? 0;
-      const codSettledCount = codCountMap.get(CodRecordStatus.settled) ?? 0;
-      const codPendingAmount = codCurrentAmount(CodRecordStatus.pending, 0);
-      const codCollectedAmount = codCurrentAmount(CodRecordStatus.available, 1);
 
       const pendingSet = new Set<OmsOrderStatus>(PENDING_FULFILLMENT);
       const pending = byStatus
@@ -284,40 +247,46 @@ export class OmsDashboardService {
         (byStatus.find((r) => r.status === OmsOrderStatus.rejected)?._count.id ??
           0);
 
-      const perDay = new Map<
-        string,
-        { orders: number; revenue: number; codPending: number; codCollected: number }
-      >();
+      // D-184: every amount stays in its currency; an order without one is in dollars.
+      type DayMoney = { revenue: number; codPending: number; codCollected: number };
+      const zero = (): DayMoney => ({ revenue: 0, codPending: 0, codCollected: 0 });
+      const perDay = new Map<string, { orders: number; money: Map<string, DayMoney> }>();
       for (let i = 6; i >= 0; i--) {
         const d = startOfUtcDay(new Date(todayStart.getTime() - i * 24 * 60 * 60 * 1000));
-        perDay.set(dayKey(d), {
-          orders: 0,
-          revenue: 0,
-          codPending: 0,
-          codCollected: 0,
-        });
+        perDay.set(dayKey(d), { orders: 0, money: new Map() });
       }
       for (const row of weekOrders) {
-        const key = dayKey(startOfUtcDay(row.createdAt));
-        const bucket = perDay.get(key);
+        const bucket = perDay.get(dayKey(startOfUtcDay(row.createdAt)));
         if (!bucket) continue;
         bucket.orders += 1;
-        bucket.revenue += Number(row.subtotal ?? 0);
-        if (row.codStatus === 'pending') {
-          bucket.codPending += Number(row.codAmount ?? 0);
-        }
-        if (row.codStatus === 'collected') {
-          bucket.codCollected += Number(row.codAmount ?? 0);
-        }
+        const currency = row.currency ?? 'USD';
+        const sums = bucket.money.get(currency) ?? zero();
+        sums.revenue += Number(row.subtotal ?? 0);
+        if (row.codStatus === 'pending') sums.codPending += Number(row.codAmount ?? 0);
+        if (row.codStatus === 'collected') sums.codCollected += Number(row.codAmount ?? 0);
+        bucket.money.set(currency, sums);
       }
+      const weekCurrencies = [...new Set([...perDay.values()].flatMap((d) => [...d.money.keys()]))].sort(compareCurrency);
+      const dayMoney = (v: DayMoney) => ({
+        revenue: String(v.revenue),
+        codPending: String(v.codPending),
+        codCollected: String(v.codCollected),
+      });
 
       const pctChange = (today: number, yesterday: number): number | null => {
         if (yesterday === 0) return today === 0 ? 0 : null;
         return Math.round(((today - yesterday) / yesterday) * 100);
       };
 
-      const revToday = Number(revenueToday._sum.subtotal ?? 0);
-      const revYest = Number(revenueYesterday._sum.subtotal ?? 0);
+      const salesOf = (rows: typeof revenueToday, currency: string) =>
+        rows
+          .filter((r) => (r.currency ?? 'USD') === currency)
+          .reduce((sum, r) => sum.plus(r._sum?.subtotal ?? 0), new Prisma.Decimal(0));
+      const salesTrend = (currency: string) =>
+        pctChange(Number(salesOf(revenueToday, currency)), Number(salesOf(revenueYesterday, currency)));
+      const currencies = [
+        ...new Set([...cod.currencies, ...revenueToday.map((r) => r.currency ?? 'USD')]),
+      ].sort(compareCurrency);
 
       return {
         totalOrders,
@@ -334,12 +303,20 @@ export class OmsDashboardService {
         deliveredToday,
         cancelled,
         returns,
-        codPending: codPendingCount,
-        codCollected: codCollectedCount,
-        codSettled: codSettledCount,
-        codPendingAmount: codPendingAmount.toFixed(2),
-        codCollectedAmount: codCollectedAmount.toFixed(2),
-        todaysRevenue: (revenueToday._sum.subtotal ?? 0).toString(),
+        codPending: cod.count(CodRecordStatus.pending),
+        codCollected: cod.count(CodRecordStatus.available),
+        codSettled: cod.count(CodRecordStatus.settled),
+        // Dollars only; every currency on its own is in `byCurrency`.
+        codPendingAmount: cod.of('USD').pending.toFixed(2),
+        codCollectedAmount: cod.of('USD').available.toFixed(2),
+        todaysRevenue: salesOf(revenueToday, 'USD').toString(),
+        byCurrency: currencies.map((currency) => ({
+          currency,
+          codPendingAmount: totalText(cod.of(currency).pending, currency),
+          codCollectedAmount: totalText(cod.of(currency).available, currency),
+          todaysRevenue: totalText(salesOf(revenueToday, currency), currency),
+          revenueTrend: salesTrend(currency),
+        })),
         trends: {
           ordersToday: pctChange(ordersToday, ordersYesterday),
           pendingApproval: pctChange(pendingApproval, pendingApprovalYesterday),
@@ -349,7 +326,7 @@ export class OmsDashboardService {
           ),
           deliveredToday: pctChange(deliveredToday, deliveredYesterday),
           returns: pctChange(returns, returnsYesterday),
-          todaysRevenue: pctChange(revToday, revYest),
+          todaysRevenue: salesTrend('USD'),
         },
         ordersByStatus: byStatus.map((r) => ({
           status: r.status,
@@ -362,9 +339,8 @@ export class OmsDashboardService {
         ordersPerDay: Array.from(perDay.entries()).map(([day, v]) => ({
           day,
           count: v.orders,
-          revenue: String(v.revenue),
-          codPending: String(v.codPending),
-          codCollected: String(v.codCollected),
+          ...dayMoney(v.money.get('USD') ?? zero()),
+          byCurrency: weekCurrencies.map((currency) => ({ currency, ...dayMoney(v.money.get(currency) ?? zero()) })),
         })),
         liveActivity: liveEvents.map((ev) => ({
           id: ev.id,
@@ -372,6 +348,7 @@ export class OmsDashboardService {
           createdAt: ev.createdAt,
           orderId: ev.omsOrder?.id ?? null,
           orderNumber: ev.omsOrder?.orderNumber ?? null,
+          orderCurrency: ev.omsOrder?.currency ?? null,
           actorName: ev.createdBy == null ? 'Carrier webhook' : (ev.creator?.fullName ?? null),
           payload: ev.payload,
         })),

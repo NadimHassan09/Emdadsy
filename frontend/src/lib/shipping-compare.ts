@@ -73,6 +73,16 @@ export function toComparableUsd(
   return snapshot.usdToSypRate > 0 ? amount / rateForCarrierUnit(snapshot.usdToSypRate, sypUnit ?? 'new') : NaN;
 }
 
+/** The quotes of a batch in one currency, to compare: null where that needs a rate and there is none. */
+export function quoteTotals(usd: number, syp: number, snapshot: FxRateSnapshot): { usd: number | null; syp: number | null; newSypPerUsd: number | null } {
+  const rate = snapshot.usdToSypRate > 0 ? rateForCarrierUnit(snapshot.usdToSypRate, 'new') : null;
+  return {
+    usd: syp === 0 ? usd : rate ? usd + syp / rate : null,
+    syp: usd === 0 ? syp : rate ? usd * rate + syp : null,
+    newSypPerUsd: rate,
+  };
+}
+
 /** Dollars and lira side by side with no rate between them: such a list is shown in the order it came, unranked. */
 export function cannotCompare(
   quotes: ReadonlyArray<{ price: number; currency: string; available?: boolean }>,

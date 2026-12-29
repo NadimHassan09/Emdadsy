@@ -12,10 +12,13 @@ The client creates orders, sees the table with shipment content and the last mov
 The carrier name or code, staff comments, carrier cost and margin, Draft settlements, and the quarantine or scrap choice on returns.
 
 ## Cash on delivery report
-Menu Cash on delivery shows the client's COD records by status with an export. Amounts are USD only and cover delivered orders.
+Menu Cash on delivery shows the client's COD records by status with an export. It covers delivered orders. Each amount is in the currency of its order (USD or SYP), with one total per currency.
+
+## Fees of a SYP order
+For an order in SYP the client sees the shipping fee in SYP: an estimate until the settlement, then the final amount. The client sees no dollar price, no exchange rate and no COD fee percentage for it. If a client asks for prices in dollars or for the COD fee, answer: The fees are on the settlement.
 
 ## Client statements menu
-Menu Settlements lists Issued, Settled and Cancelled settlements, never Drafts, with a sign explanation: + means EMDAD owes the client, - means the client owes EMDAD. The net equals the admin statement. Export Excel and Printable view are available, and a notification arrives when one is issued or settled.
+Menu Settlements lists Issued, Settled and Cancelled settlements, never Drafts, with a sign explanation: + means EMDAD owes the client, - means the client owes EMDAD. A settlement with both currencies shows one net in USD and one in SYP, paid apart. The net equals the admin statement. Export Excel and Printable view are available, and a notification arrives when one is issued or settled.
 
 ## Answering a client
 For a status, open the order and read its movement entries. For money, open the client's settlement. Never promise an edit of price, product or quantity after the order left the warehouse.

@@ -53,7 +53,22 @@ const texts = (html: string) =>
 // ---------------------------------------------------------------------------------------------
 // V1: settlements
 // ---------------------------------------------------------------------------------------------
-const settlement = (over: Partial<ClientSettlement>): ClientSettlement => ({
+/** D-180: the server sends the amounts per currency too; dollars alone are one part with the same amounts. */
+const dollarPart = (s: Omit<ClientSettlement, 'parts'>) => ({
+  currency: 'USD' as const,
+  codTotal: s.codTotal!,
+  chargesTotal: s.chargesTotal!,
+  adjustmentsTotal: s.adjustmentsTotal!,
+  net: s.net!,
+  whoOwes: s.whoOwes!,
+  paid: s.status === 'settled',
+  paymentReference: s.paymentReference,
+});
+const settlement = (over: Partial<ClientSettlement>): ClientSettlement => {
+  const s = { ...plainSettlement, ...over };
+  return { ...s, parts: [dollarPart(s)] };
+};
+const plainSettlement: Omit<ClientSettlement, 'parts'> = {
   id: 's-1',
   number: 'STL-2026-0001',
   status: 'issued',
@@ -69,23 +84,21 @@ const settlement = (over: Partial<ClientSettlement>): ClientSettlement => ({
   adjustmentsTotal: '-4.00',
   net: '1209.25',
   whoOwes: 'emdad_owes_client',
-  ...over,
-});
+};
 
-const detail = (over: Partial<ClientSettlementDetail> = {}): ClientSettlementDetail => ({
-  ...settlement({}),
-  events: [],
-  statement: {
-    audience: 'client',
-    summary: { codCollected: '1250.50', charges: '37.25', adjustments: '-4.00', net: '1209.25', whoOwes: 'emdad_owes_client' },
-    overview: { lineCount: 2, byTable: [{ key: 'oms', count: 2, net: '1213.25' }], net: '1209.25' },
-    cod: { rows: [{ id: 'a', description: 'Order 1', codAmount: '1250.50', codFee: '12.00' }], total: '1250.50', codFeeTotal: '12.00' },
-    fees: { fulfillment: '10.00', shipping: '15.25', codFee: '12.00', subscription: '0.00', total: '37.25' },
-    tables: [],
-    reconciles: true,
-  },
-  ...over,
-});
+const statement: ClientSettlementDetail['parts'][number]['statement'] = {
+  audience: 'client',
+  summary: { codCollected: '1250.50', charges: '37.25', adjustments: '-4.00', net: '1209.25', whoOwes: 'emdad_owes_client' },
+  overview: { lineCount: 2, byTable: [{ key: 'oms', count: 2, net: '1213.25' }], net: '1209.25' },
+  cod: { rows: [{ id: 'a', description: 'Order 1', codAmount: '1250.50', codFee: '12.00' }], total: '1250.50', codFeeTotal: '12.00' },
+  fees: { fulfillment: '10.00', shipping: '15.25', codFee: '12.00', subscription: '0.00', total: '37.25' },
+  tables: [],
+  reconciles: true,
+};
+const detail = (over: Partial<ClientSettlementDetail> = {}): ClientSettlementDetail => {
+  const s = { ...plainSettlement, events: [], statement, ...over };
+  return { ...s, parts: [{ ...dollarPart(s), statement }] };
+};
 
 describe('M2-02b V1 settlements keep every number and sign', () => {
   const list = [

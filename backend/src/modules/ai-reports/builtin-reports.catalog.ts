@@ -120,9 +120,9 @@ export const BUILTIN_REPORTS: readonly BuiltinReportDefinition[] = [
     nameAr: 'ملخص الدفع عند الاستلام (COD)',
     category: 'finance',
     description:
-      'Summarizes Cash-on-Delivery collections, pending receivables, and settled USD account amounts by client and status.',
+      'Summarizes Cash-on-Delivery amounts (pending, available and settled) by client, status and currency.',
     descriptionAr:
-      'يلخص مبالغ الدفع عند الاستلام المحصلة والمعلقة والمسواة حسب العميل والحالة.',
+      'يلخص مبالغ الدفع عند الاستلام المحصلة والمعلقة والمسواة حسب العميل والحالة والعملة.',
     supportedFilters: ['dateRange', 'companyId'],
     supportedFormats: ['pdf', 'xlsx', 'csv'],
     preferredChart: 'bar',
@@ -134,9 +134,11 @@ export const BUILTIN_REPORTS: readonly BuiltinReportDefinition[] = [
       aggregations: [
         { fn: 'count', field: '*', as: 'cod_orders' },
         { fn: 'sum', field: 'originalAmount', as: 'original_amount' },
-        { fn: 'sum', field: 'accountAmount', as: 'usd_account_amount' },
       ],
-      orderBy: [{ field: 'usd_account_amount', dir: 'desc' }],
+      orderBy: [
+        { field: 'cod_orders', dir: 'desc' },
+        { field: 'original_amount', dir: 'desc' },
+      ],
       limit: 100,
     },
   },

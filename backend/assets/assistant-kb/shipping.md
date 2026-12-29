@@ -12,7 +12,7 @@ In Shipping details choose Manual Shipping when no carrier is used. The order sh
 Sidebar, Shipping Fee Rates (Super admin only). Press Add rate group and follow four steps: Rate details, Choose destinations, Weight policy, Review. A neighborhood rate overrides a city rate, a city rate overrides a governorate rate, and a client rate beats a global rate at the same level. Global Weight and Currency Settings holds the shared weight policy. Test a delivery price checks which group applies to a destination and weight (preview only). Where no rate is set, the fee is 0 and the order appears in Needs attention. A started weight or unit step is charged in full.
 
 ## Currencies
-Every amount the client sees is USD. Only carrier costs can be in SYP (Babel, some Sila services) and are never added to USD amounts. Carrier costs are visible to staff only.
+An order is in USD or in SYP. Shipping fee rates are kept in dollars; for a SYP order the client sees the fee in SYP, as an estimate until the settlement. Carrier costs can be in either currency too, whatever the order is in. Amounts in two currencies are never added together. Clients never see carrier costs; on SYP orders only a super admin sees them.
 
 ## Waybills
 Open an order and press the waybill button, or tick orders and press Download waybills or Print waybills. Orders not yet Ready for Shipping, or cancelled, are skipped with the reason. After a carrier change the waybill shows the new carrier and tracking number.

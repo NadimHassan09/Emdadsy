@@ -27,13 +27,13 @@ export async function countQueries(ctx: LiraCtx, fn: () => Promise<unknown>): Pr
   return (await settled(ctx)) - before;
 }
 
-/** Prisma reports a query a moment after it is done, so the count is read only when no report came for 40 ms. */
+/** Prisma reports a query a moment after it is done, so the count is read only when no report came for 150 ms. */
 async function settled(ctx: LiraCtx): Promise<number> {
   for (let last = -1; ; ) {
     const now = ctx.queries();
     if (now === last) return now;
     last = now;
-    await new Promise((r) => setTimeout(r, 40));
+    await new Promise((r) => setTimeout(r, 150));
   }
 }
 
@@ -45,7 +45,8 @@ export async function runLiraSuite(title: string, all: LiraCase[], after?: () =>
   if (!LOCAL_HOSTS.includes(host)) throw new Error(`Refusing to run ${title} against ${host}.`);
   const prisma = new PrismaClient({ log: [{ emit: 'event', level: 'query' }] });
   let queries = 0;
-  prisma.$on('query', () => (queries += 1));
+  // Prisma now and then tests a pooled connection with a bare `SELECT 1` before it uses it: not a query of the program.
+  prisma.$on('query', (e) => { if (e.query !== 'SELECT 1') queries += 1; });
   const saved = await prisma.moneySettings.findUniqueOrThrow({ where: { id: 'default' } });
   const savedRate = await prisma.shippingFxSettings.findUnique({ where: { id: 'default' } });
   let failed = 0;

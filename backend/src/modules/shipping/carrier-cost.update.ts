@@ -1,3 +1,4 @@
+import { carrierPriceCurrency } from './carrier-currency';
 import {
   BABEL_EXPRESS_CODE,
   DELIVERY_JOUD_CODE,
@@ -146,18 +147,14 @@ export function extractVerifiedCarrierCost(
 /**
  * The currency to store with a carrier fee (owner 2026-12-12: never guess USD). The carrier's own
  * currency wins; else the quote currency of the same shipment; else the fee currency already stored;
- * else null (shown as missing, never counted as dollars).
+ * else null (shown as missing, never counted as dollars). D-183: SYP is saved as SYP_NEW, the same lira.
  */
 export function resolveFeeCurrency(
   carrierCurrency: string | null | undefined,
   context: { quoteCurrency?: string | null; storedCurrency?: string | null },
 ): string | null {
-  return (
-    currencyText(carrierCurrency) ??
-    currencyText(context.quoteCurrency) ??
-    currencyText(context.storedCurrency) ??
-    null
-  );
+  const code = currencyText(carrierCurrency) ?? currencyText(context.quoteCurrency) ?? currencyText(context.storedCurrency);
+  return code && carrierPriceCurrency(null, code);
 }
 
 export type StoredCarrierCost = {
@@ -220,7 +217,7 @@ export function decideCarrierCostUpdate(input: {
   if (
     input.stored.amount != null &&
     input.stored.amount === verified.amount &&
-    (input.stored.currency ?? null) === verified.currency
+    resolveFeeCurrency(input.stored.currency, {}) === verified.currency
   ) {
     return { action: 'unchanged' };
   }
@@ -261,7 +258,7 @@ export function planInitialCarrierFee(input: {
   // A 0 quote is "no real price" (Joud returns 0 before pricing), never free shipping.
   const quoteAmount = q && q.amount != null && Number.isFinite(Number(q.amount)) && Number(q.amount) > 0 ? Number(q.amount) : null;
   let quoted: CarrierMoney | null =
-    quoteAmount != null ? { amount: quoteAmount, currency: currencyText(q?.currency) } : null;
+    quoteAmount != null ? { amount: quoteAmount, currency: resolveFeeCurrency(q?.currency, {}) } : null;
   const bookingExtracted = extractVerifiedCarrierCost(input.providerCode, input.bookingRaw);
   const booking: CarrierMoney | null = bookingExtracted
     ? { amount: bookingExtracted.amount, currency: resolveFeeCurrency(bookingExtracted.currency, { quoteCurrency: quoted?.currency }) }

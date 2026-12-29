@@ -250,7 +250,7 @@ export function d138Cases<W>(prisma: PrismaClient, h: D138Harness<W>): Case[] {
 
           const history = await h.staff(w, 'GET', `/shipping/orders/${o.id}/carrier-costs`);
           assert.equal(history.total.usd, '7.00', '5.00 USD + 20000 SYP at 10000 = 7.00 USD');
-          assert.deepEqual(history.total.byCurrency, { USD: '5.00', SYP: '20000.00' }, 'each currency summed on its own');
+          assert.deepEqual(history.total.byCurrency, { USD: '5.00', SYP_NEW: '20000.00' }, 'each currency summed on its own');
           assert.equal(history.total.shipments, 2);
 
           const detail = await h.getOrder(w, o.id);

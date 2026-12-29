@@ -66,7 +66,25 @@ export const cycleTitle = (n: NotificationTextInput): Lang => {
   return { en: `Billing cycle expiring in ${days(d)}`, ar: `دورة الفوترة تنتهي خلال ${d} يوم` };
 };
 
+/** D-180: a result with SYP: one or both currencies, or a sentence for each direction. The server writes it (settlement-dashboard.ts). */
+const RESULT_WORDS_AR: Array<[RegExp, string]> = [
+  [/^Emdad owes you /i, 'إمداد تدين لك بـ '],
+  [/^you owe Emdad /i, 'أنت تدين لإمداد بـ '],
+  [/^Emdad paid you /i, 'دفعت لك إمداد '],
+  [/^you paid Emdad /i, 'دفعت أنت لإمداد '],
+  [/^nothing was owed$/i, 'لم تكن هناك مبالغ مستحقة'],
+];
+const resultByCurrencyAr = (r: string): string =>
+  r
+    .split('. ')
+    .map((sentence) => {
+      const words = RESULT_WORDS_AR.find(([en]) => en.test(sentence));
+      return (words ? sentence.replace(words[0], words[1]) : sentence).replace(/ SYP\b/g, ' ل.س').replace(' and ', ' و ');
+    })
+    .join('. ');
+
 const settlementResultAr = (r: string): string => {
+  if (/ SYP\b/.test(r)) return resultByCurrencyAr(r);
   if (r === 'nothing is owed') return 'لا توجد مبالغ مستحقة';
   const owesYou = r.match(/^Emdad owes you (.+)$/);
   if (owesYou) return `المبلغ المستحق لك على إمداد ${owesYou[1]}`;
@@ -94,9 +112,19 @@ export const CLIENT_RULES: Record<string, Rule> = {
     fallback: (ref) => ({ en: `Settlement ${ref} is ready to review.`, ar: `التسوية ${ref} جاهزة للمراجعة.` }),
   },
   settlement_settled: {
-    title: (n) => ({ en: `Settlement ${settlementNumber(n)} settled`, ar: `تمت تسوية ${settlementNumber(n)}` }),
-    pattern: /^Settlement (\S+) is settled \(payment reference (.*)\): (.+)\.$/,
-    body: (m) => ({ en: m.input ?? '', ar: `اكتملت التسوية ${m[1]} (مرجع الدفع ${m[2]}): ${settlementResultAr(m[3])}.` }),
+    // D-180: with two currencies there is a message for each payment, and it names only the one that was paid.
+    title: (n) => {
+      const paid = n.title.match(/: (SYP|dollars) paid$/)?.[1];
+      if (paid) return { en: n.title, ar: `التسوية ${settlementNumber(n)}: دُفع ${paid === 'SYP' ? 'قسم الليرة السورية' : 'قسم الدولار'}` };
+      return { en: `Settlement ${settlementNumber(n)} settled`, ar: `تمت تسوية ${settlementNumber(n)}` };
+    },
+    pattern: /^(?:Settlement (\S+) is settled|The (SYP|dollar) part of settlement (\S+) is paid) \(payment reference (.*)\): (.+)\.$/,
+    body: (m) => ({
+      en: m.input ?? '',
+      ar: m[2]
+        ? `دُفع ${m[2] === 'SYP' ? 'قسم الليرة السورية' : 'قسم الدولار'} من التسوية ${m[3]} (مرجع الدفع ${m[4]}): ${resultByCurrencyAr(m[5])}.`
+        : `اكتملت التسوية ${m[1]} (مرجع الدفع ${m[4]}): ${settlementResultAr(m[5])}.`,
+    }),
     fallback: (ref) => ({ en: `Settlement ${ref} is settled.`, ar: `اكتملت التسوية ${ref}.` }),
   },
   client_billing_invoice_generated: {

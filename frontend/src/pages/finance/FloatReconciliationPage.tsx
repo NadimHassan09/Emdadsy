@@ -77,7 +77,7 @@ export function FloatReconciliationPage() {
           <div>
             <label className="mb-1 block text-xs font-semibold text-text-muted">Provider code</label>
             <Input
-              placeholder="babel / sila / sena…"
+              placeholder="babel / sila…"
               value={providerCode}
               onChange={(e) => setProviderCode(e.target.value)}
             />

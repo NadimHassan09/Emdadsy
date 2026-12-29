@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
+import { currentOrderCurrency } from '../../common/money/money-settings';
 import { AuthPrincipal } from '../../common/auth/current-user.types';
 import { InvalidStateException } from '../../common/errors/domain-exceptions';
 import { CompanyAccessService } from '../../common/company-access/company-access.service';
@@ -170,6 +171,8 @@ export class BillingCyclesService {
       data: {
         companyId: expiredCycle.companyId,
         billingPlanId: plan.id,
+        // D-178: the currency of the moment it starts, not that of the cycle before it.
+        currency: await currentOrderCurrency(tx),
         startsAt,
         endsAt,
         status: 'active',

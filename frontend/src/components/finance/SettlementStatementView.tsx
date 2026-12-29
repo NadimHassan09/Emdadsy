@@ -1,12 +1,25 @@
 import { type ReactNode, useState } from 'react';
 
-import type { Statement, StatementRow } from '../../api/settlements';
+import { moneyText } from '../../../../shared/lib/money-text';
+import type { FeesUsd, SettlementCurrency, Statement, StatementRow } from '../../api/settlements';
 import { COLUMN_LABEL, FLAG_LABEL, netCaption, statementStatusLabel, TABLE_LABEL, TEXT_COLUMNS } from '../../lib/settlements';
 
 type Tab = 'overview' | 'cod' | 'fees' | 'summary';
 
 const cell = 'px-2 py-1 text-end tabular-nums';
 const textCell = 'px-2 py-1 text-start';
+
+/** D-172: the dollars behind the lira fees, for the people who may read them. */
+export type StatementDollars = { total?: FeesUsd; ofLine: (id: string) => FeesUsd | undefined };
+const FEE_OF_COLUMN: Record<string, keyof FeesUsd> = { fulfillmentFee: 'packing', shippingFee: 'shipping', codFee: 'codFee', subscriptionFee: 'subscription' };
+
+/** Dollars read as they always did in this view; lira says that it is lira. */
+const amountText = (v: string, currency: SettlementCurrency, isArabic: boolean) =>
+  currency === 'USD' ? v : moneyText(v, currency, isArabic ? 'ar' : 'en');
+
+function InDollars({ amount }: { amount: string | undefined }) {
+  return amount === undefined ? null : <div className="text-xs text-text-muted">{moneyText(amount, 'USD', 'en')}</div>;
+}
 
 /**
  * Milestone 11 (FIN-0124, FIN-0125, D-100): the statement of one settlement in tabs (Overview, COD,
@@ -19,11 +32,15 @@ const textCell = 'px-2 py-1 text-start';
  */
 export function SettlementStatementView({
   statement,
+  currency = 'USD',
+  dollars,
   isArabic,
   printAll = false,
   lineActions,
 }: {
   statement: Statement;
+  currency?: SettlementCurrency;
+  dollars?: StatementDollars;
   isArabic: boolean;
   printAll?: boolean;
   lineActions?: (row: StatementRow) => ReactNode;
@@ -37,6 +54,7 @@ export function SettlementStatementView({
     ['summary', t('Summary', 'الملخص')],
   ];
   const show = (k: Tab) => printAll || tab === k;
+  const money = (v: string) => amountText(v, currency, isArabic);
   const net = netCaption(statement.audience, isArabic);
   const label = (m: Record<string, { en: string; ar: string }>, k: string) => (m[k] ? t(m[k].en, m[k].ar) : k);
 
@@ -84,13 +102,13 @@ export function SettlementStatementView({
                   <tr key={r.key}>
                     <td className="px-2 py-1">{label(TABLE_LABEL, r.key)}</td>
                     <td className={cell}>{r.count}</td>
-                    <td className={cell}>{r.net}</td>
+                    <td className={cell}>{money(r.net)}</td>
                   </tr>
                 ))}
               <tr className="border-t border-border-subtle font-semibold">
                 <td className="px-2 py-1">{t('Total', 'الإجمالي')}</td>
                 <td className={cell}>{statement.overview.lineCount}</td>
-                <td className={cell} data-testid="statement-overview-net">{statement.overview.net}</td>
+                <td className={cell} data-testid="statement-overview-net">{money(statement.overview.net)}</td>
               </tr>
             </tbody>
           </table>
@@ -112,14 +130,14 @@ export function SettlementStatementView({
               {statement.cod.rows.map((r) => (
                 <tr key={r.id}>
                   <td className="px-2 py-1">{r.description}</td>
-                  <td className={cell}>{r.codAmount}</td>
-                  <td className={cell}>{r.codFee}</td>
+                  <td className={cell}>{money(r.codAmount)}</td>
+                  <td className={cell}>{money(r.codFee)}</td>
                 </tr>
               ))}
               <tr className="border-t border-border-subtle font-semibold">
                 <td className="px-2 py-1">{t('Total COD collected', 'إجمالي التحصيل')}</td>
-                <td className={cell} data-testid="statement-cod-total">{statement.cod.total}</td>
-                <td className={cell}>{statement.cod.codFeeTotal}</td>
+                <td className={cell} data-testid="statement-cod-total">{money(statement.cod.total)}</td>
+                <td className={cell}>{money(statement.cod.codFeeTotal)}</td>
               </tr>
             </tbody>
           </table>
@@ -141,12 +159,15 @@ export function SettlementStatementView({
               ).map(([k, name]) => (
                 <tr key={k}>
                   <td className="px-2 py-1">{name}</td>
-                  <td className={cell}>{statement.fees[k]}</td>
+                  <td className={cell}>
+                    {money(statement.fees[k])}
+                    <InDollars amount={dollars?.total?.[k === 'fulfillment' ? 'packing' : k]} />
+                  </td>
                 </tr>
               ))}
               <tr className="border-t border-border-subtle font-semibold">
                 <td className="px-2 py-1">{t('Emdad charges', 'رسوم إمداد')}</td>
-                <td className={cell} data-testid="statement-fees-total">{statement.fees.total}</td>
+                <td className={cell} data-testid="statement-fees-total">{money(statement.fees.total)}</td>
               </tr>
             </tbody>
           </table>
@@ -160,19 +181,19 @@ export function SettlementStatementView({
             <tbody>
               <tr>
                 <td className="px-2 py-1">{t('COD collected', 'التحصيل')}</td>
-                <td className={cell}>{statement.summary.codCollected}</td>
+                <td className={cell}>{money(statement.summary.codCollected)}</td>
               </tr>
               <tr>
                 <td className="px-2 py-1">{t('− Emdad charges', '− رسوم إمداد')}</td>
-                <td className={cell}>{statement.summary.charges}</td>
+                <td className={cell}>{money(statement.summary.charges)}</td>
               </tr>
               <tr>
                 <td className="px-2 py-1">{t('+ Adjustments', '+ التعديلات')}</td>
-                <td className={cell}>{statement.summary.adjustments}</td>
+                <td className={cell}>{money(statement.summary.adjustments)}</td>
               </tr>
               <tr className="border-t border-border-subtle font-semibold">
                 <td className="px-2 py-1">{net}</td>
-                <td className={cell} data-testid="statement-summary-net">{statement.summary.net}</td>
+                <td className={cell} data-testid="statement-summary-net">{money(statement.summary.net)}</td>
               </tr>
             </tbody>
           </table>
@@ -200,6 +221,8 @@ export function SettlementStatementView({
                     <StatementTableRow
                       key={r.id}
                       row={r}
+                      currency={currency}
+                      dollars={dollars?.ofLine(r.id)}
                       table={tb.key}
                       columns={tb.columns}
                       isArabic={isArabic}
@@ -210,7 +233,7 @@ export function SettlementStatementView({
                     <td className="px-2 py-1">{t('Table total', 'إجمالي الجدول')}</td>
                     {tb.columns.map((c) => (
                       <td key={c} className={cell}>
-                        {c === 'net' ? tb.net : ''}
+                        {c === 'net' ? money(tb.net) : ''}
                       </td>
                     ))}
                     {lineActions && !printAll ? <td /> : null}
@@ -226,12 +249,16 @@ export function SettlementStatementView({
 
 function StatementTableRow({
   row,
+  currency,
+  dollars,
   table,
   columns,
   isArabic,
   actions,
 }: {
   row: StatementRow;
+  currency: SettlementCurrency;
+  dollars?: FeesUsd;
   table: string;
   columns: string[];
   isArabic: boolean;
@@ -279,7 +306,8 @@ function StatementTableRow({
             className={`${cell} ${flagged(c) ? 'font-semibold text-amber-800 dark:text-amber-300' : ''}`}
             data-testid={c === 'net' ? 'settlement-line-net' : undefined}
           >
-            {v == null ? '—' : String(v)}
+            {v == null ? '—' : (c === 'carrierCost' || c === 'margin') && currency !== 'USD' ? moneyText(String(v), 'USD', 'en') : amountText(String(v), currency, isArabic)}
+            <InDollars amount={dollars?.[FEE_OF_COLUMN[c]]} />
           </td>
         );
       })}

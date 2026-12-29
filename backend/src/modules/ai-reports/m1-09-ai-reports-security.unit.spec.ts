@@ -151,7 +151,8 @@ describe('M1-09 AI Reports — Reporting API Security, Charts, Exports, Chat & S
 
       expect(executedSql.some((s) => s.includes('READ ONLY'))).toBe(true);
       expect(executedSql.some((s) => s.includes('statement_timeout'))).toBe(true);
-      expect(res.rows).toEqual([{ city: 'Aleppo', order_count: 1, total_cod: 120 }]);
+      // D-184: a sum of COD always comes with its currency.
+      expect(res.rows).toEqual([{ city: 'Aleppo', currency: 'USD', order_count: 1, total_cod: 120 }]);
     });
   });
 

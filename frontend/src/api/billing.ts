@@ -14,7 +14,8 @@ export type BillingPlanRow = {
   /** When true, expired cycles automatically start the next billing cycle. */
   autoRenew?: boolean;
   cycleLengthDays: number;
-  fixedSubscriptionFee: string;
+  /** Null (like every price of the plan): in dollars, and not for this person (D-182). */
+  fixedSubscriptionFee: string | null;
   inboundOrderFee: string;
   outboundOrderFee: string;
   outboundBaseFee: string;

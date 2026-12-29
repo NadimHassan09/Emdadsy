@@ -7,11 +7,15 @@
  * (client: + = Emdad owes the client; admin: + = the client owes Emdad, R-080).
  * The client statement never carries the carrier cost, the margin or the rule snapshot.
  */
-import { Prisma } from '@prisma/client';
+import { lineProfitUsd } from '../../common/finance/carrier-cost';
+import { Prisma, type Settlement } from '@prisma/client';
 
+import { totalText } from '../../common/money/currency-totals';
 import { roundMoney, sumMoney } from '../../common/money/money';
+import type { OrderCurrency } from '../../common/money/order-currency';
 import { isLateCodLine } from './late-cod';
 import type { LineDetails } from './settlement-line-details';
+import { isLinePaid, lineCurrency, type PaidDates } from './settlement-parts';
 import { presentNet, whoOwes } from './settlement-rules';
 
 type D = Prisma.Decimal;
@@ -36,9 +40,13 @@ export type StatementLineInput = {
   net: D;
   reason: string | null;
   correctsLineId: string | null;
+  /** The exact dollar price behind a lira fee; null when the fee was typed in lira. */
+  shippingFeeUsd?: D | null;
   shippingFeeEdited?: boolean;
   sourceChangedAt?: Date | null;
   removedAt: Date | null;
+  /** D-160: USD or SYP_NEW. */
+  currency?: string;
 };
 
 /** FIN-0127: what an admin should look at on a line (never shown to the client). */
@@ -69,9 +77,11 @@ export function tableOf(lineType: string): TableKey {
 /** D-170: the COD of a later delivery stands with the online orders, not under "other". */
 const tableOfLine = (l: StatementLineInput): TableKey => (isLateCodLine(l) ? 'oms' : tableOf(l.lineType));
 
-const m = (d: D) => d.toFixed(2);
-
-export function lineFlags(l: StatementLineInput): LineFlag[] {
+/**
+ * `dollarsAt` here and below (D-183): the settlement's rate when this person may read dollars behind lira, else null.
+ * Without it a lira line has no margin and no loss warning, which would tell the same.
+ */
+export function lineFlags(l: StatementLineInput, dollarsAt: D | null = null): LineFlag[] {
   const flags: LineFlag[] = [];
   // D-170: its other fees and its carrier cost are on the settlement that paid the returned order.
   if (isLateCodLine(l)) return l.sourceChangedAt ? ['source_changed'] : [];
@@ -81,12 +91,13 @@ export function lineFlags(l: StatementLineInput): LineFlag[] {
   else if ((t === 'oms' || t === 'outbound') && l.shippingFee.isZero()) flags.push('zero_fee');
   else if (t === 'subscription' && l.subscriptionFee.isZero()) flags.push('zero_fee');
   if ((t === 'oms' || t === 'outbound') && l.carrierCost == null) flags.push('missing_carrier_cost');
-  if (l.carrierCost != null && l.shippingFee.minus(l.carrierCost).isNegative()) flags.push('negative_margin');
+  if (Number(lineProfitUsd(l, dollarsAt)?.marginUsd) < 0) flags.push('negative_margin');
   if (l.sourceChangedAt) flags.push('source_changed');
   return flags;
 }
 
-export function statementLine(l: StatementLineInput, audience: Audience, details?: LineDetails | null) {
+export function statementLine(l: StatementLineInput, audience: Audience, details?: LineDetails | null, dollarsAt: D | null = null) {
+  const m = (d: D) => totalText(d, l.currency ?? 'USD');
   const base = {
     id: l.id,
     lineType: l.lineType,
@@ -117,9 +128,10 @@ export function statementLine(l: StatementLineInput, audience: Audience, details
   if (audience === 'client') return base;
   return {
     ...base,
-    carrierCost: l.carrierCost == null ? null : m(l.carrierCost),
-    margin: l.carrierCost == null ? null : m(l.shippingFee.minus(l.carrierCost)),
-    flags: lineFlags(l),
+    carrierCost: l.carrierCost == null ? null : l.carrierCost.toFixed(2),
+    /** In dollars, on a lira line too. */
+    margin: lineProfitUsd(l, dollarsAt)?.marginUsd ?? null,
+    flags: lineFlags(l, dollarsAt),
   };
 }
 
@@ -130,7 +142,11 @@ export function buildStatement(
   audience: Audience,
   /** Recipient, products and order status per source id, or per COD of a later delivery (loadLineDetails); display only. */
   details?: Map<string, LineDetails>,
+  /** D-171: the one currency of these lines. A settlement with two currencies has two statements. */
+  currency: OrderCurrency = 'USD',
+  dollarsAt: D | null = null,
 ) {
+  const m = (d: D) => totalText(d, currency);
   const active = lines.filter((l) => !l.removedAt);
   const sum = (pick: (l: StatementLineInput) => D, of = active) => sumMoney(of.map((l) => roundMoney(pick(l))));
 
@@ -150,7 +166,7 @@ export function buildStatement(
     return {
       key,
       columns: audience === 'admin' && (key === 'oms' || key === 'outbound') ? [...TABLE_COLUMNS[key], 'carrierCost', 'margin'] : TABLE_COLUMNS[key],
-      rows: rows.map((l) => statementLine(l, audience, details?.get(l.sourceId ?? l.codRecordId ?? ''))),
+      rows: rows.map((l) => statementLine(l, audience, details?.get(l.sourceId ?? l.codRecordId ?? ''), dollarsAt)),
       net: m(presentNet(sum((l) => l.net, rows), audience)),
     };
   });
@@ -197,3 +213,42 @@ export function buildStatement(
 }
 
 export type Statement = ReturnType<typeof buildStatement>;
+
+export type PaperSettlement = Pick<Settlement, 'paymentReference'> & { status: string } &
+  Partial<Pick<Settlement, 'sypPaymentReference' | 'usdPaymentReference' | 'rateFixedAt'>> &
+  Partial<Omit<PaidDates, 'status'>>;
+
+/** D-180: when a cancelled settlement has no lines left, the fixed rate still tells that it was in lira. */
+export const emptyCurrency = (s: Pick<PaperSettlement, 'rateFixedAt'>): OrderCurrency => (s.rateFixedAt ? 'SYP_NEW' : 'USD');
+
+/** D-180: the payment of one currency. A settlement in dollars alone may only have the reference of the whole. */
+export function partPayment(s: PaperSettlement, currency: OrderCurrency): { paid: boolean; paymentReference: string | null } {
+  const paid = isLinePaid({ currency }, { status: s.status as PaidDates['status'], sypPaidAt: s.sypPaidAt ?? null, usdPaidAt: s.usdPaidAt ?? null });
+  const own = currency === 'SYP_NEW' ? s.sypPaymentReference : s.usdPaymentReference;
+  return { paid, paymentReference: own ?? (currency === 'USD' && s.status === 'settled' ? s.paymentReference : null) };
+}
+
+/** D-180: one settlement on paper: a statement per currency, lira first, each with its own payment. Nothing adds the two. */
+export function statementParts(s: PaperSettlement, lines: StatementLineInput[], audience: Audience, details?: Map<string, LineDetails>, dollarsAt: D | null = null) {
+  const of = (l: StatementLineInput) => lineCurrency({ currency: l.currency ?? 'USD' });
+  const found = (['SYP_NEW', 'USD'] as const).filter((currency) => lines.some((l) => !l.removedAt && of(l) === currency));
+  return (found.length ? found : [emptyCurrency(s)]).map((currency) => ({
+    currency,
+    ...partPayment(s, currency),
+    statement: buildStatement(lines.filter((l) => of(l) === currency), audience, details, currency, dollarsAt),
+  }));
+}
+
+/**
+ * D-183: what shipping earned on a whole settlement, in dollars: the one total that joins both currencies. An order whose
+ * carrier cost is not known is not in it; `ordersWithoutCost` says how many. Null when no cost is known.
+ */
+export function settlementProfit(lines: StatementLineInput[], newSypPerUsd: D) {
+  const shipped = lines.filter((l) => !l.removedAt && (l.lineType === 'oms_order' || l.lineType === 'outbound_order'));
+  const known = shipped.flatMap((l) => lineProfitUsd(l, newSypPerUsd) ?? []);
+  if (!known.length) return null;
+  const total = (key: 'feeUsd' | 'costUsd' | 'marginUsd') => sumMoney(known.map((p) => p[key])).toFixed(2);
+  return { feeUsd: total('feeUsd'), costUsd: total('costUsd'), profitUsd: total('marginUsd'), ordersWithoutCost: shipped.length - known.length };
+}
+
+export type StatementPart = ReturnType<typeof statementParts>[number];

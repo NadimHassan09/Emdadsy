@@ -1,23 +1,31 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
+import { IssueSettlementModal } from '../../components/finance/IssueSettlementModal';
 import { LineAmountsModal } from '../../components/finance/LineAmountsModal';
+import { SettlementRateBox } from '../../components/finance/SettlementRateBox';
+import { SettlementRateNote } from '../../components/finance/SettlementRateNote';
 import { SettlementStatementView } from '../../components/finance/SettlementStatementView';
+import { SettlementTotals } from '../../components/finance/SettlementTotals';
 import { Link, useParams } from 'react-router-dom';
 
 import { Card, ListPageHeader } from '@ds';
 
-import { SettlementsApi, type SettlementDetail } from '../../api/settlements';
+import { moneyText } from '../../../../shared/lib/money-text';
+import { SettlementsApi, type SettlementCurrency, type SettlementDetail } from '../../api/settlements';
 import { useAuth } from '../../auth/AuthContext';
 import { Button } from '../../components/Button';
 import { useToast } from '../../components/ToastProvider';
 import {
-  adminOwesText,
+  currencyPaidEventText,
+  losesTypedAmounts,
   reasonProblem,
   SETTLEMENT_EVENT_LABEL,
-  SETTLEMENT_STATUS_LABEL,
   settlementActions,
+  settlementPaymentText,
+  settlementStatusText,
   signedAmountProblem,
+  specialRateEventText,
 } from '../../lib/settlements';
 import { apiErrorMessage } from './SettlementsPage';
 
@@ -42,20 +50,72 @@ export function SettlementDetailPage() {
   const [reason, setReason] = useState('');
   const [desc, setDesc] = useState('');
   const [amount, setAmount] = useState('');
+  const [customCurrency, setCustomCurrency] = useState<SettlementCurrency | ''>('');
   const [lineReason, setLineReason] = useState('');
   const [reference, setReference] = useState('');
   const [cancelReason, setCancelReason] = useState('');
   // D-143: the line whose amounts are being edited (modal).
   const [amountsLine, setAmountsLine] = useState<string | null>(null);
 
-  const run = useMutation({
-    mutationFn: (fn: () => Promise<SettlementDetail>) => fn(),
-    onSuccess: (data) => {
-      qc.setQueryData(['finance', 'settlements', id], data);
-      void qc.invalidateQueries({ queryKey: ['finance', 'settlements'] });
-      toast.success(t('Saved.', 'تم الحفظ.'));
+  const saved = (data: SettlementDetail) => {
+    qc.setQueryData(['finance', 'settlements', id], data);
+    void qc.invalidateQueries({ queryKey: ['finance', 'settlements'] });
+    toast.success(t('Saved.', 'تم الحفظ.'));
+  };
+  const refused = (err: unknown) => {
+    toast.error(apiErrorMessage(err, t('The change was refused.', 'تم رفض التغيير.')));
+    // D-173: a refusal can mark the line whose order changed; the page shows it without a reload.
+    void qc.invalidateQueries({ queryKey: ['finance', 'settlements', id], exact: true });
+  };
+  const run = useMutation({ mutationFn: (fn: () => Promise<SettlementDetail>) => fn(), onSuccess: saved, onError: refused });
+
+  // D-173: the window that shows the rate and the amount before issuing. `changed`: why it asks a second time.
+  const [issueWindow, setIssueWindow] = useState<{ changed: string | null } | null>(null);
+  const issue = useMutation({
+    mutationFn: async (seen: { expectedNetSyp: string; expectedRate: string }) => {
+      try {
+        return { data: await SettlementsApi.issue(id, seen), changed: null };
+      } catch (err) {
+        if ((err as { code?: string }).code !== 'SETTLEMENT_RATE_CHANGED') throw err;
+        return { data: await SettlementsApi.refresh(id), changed: apiErrorMessage(err, t('The amount changed.', 'تغيّر المبلغ.')) };
+      }
     },
-    onError: (err) => toast.error(apiErrorMessage(err, t('The change was refused.', 'تم رفض التغيير.'))),
+    onSuccess: ({ data, changed }) => {
+      if (changed) {
+        qc.setQueryData(['finance', 'settlements', id], data);
+        setIssueWindow({ changed });
+      } else {
+        setIssueWindow(null);
+        saved(data);
+      }
+    },
+    onError: (err) => {
+      setIssueWindow(null);
+      refused(err);
+    },
+  });
+
+  // D-172: a draft follows the exchange rate. Reading never writes, so the page asks for it, once per new rate.
+  const followRate = useMutation({
+    mutationFn: () => SettlementsApi.refresh(id),
+    onSuccess: (data) => qc.setQueryData(['finance', 'settlements', id], data),
+    onError: (err) => toast.error(apiErrorMessage(err, t('The amounts could not be counted at the new exchange rate.', 'تعذر حساب المبالغ على سعر الصرف الجديد.'))),
+  });
+  const newRate = canWrite && s?.rate?.moved ? s.rate.now : null;
+  const askedFor = useRef<string | null>(null);
+  const { mutate: countAgain } = followRate;
+  useEffect(() => {
+    if (!newRate || askedFor.current === newRate) return;
+    askedFor.current = newRate;
+    countAgain();
+  }, [newRate, countAgain]);
+
+  // D-174: without a global rate only this list knows that SYP orders wait, so it decides whether the box shows.
+  const isSuperAdmin = user?.role === 'super_admin';
+  const leftOut = useQuery({
+    queryKey: ['finance', 'settlements', id, 'left-out'],
+    queryFn: () => SettlementsApi.leftOut(id),
+    enabled: isSuperAdmin && s?.status === 'draft' && !s.rateChoice,
   });
 
   if (q.isLoading) return <div className="p-4">{t('Loading…', 'جارٍ التحميل…')}</div>;
@@ -65,13 +125,21 @@ export function SettlementDetailPage() {
   const write = canWrite && can.editLines;
   const active = s.lines.filter((l) => !l.removedAt);
   const removed = s.lines.filter((l) => l.removedAt);
-  const customProblem = !desc.trim()
+  const paymentText = settlementPaymentText(s);
+  // D-176: a custom line has the one open currency; with two of them the person chooses.
+  const openCurrencies = s.parts.filter((p) => !p.payment).map((p) => p.currency);
+  const asksCurrency = openCurrencies.length > 1;
+  const lineCurrency = asksCurrency ? customCurrency : openCurrencies[0] ?? 'USD';
+  const customProblem = !lineCurrency
+    ? t('Choose SYP or dollars.', 'اختر الليرة السورية أو الدولار.')
+    : !desc.trim()
     ? t('Describe the line.', 'صف السطر.')
-    : signedAmountProblem(amount, isArabic) ?? reasonProblem(reason, true, isArabic);
+    : signedAmountProblem(amount, isArabic, lineCurrency) ?? reasonProblem(reason, true, isArabic);
   const lineReasonProblem = reasonProblem(lineReason, can.reasonRequired, isArabic);
 
   // Owner request (2026-12-07): the old mixed line table is gone; the draft line buttons sit on the rows of
   // the per-type tables instead (same buttons, same rules).
+  const hasLira = s.parts.some((p) => p.currency !== 'USD');
   const lineById = new Map(s.lines.map((l) => [l.id, l] as const));
   const lineActions = (row: { id: string }) => {
     const l = lineById.get(row.id);
@@ -120,8 +188,8 @@ export function SettlementDetailPage() {
         icon="fa-scale-balanced"
         subtitle={
           <span data-testid="settlement-status">
-            {t(SETTLEMENT_STATUS_LABEL[s.status].en, SETTLEMENT_STATUS_LABEL[s.status].ar)}
-            {s.paymentReference ? ` · ${t('Payment', 'الدفع')}: ${s.paymentReference}` : ''}
+            {settlementStatusText(s, isArabic)}
+            {paymentText ? ` · ${t('Payment', 'الدفع')}: ${paymentText}` : ''}
             {s.cancelReason ? ` · ${t('Reason', 'السبب')}: ${s.cancelReason}` : ''}
           </span>
         }
@@ -150,26 +218,35 @@ export function SettlementDetailPage() {
         </Link>
       </div>
 
-      <Card>
-        <div className="grid grid-cols-2 gap-3 p-3 text-sm md:grid-cols-5">
-          <div>{t('COD total', 'إجمالي التحصيل')}<div className="text-lg font-semibold">{s.codTotal}</div></div>
-          <div>{t('Charges', 'الرسوم')}<div className="text-lg font-semibold">{s.chargesTotal}</div></div>
-          <div>{t('Adjustments', 'التعديلات')}<div className="text-lg font-semibold">{s.adjustmentsTotal}</div></div>
-          <div>{t('Net (client view)', 'الصافي (من جهة العميل)')}<div className="text-lg font-semibold" data-testid="settlement-net">{s.net}</div></div>
-          <div className="md:col-span-1">
-            {t('Result', 'النتيجة')}
-            <div className="text-lg font-semibold" data-testid="settlement-owes">{adminOwesText(s.adminAmount, s.whoOwes, isArabic)}</div>
-          </div>
-        </div>
-      </Card>
-
-      {s.statement && (
-        <Card>
-          <div className="p-3">
-            <SettlementStatementView statement={s.statement} isArabic={isArabic} lineActions={write ? lineActions : undefined} />
-          </div>
-        </Card>
+      {s.status === 'draft' && (s.rateChoice || leftOut.data?.some((i) => i.code === 'no_rate')) ? (
+        <SettlementRateBox
+          settlement={s}
+          canEdit={isSuperAdmin}
+          canAdd={canWrite}
+          counted={followRate.isSuccess}
+          isArabic={isArabic}
+          onSaved={saved}
+          onRefused={refused}
+        />
+      ) : (
+        s.rate && <SettlementRateNote rate={s.rate} open={s.status === 'draft'} counted={followRate.isSuccess} isArabic={isArabic} />
       )}
+
+      <SettlementTotals
+        settlement={s}
+        isArabic={isArabic}
+        pending={run.isPending}
+        onPay={canWrite && can.settle ? (currency, paid) => run.mutate(() => SettlementsApi.settle(s.id, paid, currency)) : undefined}
+        statement={(statement, part) => (
+          <SettlementStatementView
+            statement={statement}
+            currency={part?.currency}
+            dollars={part?.feesUsd && { total: part.feesUsd, ofLine: (lineId) => lineById.get(lineId)?.feesUsd }}
+            isArabic={isArabic}
+            lineActions={write && !part?.payment ? lineActions : undefined}
+          />
+        )}
+      />
 
       {write && s.status === 'draft' && <LeftOutPanel settlementId={s.id} isArabic={isArabic} />}
 
@@ -197,6 +274,7 @@ export function SettlementDetailPage() {
           line={lineById.get(amountsLine)!}
           isArabic={isArabic}
           pending={run.isPending}
+          showCarrierCost={isSuperAdmin || lineById.get(amountsLine)!.currency !== 'SYP_NEW'}
           onClose={() => setAmountsLine(null)}
           onSave={async (body) => {
             try {
@@ -206,6 +284,18 @@ export function SettlementDetailPage() {
               throw new Error(apiErrorMessage(err, t('The change was refused.', 'تم رفض التغيير.')));
             }
           }}
+        />
+      )}
+
+      {canWrite && can.issue && issueWindow && s.rate && (
+        <IssueSettlementModal
+          parts={s.parts}
+          rate={s.rate}
+          changed={issueWindow.changed}
+          pending={issue.isPending}
+          isArabic={isArabic}
+          onClose={() => setIssueWindow(null)}
+          onIssue={() => issue.mutate({ expectedNetSyp: s.parts.find((p) => p.currency === 'SYP_NEW')!.net, expectedRate: s.rate!.newSypPerUsd })}
         />
       )}
 
@@ -222,9 +312,28 @@ export function SettlementDetailPage() {
               <input data-testid="settlement-custom-description" className={input} value={desc} onChange={(e) => setDesc(e.target.value)} />
             </label>
             <label className="flex flex-col gap-1 text-sm">
-              {t('Amount', 'المبلغ')}
-              <input data-testid="settlement-custom-amount" className={input} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="-10.00" />
+              {!hasLira || !lineCurrency
+                ? t('Amount', 'المبلغ')
+                : lineCurrency === 'SYP_NEW'
+                ? t('Amount (SYP)', 'المبلغ (ل.س)')
+                : t('Amount (USD)', 'المبلغ (دولار)')}
+              <input data-testid="settlement-custom-amount" className={input} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={lineCurrency === 'SYP_NEW' ? '-500' : '-10.00'} />
             </label>
+            {asksCurrency && (
+              <label className="flex flex-col gap-1 text-sm">
+                {t('Currency', 'العملة')}
+                <select
+                  data-testid="settlement-custom-currency"
+                  className={input}
+                  value={customCurrency === 'SYP_NEW' ? 'SYP' : customCurrency}
+                  onChange={(e) => setCustomCurrency(e.target.value === 'SYP' ? 'SYP_NEW' : e.target.value === 'USD' ? 'USD' : '')}
+                >
+                  <option value="">{t('Choose', 'اختر')}</option>
+                  <option value="SYP">{t('SYP', 'ل.س')}</option>
+                  <option value="USD">{t('USD', 'دولار')}</option>
+                </select>
+              </label>
+            )}
             <label className="flex min-w-[14rem] flex-1 flex-col gap-1 text-sm">
               {t('Reason', 'السبب')}
               <input data-testid="settlement-custom-reason" className={input} value={reason} onChange={(e) => setReason(e.target.value)} />
@@ -235,7 +344,13 @@ export function SettlementDetailPage() {
               title={customProblem ?? undefined}
               onClick={() =>
                 run.mutate(async () => {
-                  const r = await SettlementsApi.addCustomLine(s.id, { description: desc.trim(), amount: amount.trim(), reason: reason.trim() });
+                  const r = await SettlementsApi.addCustomLine(s.id, {
+                    description: desc.trim(),
+                    amount: amount.trim(),
+                    reason: reason.trim(),
+                    ...(hasLira ? { currency: lineCurrency === 'SYP_NEW' ? ('SYP' as const) : ('USD' as const) } : {}),
+                  });
+                  setCustomCurrency('');
                   setDesc('');
                   setAmount('');
                   setReason('');
@@ -245,6 +360,7 @@ export function SettlementDetailPage() {
             >
               {t('Add line', 'إضافة سطر')}
             </Button>
+            <p className="w-full text-xs text-text-muted">{t('The client sees the description and the reason.', 'العميل يرى الوصف والسبب.')}</p>
           </div>
         </Card>
       )}
@@ -253,11 +369,15 @@ export function SettlementDetailPage() {
         <Card>
           <div className="flex flex-wrap items-end gap-3 p-3">
             {can.issue && (
-              <Button data-testid="settlement-issue" disabled={run.isPending || active.length === 0} onClick={() => run.mutate(() => SettlementsApi.issue(s.id))}>
+              <Button
+                data-testid="settlement-issue"
+                disabled={run.isPending || followRate.isPending || active.length === 0}
+                onClick={() => (s.rate ? setIssueWindow({ changed: null }) : run.mutate(() => SettlementsApi.issue(s.id)))}
+              >
                 {t('Issue to the client', 'إصدار للعميل')}
               </Button>
             )}
-            {can.settle && (
+            {can.settle && s.parts.length <= 1 && (
               <>
                 <label className="flex flex-col gap-1 text-sm">
                   {t('Payment reference', 'مرجع الدفع')}
@@ -277,6 +397,16 @@ export function SettlementDetailPage() {
                 <label className="flex flex-col gap-1 text-sm">
                   {t('Cancel reason', 'سبب الإلغاء')}
                   <input data-testid="settlement-cancel-reason" className={input} value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} />
+                  {s.ownSypPerUsd && (
+                    <span className="text-xs text-text-muted">
+                      {t('A new settlement starts with the global exchange rate.', 'تبدأ التسوية الجديدة بسعر الصرف العام.')}
+                    </span>
+                  )}
+                  {active.some(losesTypedAmounts) && (
+                    <span className="text-xs text-text-muted">
+                      {t('The fees typed by hand on this settlement are lost.', 'تضيع الرسوم المكتوبة يدوياً في هذه التسوية.')}
+                    </span>
+                  )}
                 </label>
                 <Button
                   variant="danger"
@@ -288,6 +418,9 @@ export function SettlementDetailPage() {
                 </Button>
               </>
             )}
+            {can.settle && s.parts.length <= 1 && (
+              <p className="w-full text-xs text-text-muted">{t('The client sees the payment reference.', 'العميل يرى مرجع الدفع.')}</p>
+            )}
           </div>
         </Card>
       )}
@@ -298,7 +431,7 @@ export function SettlementDetailPage() {
           <ul className="px-3 pb-3 text-sm">
             {removed.map((l) => (
               <li key={l.id}>
-                {l.description} · {l.net} {l.removeReason ? `· ${l.removeReason}` : ''}
+                {l.description} · {l.currency === 'SYP_NEW' ? moneyText(l.net, l.currency, isArabic ? 'ar' : 'en') : l.net} {l.removeReason ? `· ${l.removeReason}` : ''}
               </li>
             ))}
           </ul>
@@ -310,7 +443,7 @@ export function SettlementDetailPage() {
         <ul className="px-3 pb-3 text-sm" data-testid="settlement-history">
           {s.events.map((e) => (
             <li key={e.id}>
-              {new Date(e.createdAt).toLocaleString()} · {SETTLEMENT_EVENT_LABEL[e.action] ?? e.action}
+              {new Date(e.createdAt).toLocaleString()} · {specialRateEventText(e, isArabic) ?? currencyPaidEventText(e, isArabic) ?? SETTLEMENT_EVENT_LABEL[e.action] ?? e.action}
               {e.reason ? ` · ${e.reason}` : ''}
             </li>
           ))}
@@ -386,7 +519,8 @@ function EligibleItemsPanel({
                 {items.map((i) => {
                   const noPrice = i.ruleSnapshot?.flags?.includes('fee_not_fixed');
                   const correctedBefore = i.ruleSnapshot?.flags?.includes('cod_corrected_before');
-                  const cell = (v: string | number | undefined) => (v == null ? '—' : Number(v).toFixed(2));
+                  const cell = (v: string | number | undefined) =>
+                    v == null ? '—' : i.currency === 'SYP_NEW' ? moneyText(v, i.currency, isArabic ? 'ar' : 'en') : Number(v).toFixed(2);
                   return (
                     <tr key={i.sourceId} data-testid="settlement-eligible-row" className={noPrice || correctedBefore ? 'bg-amber-50 dark:bg-amber-900/30' : undefined}>
                       <td>
@@ -446,17 +580,20 @@ function EligibleItemsPanel({
   );
 }
 
-/** D-111: orders the plan has no rule for are never eligible; they are listed here so nothing is silent. */
+/** Orders that no settlement takes by itself (D-111, D-171), each with its reason, so nothing is silent. */
 function LeftOutPanel({ settlementId, isArabic }: { settlementId: string; isArabic: boolean }) {
   const t = (en: string, ar: string) => (isArabic ? ar : en);
   const q = useQuery({ queryKey: ['finance', 'settlements', settlementId, 'left-out'], queryFn: () => SettlementsApi.leftOut(settlementId) });
   const items = q.data ?? [];
   if (!items.length) return null;
+  const feeMissing = items.filter((i) => i.code === 'fee_rule_missing').length;
   return (
     <Card>
       <div className="p-3 text-sm" data-testid="settlement-left-out">
         <div className="mb-2 font-medium text-status-warning-fg">
-          {t(`${items.length} order(s) left out: fee missing`, `استُبعد ${items.length} طلب: الرسوم مفقودة`)}
+          {feeMissing === items.length
+            ? t(`${items.length} order(s) left out: fee missing`, `استُبعد ${items.length} طلب: الرسوم مفقودة`)
+            : t(`${items.length} order(s) left out`, `استُبعد ${items.length} طلب`)}
         </div>
         <ul className="space-y-1">
           {items.map((i) => (
@@ -465,9 +602,11 @@ function LeftOutPanel({ settlementId, isArabic }: { settlementId: string; isArab
             </li>
           ))}
         </ul>
-        <Link to="/finance/needs-attention" className="mt-2 inline-block text-brand-600 underline" data-testid="settlement-left-out-link">
-          {t('Open Needs attention', 'فتح يحتاج انتباه')}
-        </Link>
+        {feeMissing > 0 && (
+          <Link to="/finance/needs-attention" className="mt-2 inline-block text-brand-600 underline" data-testid="settlement-left-out-link">
+            {t('Open Needs attention', 'فتح يحتاج انتباه')}
+          </Link>
+        )}
       </div>
     </Card>
   );

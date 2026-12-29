@@ -122,11 +122,11 @@ describe('carrier fee: real create / tracking / webhook shapes (2026-12-12)', ()
 
 describe('fee currency is never guessed as USD', () => {
   it('uses the carrier currency when it sends one', () => {
-    expect(resolveFeeCurrency('SYP', { quoteCurrency: 'USD', storedCurrency: 'USD' })).toBe('SYP');
+    expect(resolveFeeCurrency('SYP', { quoteCurrency: 'USD', storedCurrency: 'USD' })).toBe('SYP_NEW');
   });
   it('falls back to the quote currency of the same shipment, then the stored fee currency', () => {
     expect(resolveFeeCurrency(null, { quoteCurrency: 'SYP_NEW', storedCurrency: 'USD' })).toBe('SYP_NEW');
-    expect(resolveFeeCurrency(null, { quoteCurrency: null, storedCurrency: 'SYP' })).toBe('SYP');
+    expect(resolveFeeCurrency(null, { quoteCurrency: null, storedCurrency: 'SYP' })).toBe('SYP_NEW');
   });
   it('stays unknown when nothing says the currency', () => {
     expect(resolveFeeCurrency(null, { quoteCurrency: null, storedCurrency: null })).toBeNull();
@@ -224,6 +224,6 @@ describe('owner rule 2026-12-12: first quote fixed, actual fee starts equal and 
       eventAt: new Date('2026-12-12T12:00:00Z'),
       stored: { amount: null, currency: null, quoteCurrency: 'SYP', eventAt: null, appliedEventIds: [] },
     });
-    expect(d).toMatchObject({ action: 'applied', amount: 15000, currency: 'SYP' });
+    expect(d).toMatchObject({ action: 'applied', amount: 15000, currency: 'SYP_NEW' });
   });
 });

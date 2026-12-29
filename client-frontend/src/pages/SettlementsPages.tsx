@@ -7,6 +7,7 @@ import { PdfDocument } from '@ds5';
 
 import { ClientLinkButton } from '../components/ClientLinkButton';
 import { ClientStatementView } from '../components/settlements/ClientStatementView';
+import { moneyText } from '../../../shared/lib/money-text';
 import { isClientArabic } from '../lib/client-ui-language';
 import {
   CLIENT_SETTLEMENT_STATUS_LABEL,
@@ -15,6 +16,7 @@ import {
   fetchClientSettlement,
   fetchClientSettlementPdf,
   fetchClientSettlements,
+  type ClientSettlementPart,
   type ClientSettlementStatus,
 } from '../services/clientSettlementsService';
 
@@ -33,6 +35,16 @@ export function ClientSettlementsPage(): ReactElement {
   const t = (en: string, ar: string) => (isArabic ? ar : en);
   const q = useQuery({ queryKey: ['client-settlements'], queryFn: fetchClientSettlements });
   const rows = q.data ?? [];
+  // D-180: as soon as one settlement has SYP, every amount of the list names its currency. Dollars alone read as before.
+  const named = rows.some((s) => s.net === null);
+  const amounts = (parts: ClientSettlementPart[], key: 'codTotal' | 'chargesTotal' | 'net') =>
+    named
+      ? parts.map((p) => (
+          <div key={p.currency}>
+            <bdi>{moneyText(p[key], p.currency, isArabic ? 'ar' : 'en')}</bdi>
+          </div>
+        ))
+      : parts[0][key];
 
   const head = (
     <tr>
@@ -106,13 +118,13 @@ export function ClientSettlementsPage(): ReactElement {
                     <td className="px-5 py-3.5 text-text-body">
                       {day(s.periodFrom)} → {day(s.periodTo)}
                     </td>
-                    <td className="px-5 py-3.5 text-end tabular-nums text-text-body">{s.codTotal}</td>
-                    <td className="px-5 py-3.5 text-end tabular-nums text-text-body">{s.chargesTotal}</td>
+                    <td className="px-5 py-3.5 text-end tabular-nums text-text-body">{amounts(s.parts, 'codTotal')}</td>
+                    <td className="px-5 py-3.5 text-end tabular-nums text-text-body">{amounts(s.parts, 'chargesTotal')}</td>
                     <td
                       className="px-5 py-3.5 text-end font-medium tabular-nums text-text-strong"
                       data-testid="client-settlement-row-net"
                     >
-                      {s.net}
+                      {amounts(s.parts, 'net')}
                     </td>
                   </tr>
                 ))}
@@ -161,6 +173,8 @@ export function ClientSettlementDetailPage(): ReactElement {
     );
   }
 
+  /** D-180: one currency reads as one settlement; with two, each has its own block. */
+  const only = s.parts.length === 1 ? s.parts[0] : null;
   const statusLabel = t(CLIENT_SETTLEMENT_STATUS_LABEL[s.status].en, CLIENT_SETTLEMENT_STATUS_LABEL[s.status].ar);
 
   return (
@@ -214,15 +228,44 @@ export function ClientSettlementDetailPage(): ReactElement {
             <DetailRow label={t('Period', 'الفترة')}>
               {day(s.periodFrom)} → {day(s.periodTo)}
             </DetailRow>
-            <DetailRow label={t('Payment reference', 'مرجع الدفع')}>{s.paymentReference ?? '—'}</DetailRow>
-            <DetailRow label={t('Result', 'النتيجة')}>
-              <span data-testid="client-settlement-owes">{clientOwesText(s.net, s.whoOwes, isArabic)}</span>
-            </DetailRow>
+            {only ? (
+              <>
+                <DetailRow label={t('Payment reference', 'مرجع الدفع')}>{s.paymentReference ?? '—'}</DetailRow>
+                <DetailRow label={t('Result', 'النتيجة')}>
+                  <span data-testid="client-settlement-owes">{clientOwesText(only.net, only.whoOwes, isArabic, only.currency, only.paid && only.currency !== 'USD')}</span>
+                </DetailRow>
+              </>
+            ) : null}
           </dl>
           {s.cancelReason ? (
             <Alert variant="error" title={`${t('Cancelled', 'ملغاة')}: ${s.cancelReason}`} />
           ) : null}
-          <ClientStatementView statement={s.statement} isArabic={isArabic} />
+          {only ? (
+            <ClientStatementView statement={only.statement} isArabic={isArabic} currency={only.currency === 'USD' ? undefined : only.currency} />
+          ) : (
+            s.parts.map((p) => (
+              <section key={p.currency} className="space-y-4 border-t border-border-subtle pt-5" data-testid={`client-settlement-part-${p.currency}`}>
+                <h2 className="text-base font-bold text-text-strong">
+                  {p.currency === 'USD' ? t('Dollar orders (USD)', 'طلبات الدولار (USD)') : t('Syrian pound orders (SYP)', 'طلبات الليرة السورية (ل.س)')}
+                </h2>
+                <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
+                  <DetailRow label={t('Result', 'النتيجة')}>
+                    <span data-testid="client-settlement-owes">{clientOwesText(p.net, p.whoOwes, isArabic, p.currency, p.paid)}</span>
+                  </DetailRow>
+                  <DetailRow label={t('Payment', 'الدفع')}>
+                    {p.paid ? (
+                      <>
+                        {t('Paid', 'مدفوع')} · <bdi>{p.paymentReference ?? '—'}</bdi>
+                      </>
+                    ) : (
+                      t('Not paid yet', 'لم يُدفع بعد')
+                    )}
+                  </DetailRow>
+                </dl>
+                <ClientStatementView statement={p.statement} isArabic={isArabic} currency={p.currency} />
+              </section>
+            ))
+          )}
         </Card.Body>
       </Card>
       <style>{`

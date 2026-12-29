@@ -155,7 +155,8 @@ export class FinancialAccountsService {
     const report: Array<Record<string, unknown>> = [];
     for (const acc of accounts) {
       const records = await this.prisma.codRecord.findMany({
-        where: { companyId: acc.companyId },
+        // D-179: the retired accounts are in dollars; a lira COD never enters them.
+        where: { companyId: acc.companyId, currency: { not: 'SYP_NEW' } },
         select: { id: true, originalAmount: true, currency: true, status: true, accountAmount: true },
       });
       let pendingUsd = new Prisma.Decimal(0);

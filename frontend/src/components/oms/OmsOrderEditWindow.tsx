@@ -275,8 +275,8 @@ function EditForm({
             className="rounded-lg border border-border-subtle bg-surface-sunken px-3 py-2 text-sm text-text-body"
           >
             {tr(
-              `This order is already settled${settledIn}. That settlement stays as it is; ${difference === 'at_settlement' ? "the difference is calculated in the client's next settlement" : `${signedMoney(difference, currency)} goes to the client's next settlement`}.`,
-              `هذا الطلب تمت تسويته${settledIn}. تبقى تلك التسوية كما هي، ${difference === 'at_settlement' ? 'ويُحسب الفرق في التسوية القادمة للعميل' : `ويُضاف \u2066${signedMoney(difference, currency)}\u2069 إلى التسوية القادمة للعميل`}.`,
+              `This order is already settled${settledIn}. That settlement stays as it is; ${difference === 'after_saving' ? "the difference in SYP goes to the client's next settlement. You see the amount after you save" : `${signedMoney(difference, currency)} goes to the client's next settlement`}.`,
+              `هذا الطلب تمت تسويته${settledIn}. تبقى تلك التسوية كما هي، ${difference === 'after_saving' ? 'ويُضاف الفرق بالليرة السورية إلى التسوية القادمة للعميل. يظهر المبلغ بعد الحفظ' : `ويُضاف \u2066${signedMoney(difference, currency)}\u2069 إلى التسوية القادمة للعميل`}.`,
             )}
           </div>
         ) : null}

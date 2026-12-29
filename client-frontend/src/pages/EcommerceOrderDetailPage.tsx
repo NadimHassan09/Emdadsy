@@ -15,7 +15,9 @@ import {
   mapClientOmsCommercialDisplayStatus,
 } from '../lib/client-oms-commercial-status';
 import { canClientEditOrder } from '../lib/client-order-edit';
+import { isLiraOrder } from '../lib/client-order-money';
 import { isClientArabic } from '../lib/client-ui-language';
+import { moneyText, SHIPPING_FEE_STATE } from '../../../shared/lib/money-text';
 import {
   cancelClientOmsOrder,
   confirmClientOmsOrder,
@@ -75,6 +77,7 @@ export function EcommerceOrderDetailPage(): ReactElement {
   const { id = '' } = useParams<{ id: string }>();
   const isArabic = isClientArabic();
   const t = (label: string) => labelText(label, isArabic);
+  const lang = isArabic ? 'ar' : 'en';
   const qc = useQueryClient();
 
   const orderQuery = useQuery({
@@ -436,7 +439,19 @@ export function EcommerceOrderDetailPage(): ReactElement {
                       {data.paymentMethod ? (
                         <DetailRow label={t('Payment')} value={data.paymentMethod} />
                       ) : null}
-                      {data.shippingFee ? (
+                      {isLiraOrder(data.currency) ? (
+                        <div data-testid="client-order-shipping-fee">
+                          <DetailRow
+                            label={t('Shipping fee')}
+                            value={
+                              data.shippingFeeState === 'at_settlement'
+                                ? SHIPPING_FEE_STATE.at_settlement[lang]
+                                : moneyText(data.shippingFee, data.currency, lang)
+                            }
+                            hint={data.shippingFee && data.shippingFeeState ? SHIPPING_FEE_STATE[data.shippingFeeState][lang] : null}
+                          />
+                        </div>
+                      ) : data.shippingFee ? (
                         <DetailRow
                           label={t('Shipping fee')}
                           value={`${data.shippingFee} ${data.currency ?? ''}`.trim()}
@@ -445,7 +460,7 @@ export function EcommerceOrderDetailPage(): ReactElement {
                       {data.subtotal ? (
                         <DetailRow
                           label={t('Subtotal')}
-                          value={`${data.subtotal} ${data.currency ?? ''}`.trim()}
+                          value={isLiraOrder(data.currency) ? moneyText(data.subtotal, data.currency, lang) : `${data.subtotal} ${data.currency ?? ''}`.trim()}
                           strong
                         />
                       ) : null}
@@ -475,6 +490,7 @@ function DetailRow({
   strong,
   preWrap,
   ltr,
+  hint,
 }: {
   label: string;
   value?: string | null;
@@ -484,6 +500,8 @@ function DetailRow({
   preWrap?: boolean;
   /** A phone number or code: keeps its LTR reading order inside an Arabic page. */
   ltr?: boolean;
+  /** A few words about the value, under it. */
+  hint?: string | null;
 }): ReactElement {
   return (
     <div className={className}>
@@ -495,6 +513,7 @@ function DetailRow({
       >
         {ltr && value ? <span dir="ltr">{value}</span> : (value ?? '—')}
       </dd>
+      {hint ? <dd className="mt-0.5 text-xs text-text-muted">{hint}</dd> : null}
     </div>
   );
 }

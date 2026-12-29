@@ -288,7 +288,7 @@ export class MissingValuesService implements OnApplicationBootstrap {
       const hidden = await dollarsOfLiraOrders(tx, user, rows);
       const items = rows.map((r) => ({
         ...r,
-        ...(hidden.has(r.id) ? { defaultValue: null, correctedValue: null } : {}),
+        ...(hidden.has(r.id) ? { defaultValue: null, correctedValue: null, dollarsHidden: true } : {}),
         correctable: !hidden.has(r.id) && Boolean(getMissingValueField(r.entityType, r.field)?.apply),
       }));
       return { items, total, limit, offset, counts };

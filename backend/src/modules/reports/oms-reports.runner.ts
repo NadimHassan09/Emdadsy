@@ -5,6 +5,7 @@ import { AuthPrincipal } from '../../common/auth/current-user.types';
 import { readCompanyIdCatalogFilter } from '../../common/auth/company-read-scope';
 import { CompanyAccessService } from '../../common/company-access/company-access.service';
 import { shownOrderAmount } from '../../common/finance/order-payment';
+import { reportCode } from '../../common/money/currency-totals';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import type { RunReportQueryDto } from './dto/run-report-query.dto';
 import type { ReportRowDto } from './reports.service';
@@ -106,7 +107,7 @@ export class OmsReportsRunner {
       recipient: o.recipientName ?? '',
       codAmount: dec(o.codAmount),
       codStatus: o.codStatus ?? '',
-      currency: o.currency ?? '',
+      currency: reportCode(o.currency),
       collectedAt: fmtDateTime(o.codCollectedAt),
       remittedAt: fmtDateTime(o.codRemittedAt),
       orderStatus: o.status,
@@ -189,10 +190,11 @@ export class OmsReportsRunner {
         orderNumber: o.orderNumber,
         client: o.company?.name ?? '',
         subtotal: products,
-        shippingFee: dec(o.shippingFee) || String(shipping),
+        // D-184: the stored fee is in dollars; beside a SYP amount it would read as lira. That fee is on the settlement.
+        shippingFee: reportCode(o.currency) === 'USD' ? dec(o.shippingFee) || String(shipping) : '',
         // D-147: COD/products and the shipping fee are never added together; the total is the products.
         total: products,
-        currency: o.currency ?? '',
+        currency: reportCode(o.currency),
         paymentMethod: o.paymentMethod ?? '',
         deliveredAt: fmtDateTime(o.deliveredAt ?? o.shippedAt),
       };
@@ -224,6 +226,7 @@ export class OmsReportsRunner {
       recipient: o.recipientName ?? '',
       returnedAt: fmtDateTime(o.returnedAt),
       codAmount: o.paymentMethod === 'PREPAID' ? '' : dec(o.codAmount),
+      currency: reportCode(o.currency),
       paymentMethod: o.paymentMethod ?? '',
     }));
 

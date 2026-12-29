@@ -108,7 +108,7 @@ describe('(A5) editing a lira order', () => {
     change('oms-form-fee', '4');
     save();
     const text = (await screen.findByTestId('edit-next-settlement')).textContent;
-    expect(text).toMatch(/difference is calculated in the client's next settlement/);
+    expect(text).toMatch(/the difference in SYP goes to the client's next settlement\. You see the amount after you save/);
     expect(text).not.toMatch(/\d (SYP|USD)/);
   });
 

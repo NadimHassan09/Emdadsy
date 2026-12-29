@@ -1,10 +1,10 @@
-import { entityDefForRole, withCurrencySplit } from './reporting-money';
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
 import { CompanyAccessService } from '../../../common/company-access/company-access.service';
 import { readCompanyIdFilter } from '../../../common/auth/company-read-scope';
 import { AuthPrincipal } from '../../../common/auth/current-user.types';
+import { canSeeDollars, currentOrderCurrency } from '../../../common/money/money-settings';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import { withTenantRls } from '../../../common/prisma/tenant-rls';
 import {
@@ -18,9 +18,13 @@ import {
   isForbiddenLiveField,
   liveExtrasFor,
   liveFieldsFor,
+  nest,
   orderToPrisma,
+  resolveLeaf,
   selectWithExtras,
 } from './live-data';
+import { shownCurrency, shownText } from './reporting-currency';
+import { DOLLAR_ORDERS_NOTE, entityDefForRole, namedFields, refuseFields, withCurrencySplit } from './reporting-money';
 import {
   ReportingEntityDef,
   ReportingQuerySpec,
@@ -41,7 +45,7 @@ export interface ReportingQueryResult {
   totalMatched: number;
   truncated: boolean;
   summaryStats: Array<{ label: string; value: string | number }>;
-  /** Carrier-cost entities only: the currency column and the number columns that are split per currency. */
+  /** Entities with more than one currency: the currency column and the number columns that are split per currency. */
   currencyColumn?: string;
   perCurrencyColumns?: string[];
 }
@@ -59,6 +63,8 @@ export interface LiveQueryResult {
   groups?: number;
   columns: Array<{ key: string; label: string }>;
   rows: Array<Record<string, string | number | boolean | null>>;
+  /** What the answer leaves out for this person. */
+  note?: string;
 }
 
 function readPath(rec: Record<string, unknown>, path: string[]): string | number | boolean | null {
@@ -78,6 +84,8 @@ const QUERY_TIMEOUT_MS = 10_000;
 function extractValue(record: Record<string, unknown>, fieldKey: string, def: ReportingEntityDef): unknown {
   const fDef = def.fields[fieldKey];
   if (!fDef) return null;
+  if (fDef.constant) return fDef.constant;
+  if (fDef.currency) return shownCurrency(fDef.currency, readPath(record, fDef.relationPath ?? [fieldKey]) as string | null);
   let cur: unknown = record;
   if (fDef.relationPath) {
     for (const seg of fDef.relationPath) {
@@ -136,6 +144,7 @@ function matchesFilter(
     if (op === 'gt') return a > b;
     if (op === 'lt') return a < b;
   }
+  if (val == null) return false;
   const a = Number(val);
   const b = Number(expected);
   if (!Number.isFinite(a) || !Number.isFinite(b)) return false;
@@ -147,6 +156,30 @@ function matchesFilter(
 }
 
 type FlatRow = Record<string, string | number | boolean | null>;
+
+/** What this person may not read on SYP orders; `leftOut` turns true when a row had some of it. */
+type HiddenDollars = { fields: string[]; orderCurrency: string[]; leftOut: boolean };
+const hiddenDollars = (user: AuthPrincipal, def: ReportingEntityDef): HiddenDollars => ({
+  ...(canSeeDollars(user) || !def.dollarsBehindLira ? { fields: [], orderCurrency: [] } : def.dollarsBehindLira),
+  leftOut: false,
+});
+
+function flatRow(rec: Record<string, unknown>, keys: string[], def: ReportingEntityDef, dollars: HiddenDollars): FlatRow {
+  const out: FlatRow = {};
+  for (const k of keys) out[k] = extractValue(rec, k, def) as FlatRow[string];
+  if (dollars.fields.length === 0 || readPath(rec, dollars.orderCurrency) !== 'SYP_NEW') return out;
+  for (const f of dollars.fields) if (f in out) out[f] = null;
+  dollars.leftOut = true;
+  return out;
+}
+
+const resultUses = (spec: ReportingQuerySpec, columns: ReportingColumn[], fields: string[]): boolean =>
+  fields.some((f) => namedFields(spec).includes(f) || columns.some((c) => c.key === f));
+
+function notLira(prismaModel: string, path: string[]): Record<string, unknown> {
+  const other = nest(path, { not: 'SYP_NEW' });
+  return resolveLeaf(prismaModel, path)?.isRequired ? other : { OR: [other, nest(path, null)] };
+}
 
 /** Groups flattened rows and computes the aggregations (count, sum, avg, min, max). */
 export function groupAndAggregate(
@@ -205,10 +238,12 @@ export function groupAndAggregate(
             : items.filter((it) => it[agg.field] != null && it[agg.field] !== '').length;
       } else {
         const nums = items
-          .map((it) => Number(it[agg.field]))
+          .map((it) => it[agg.field])
+          .filter((v) => v != null && v !== '')
+          .map(Number)
           .filter((n) => Number.isFinite(n));
         if (nums.length === 0) {
-          row[agg.as] = 0;
+          row[agg.as] = null;
         } else if (agg.fn === 'sum') {
           row[agg.as] = Number(nums.reduce((s, n) => s + n, 0).toFixed(2));
         } else if (agg.fn === 'avg') {
@@ -251,8 +286,8 @@ export class ReportingQueryService {
   ): Promise<ReportingQueryResult> {
     const validated = validateReportingQuerySpec(rawSpec);
     // M1-06 (D-136 f): money-hidden roles get no money entity and no money field.
-    const entityDef = entityDefForRole(user.role, validated.spec, validated.entityDef);
-    // Carrier costs: sums are split per currency (SYP and USD are never added together).
+    const entityDef = await this.entityFor(user, validated.spec, validated.entityDef);
+    // Sums are split per currency (SYP and USD are never added together).
     const spec = withCurrencySplit(validated.spec, entityDef);
 
     const where = this.scopedWhere(user, entityDef, spec, runtimeOverrides);
@@ -281,18 +316,18 @@ export class ReportingQueryService {
 
     // 4. Flatten strictly to allowlisted fields & apply remaining filters
     const allKeys = Object.keys(entityDef.fields);
-    let flattened = boundedRaw.map((rec) => {
-      const out: Record<string, string | number | boolean | null> = {};
-      for (const k of allKeys) {
-        out[k] = extractValue(rec, k, entityDef) as string | number | boolean | null;
-      }
-      return out;
-    });
+    const dollars = hiddenDollars(user, entityDef);
+    let flattened = boundedRaw.map((rec) => flatRow(rec, allKeys, entityDef, dollars));
 
     if (spec.filters && spec.filters.length > 0) {
       flattened = flattened.filter((row) =>
         spec.filters!.every((flt) =>
-          matchesFilter(row[flt.field], flt.op, flt.value, entityDef.fields[flt.field].type),
+          matchesFilter(
+            row[flt.field],
+            flt.op,
+            entityDef.fields[flt.field].currency ? (Array.isArray(flt.value) ? flt.value.map(shownText) : shownText(flt.value)) : flt.value,
+            entityDef.fields[flt.field].type,
+          ),
         ),
       );
     }
@@ -369,7 +404,7 @@ export class ReportingQueryService {
     ];
     const curField = entityDef.currencyField;
     const currencyColumn = curField && resultColumns.some((c) => c.key === curField) ? curField : undefined;
-    // Columns holding carrier-cost amounts: a plain field, or an alias of an aggregation over one.
+    // Columns holding amounts in that currency: a plain field, or an alias of an aggregation over one.
     const perCurrencyColumns = new Set<string>();
     if (currencyColumn) {
       for (const f of entityDef.perCurrencyFields ?? []) perCurrencyColumns.add(f);
@@ -393,6 +428,8 @@ export class ReportingQueryService {
         summaryStats.push({ label: `Total ${col.label}`, value: Number(sum.toFixed(2)) });
       }
     }
+
+    if (dollars.leftOut && resultUses(spec, resultColumns, dollars.fields)) summaryStats.push({ label: 'Dollar figures', value: 'USD orders only' });
 
     return {
       entity: entityDef.entity,
@@ -462,14 +499,18 @@ export class ReportingQueryService {
       validateReportingQuerySpec({ entity, filters: [{ ...x, field: 'id' }] });
     }
     const validated = validateReportingQuerySpec(forValidation);
-    const entityDef = entityDefForRole(user.role, validated.spec, validated.entityDef);
+    const entityDef = await this.entityFor(user, validated.spec, validated.entityDef);
     const spec = withCurrencySplit(validated.spec, entityDef);
+    const dollars = hiddenDollars(user, entityDef);
+    // A filter or an order over hidden dollars would give them away, so it sees the dollar orders only.
+    const probes = [...reqFilters, ...(groupedReq ? [] : reqOrder)].some((x) => dollars.fields.includes(x.field));
     const fields = liveFieldsFor(entityDef, extras);
 
     const where: Record<string, unknown> = {
       AND: [
         this.scopedWhere(user, entityDef, spec),
         ...reqFilters.map((x) => filterToWhere(entityDef.prismaModel, fields[x.field], x)),
+        ...(probes ? [notLira(entityDef.prismaModel, dollars.orderCurrency)] : []),
       ],
     };
 
@@ -489,11 +530,7 @@ export class ReportingQueryService {
         const truncated = scanned.length > LIVE_MAX_SCAN_ROWS;
         const bounded = truncated ? scanned.slice(0, LIVE_MAX_SCAN_ROWS) : scanned;
         const keys = Object.keys(entityDef.fields);
-        const flat = bounded.map((rec) => {
-          const out: FlatRow = {};
-          for (const k of keys) out[k] = extractValue(rec, k, entityDef) as string | number | boolean | null;
-          return out;
-        });
+        const flat = bounded.map((rec) => flatRow(rec, keys, entityDef, dollars));
         const g = groupAndAggregate(flat, spec, entityDef);
         const order = spec.orderBy?.[0] ?? { field: g.columns[g.columns.length - 1]?.key, dir: 'desc' as const };
         g.rows.sort((a, b) => {
@@ -513,14 +550,18 @@ export class ReportingQueryService {
           groups: g.rows.length,
           columns: g.columns.map((c) => ({ key: c.key, label: c.label })),
           rows,
+          ...(probes || (dollars.leftOut && namedFields(spec).some((f) => dollars.fields.includes(f))) ? { note: DOLLAR_ORDERS_NOTE } : {}),
         };
       }
 
       const wanted = reqFields.length ? reqFields : (LIVE_DEFAULT_FIELDS[entity] ?? Object.keys(fields).filter((k) => k !== 'id' && !k.endsWith('Id')).slice(0, 10));
-      const selected = wanted.filter((k) => fields[k]);
+      const picked = wanted.filter((k) => fields[k]);
+      const cur = entityDef.currencyField;
+      const selected =
+        cur && fields[cur] && !picked.includes(cur) && picked.some((k) => entityDef.perCurrencyFields?.includes(k)) ? [...picked, cur] : picked;
       const usedExtras = selected.map((k) => extras[k]).filter(Boolean);
       const orderBy = reqOrder.length
-        ? reqOrder.filter((o) => fields[o.field]).map((o) => orderToPrisma(fields[o.field], o.dir === 'asc' ? 'asc' : 'desc'))
+        ? reqOrder.filter((o) => fields[o.field] && !fields[o.field].constant).map((o) => orderToPrisma(fields[o.field], o.dir === 'asc' ? 'asc' : 'desc'))
         : entityDef.defaultDateField && fields[entityDef.defaultDateField]
           ? [orderToPrisma(fields[entityDef.defaultDateField], 'desc')]
           : [];
@@ -530,10 +571,11 @@ export class ReportingQueryService {
         delegate.findMany({ where, select: selectWithExtras(entityDef.prismaSelect, usedExtras), orderBy, take: limit }),
       ]);
       const rows = records.map((rec) => {
+        const flat = flatRow(rec, selected.filter((k) => !extras[k]), entityDef, dollars);
         const out: FlatRow = {};
         for (const k of selected) {
           const ex = extras[k];
-          const v = ex ? readPath(rec, ex.path) : extractValue(rec, k, entityDef);
+          const v = ex ? readPath(rec, ex.path) : flat[k];
           out[k] = fields[k].type === 'date' && typeof v === 'string' && v.length >= 16 ? v.slice(0, 16).replace('T', ' ') : (v as FlatRow[string]);
         }
         return out;
@@ -547,8 +589,16 @@ export class ReportingQueryService {
         grouped: false,
         columns: selected.map((k) => ({ key: k, label: fields[k].label })),
         rows,
+        ...(probes || (dollars.leftOut && selected.some((k) => dollars.fields.includes(k))) ? { note: DOLLAR_ORDERS_NOTE } : {}),
       };
     });
+  }
+
+  /** The entity as this person may read it. The prices of a plan are hidden while new orders are in SYP (D-182). */
+  private async entityFor(user: AuthPrincipal, spec: ReportingQuerySpec, def: ReportingEntityDef): Promise<ReportingEntityDef> {
+    const entityDef = entityDefForRole(user.role, spec, def);
+    if (!entityDef.priceListFields || canSeeDollars(user) || (await currentOrderCurrency(this.prisma)) !== 'SYP_NEW') return entityDef;
+    return refuseFields(spec, entityDef, entityDef.priceListFields);
   }
 
   /**
@@ -584,7 +634,7 @@ export class ReportingQueryService {
     }
 
     // 2. Build parameterized Prisma where clause for DB-side pushdown (tenant + warehouse + date)
-    const where: Record<string, unknown> = {};
+    const where: Record<string, unknown> = { ...entityDef.baseWhere };
     if (enforcedCompanyId) {
       if (entityDef.companyScope === 'direct') {
         where.companyId = enforcedCompanyId;

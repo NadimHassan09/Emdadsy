@@ -2282,3 +2282,300 @@ The decisions of the order side (rate, switch, order entry, COD, carriers) come 
 - Not changed: settled settlements, and the rows of old orders. No repair of old data runs with this change.
 - Migration: `20270303120000_cod_link_on_open_line` (one function, no rows).
 - Tests: `test:integration:d170`, `late-cod`, `d143-line-amounts-modal`, `oms-order-edit`, `m10b-draft-builder`.
+
+## D-171 One settlement, one sum per currency (member B 2026-12-28)
+- Status: approved by the owner as task B1 of the lira plan.
+- Problem: a settlement had one set of totals for all its lines, so a lira line and a dollar line were added
+  (3,000 + 45.50 = 3,045.50). The eligible items did the same with the COD.
+- Decision:
+  1. A shop still has one settlement. Lira and dollars are two parts of it, lira first, each with its own COD, charges,
+     adjustments, net and statement. Nothing adds the two.
+  2. The dollar totals stay in the old columns, the lira totals in the `_syp` columns. One function saves them, for a
+     settlement and for an order edit.
+  3. A settlement in dollars alone reads as before. With a lira line on it the single totals of the staff answers are
+     null and `parts` has the amounts, so no reader takes the dollars for the whole.
+  4. A line takes the currency of its order.
+  5. Until fees can be turned into lira (B2), no settlement takes a lira order. Replaced by D-172.
+  6. An order with the old code `SYP`, or whose COD has another currency than the order, is never settled by itself. It is
+     listed with "Saved before the change: a super admin must decide". Which lira was meant is never guessed.
+- Effect to know: an order with the old code `SYP` that is already on an open settlement is now shown as no longer
+  eligible, and must be removed before that settlement is issued.
+- Not changed: settled settlements. No migration, and no repair of old rows.
+- Practice data: `lira-demo.js example|mixed` creates a shop with orders. It runs only where demo data is allowed.
+- Tests: `test:integration:lira-b`, `settlement-parts` (backend and admin), `lira-demo`.
+
+## D-172 Lira orders join the draft, their dollar fees at the rate in use (member B 2026-12-28)
+- Status: approved by the owner as task B2 of the lira plan.
+- Problem: shipping, packing and subscription are dollar prices, and a lira order is paid in lira.
+- Decision:
+  1. One press takes the orders of both currencies. COD and COD fee are lira already and never meet a rate. Every other fee
+     becomes lira, each rounded to the nearest 10 (at least 10 when there is a fee). The exact dollars stay beside it.
+  2. A draft saves the rate it was counted with (`new_syp_per_usd`). `rateInUse` alone decides which rate counts. The
+     rate of the day an order was made plays no part.
+  3. Reading never writes. When somebody who may edit opens a draft whose rate moved, the page asks for a check once. All its
+     lira lines are then at one rate, also when one order is added later. The history gets one entry, which no client sees.
+  4. Without a rate the dollar orders go on and the lira orders are listed as left out. A shop with only lira orders gets no
+     settlement (409 `NO_USABLE_RATE`). An existing draft keeps its last amounts.
+  5. A new dollar price that rounds to the same lira is saved without a "changed" entry.
+  6. The dollars behind lira fees are only in the answers to super admins.
+  7. An order edited while it is on a draft: its new dollar shipping fee goes on the line at the draft's rate.
+- Closed until its task is done, each with a message: issuing a settlement with lira (B3, replaced by D-173); typing amounts on a lira line,
+  because a typed fee is also saved on the order in dollars (B6); the client copy and the Excel file, which say dollars or
+  no currency (B10). A settlement issued in dollars takes no lira order.
+- Not changed: dollar settlements. No migration.
+- Tests: `test:integration:lira-b`, `settlement-lira`, `settlement-rate` (admin).
+
+## D-173 Issuing fixes the exchange rate (member B 2026-12-28)
+- Status: approved by the owner as task B3 of the lira plan.
+- Problem: a draft follows the rate. Without a fixed one, the shop could get another amount than staff saw, and a rate
+  change could stop a payment.
+- Decision:
+  1. Issuing a settlement with lira orders opens a window with the rate and the amounts. The press sends the rate and the
+     lira total the person read. If either is not the same any more, nothing is saved (409 `SETTLEMENT_RATE_CHANGED`) and
+     the window shows the new amounts and asks again. Without a rate: 409 `NO_USABLE_RATE`, it stays a draft.
+  2. The rate is saved with where it came from (`manual`, `api`, or `settlement`) and when. After that every check uses the
+     fixed rate, never the one of the day. Paying needs no rate.
+  3. A lira order added later to a settlement issued with lira takes its fixed rate. One issued in dollars alone still
+     takes no lira order.
+  4. When issuing or paying is refused because an order changed, the line is now marked at once. Before, the refusal also
+     undid the marks. This holds for dollars too. The refusal says which buttons solve it.
+  5. Paying fills the payment fields of the settlement's currency, next to the single payment reference.
+- Closed until its task is done, each with a message: paying a settlement with both currencies (B5); a correction line for a
+  paid lira line (B6); changing the COD or shipping fee of an order already paid in lira, because the difference would
+  be paid in dollars (B7).
+- Until B10 the shop's page, message, PDF and Excel can only say dollars, so a settlement issued with lira is not shown to
+  the shop and sends it no message. Real shops cannot reach this: new orders are not in lira before B10 and B11.
+- Not changed: issuing a settlement in dollars alone. No migration.
+- Tests: `test:integration:lira-b`, `settlement-lira`, `settlement-rate` (admin).
+
+## D-174 A special exchange rate for one settlement (member B 2026-12-28)
+- Status: approved by the owner as task B4 of the lira plan.
+- Problem: a shop can agree on another rate for one settlement. Then one settlement could have two rates.
+- Decision:
+  1. A super admin can type a special rate on the page of a draft. The most specific one wins: a settlement with its own
+     rate never follows the global one, typed or read from an API. `rateInUse` decides it and the database refuses another
+     rate over it (`chk_settlements_own_rate_wins`).
+  2. It counts for that settlement alone. No other settlement and nothing on the Carriers page changes. A cancelled one that
+     is built again starts at the global rate.
+  3. The limits are those of the global rate: 20 to 2,000 (`RATE_RANGE`), and a question when it is more than 25% away from
+     the global rate (`RATE_BIG_CHANGE`). Going back to the global rate asks nothing. Without a global rate it is refused.
+  4. Saving counts every lira fee again. COD and COD fee stay, and so do the dollars and the orders themselves.
+  5. Without any global rate, a special one is enough to add the lira orders and to issue.
+  6. After issuing the rate is fixed (D-173): cancel the settlement and build a new one.
+  7. Staff see the mark "Special rate" on the draft, in the Issue window and in the list. The history says who changed it, from
+     what to what. The shop reads none of it: the entry `special_rate_changed` is internal.
+- Not changed: settlements without a special rate. No migration.
+- Tests: `test:integration:lira-b`, `settlements.special-rate`, `settlement-rate` and `settlement-parts` (admin).
+
+## D-175 Each currency of a settlement is paid on its own (member B 2026-12-28)
+- Status: approved by the owner as task B5 of the lira plan.
+- Problem: a settlement with lira and dollars has two totals that are paid at different moments, and one reference cannot say
+  which one was paid. Until now paying it was refused.
+- Decision:
+  1. Every currency has its own payment: reference, date and person. Paying one checks only the orders of that currency and
+     makes only their CODs Settled. The currency must be named while two are open (`POST /finance/settlements/:id/settle`).
+  2. When nothing is open any more the settlement is Settled in the same step, also when the last open line is removed. Its
+     reference is the one reference, or `SYP: R-1 / USD: R-2`. Until then it stays Issued and reads "SYP paid, dollars open".
+  3. A paid half is as closed as a paid settlement (`isLinePaid`, `PAID_LINE`): its lines are not edited, removed, added or
+     refreshed, the settlement is not cancelled, its orders are not cancelled, and new plan prices do not touch them. A change
+     to one of its orders waits for the next settlement. The database refuses the same.
+  4. The open half can still change, with a reason, and a changed order there never blocks paying the other half.
+  5. The two results are never subtracted from each other, also when Emdad owes one and the shop owes the other.
+  6. The finance dashboard does not count paid dollars as owed.
+- Not ready yet: what the shop sees of a settlement with lira (B10). Corrections in lira came with D-177.
+- Not changed: a settlement in one currency has one reference and one button, as before. No migration.
+- Tests: `test:integration:lira-b`, `settlement-parts`, `settlements.special-rate`, `settlement-pay-each` (admin).
+
+## D-176 Amounts typed by hand on a lira line (member B 2026-12-28)
+- Status: approved by the owner as task B6 of the lira plan.
+- Problem: a shipping fee typed on a settlement is also saved on the order (FIN-0214), and the order's fee is in dollars. 300
+  lira would have become $300. Typed amounts had no currency, and a custom line was always in dollars.
+- Decision:
+  1. On a lira line every typed amount is whole lira (`WHOLE_LIRA`), and it belongs to that settlement alone. A typed shipping
+     fee is never written on the order. A typed 0 is a gift and stays 0.
+  2. A typed fee has no dollar price behind it (`*_fee_usd` is empty) and does not follow the exchange rate. The other fees of
+     the same line still do.
+  3. "Back to the calculated price" (`calculated` on `PATCH .../lines/:lineId/amounts`) takes typed fees away again: the price
+     is counted at the rate of the settlement, the fixed one after issuing. It needs a reason, like every edit.
+  4. A changed COD still goes to the COD record and the order, because both are in lira.
+  5. The carrier's cost stays in dollars. On a lira line only a super admin may change it.
+  6. A custom line has a currency. It is the one of the settlement; with both on it, or both open, the person chooses. A lira
+     line on a dollar draft gives that draft a rate. A settlement issued in dollars alone takes no lira.
+  7. Cancelling loses the typed fees, and the page says so. The settlement's history keeps the currency of each typed amount.
+- Not changed: dollar lines, also in a settlement with both. No migration.
+- Tests: `test:integration:lira-b`, `settlements.typed-amounts`, `settlement-typed-amounts` (admin).
+
+## D-177 An order edited on a settlement or after it was paid, in lira (member B 2026-12-28)
+- Status: approved by the owner as task B7 of the lira plan.
+- Problem: the difference of an order edited after payment (D-151) had no currency. A shipping price is in dollars and the
+  paid line is in lira, so $1.50 more would have become 1.50 lira. Until now such an edit was refused.
+- Decision:
+  1. Not paid yet: the line takes the new dollar price at the rate of its settlement, the fixed one after issuing. The new
+     price replaces an amount typed by hand, so the line follows the rate again. A changed COD leaves a typed fee alone.
+  2. Paid: the difference is the new price at the rate of the settlement that charged it, rounded to 10, minus what the shop
+     was really charged so far, typed amounts and earlier corrections included. $2.50 to $4.00 at 140 is -210, whatever the
+     rate is today. It is stored in lira and never meets a rate again.
+  3. The COD difference is exact lira, and the COD fee follows it in whole lira.
+  4. A correction has the currency of its order and goes in that block of the shop's next settlement, also when the draft has
+     only the other currency. The first lira gives the draft a rate. Without a rate the lira correction waits and the dollars
+     can still be issued.
+  5. A paid settlement never changes. Cancelling the settlement that holds a correction makes it wait again, once.
+  6. With fees and COD on two settlements (D-170), each part follows its own settlement and that settlement's rate.
+  7. A correction line typed by staff has the currency of the line it corrects.
+  8. An order paid without any settlement has no rate: a changed lira fee is refused, and staff add a custom line instead. The
+     same for an order that still has the old code `SYP`.
+- To know: after a typed 300, a price that is changed and then changed back ends at the calculated price, not at 300.
+- Not changed: dollar orders. No migration.
+- Tests: `test:integration:lira-b`, `order-edit-money.rules`, `lira-order-edit` (admin).
+
+## D-178 Inbound orders and subscriptions have a currency (member B 2026-12-29)
+- Status: approved by the owner as task B8 of the lira plan.
+- Problem: an inbound order and a subscription cycle were always saved as dollars, so after the switch to lira their fees would
+  still be charged in dollars.
+- Decision:
+  1. Both get the currency that new orders have at the moment they are made (D-160), and keep it. An inbound order made before
+     the switch and received after it stays in dollars.
+  2. A cycle keeps its currency until it ends, also when the plan's prices are edited in the middle. The next one, started by
+     itself or by hand, gets the currency of the moment it is created.
+  3. Their prices stay in dollars. The settlement turns them into lira at its own rate, like the other fees (D-172).
+  4. Without a rate a lira subscription or inbound order waits, and the dollars can still be settled.
+  5. The shop reads `SYP` on its inbound orders, never the code of the database.
+- `currency` has no default in `schema.prisma` for these two tables, so the compiler names every place that forgets it. The
+  database keeps its default.
+- Not changed: rows made before; the old invoices, which count in dollars. No migration.
+- Tests: `test:integration:lira-b`.
+
+## D-179 The finance totals are one per currency (member B 2026-12-29)
+- Status: approved by the owner as task B9 of the lira plan.
+- Problem: the finance dashboard and the totals of the settlements list read only the dollars of a settlement and added
+  every COD into one number. With both currencies that is lira plus dollars, or a debt nobody sees.
+- Decision:
+  1. Every figure of the finance dashboard has one amount per currency, SYP first, then dollars. They are never added,
+     and never set off against each other. Dollars alone look as before.
+  2. A settlement with both currencies is one settlement in every count. A currency that is paid is not owed any more.
+  3. A COD saved with the old code `SYP` is an amount of its own: "saved before the change".
+  4. The totals of the settlements list have a part per currency (`parts`). The old single fields hold a list in dollars
+     alone, and are null as soon as there is lira, as on one settlement (D-171).
+  5. The list can be filtered by currency. A settlement with both is found under each; a draft without lines reads as
+     dollars. While the currencies of an issued settlement are paid one by one, each balance says "Paid" or "Open".
+  6. The home dashboard shows the same figures in the same way.
+  7. The retired accounts, invoices and payouts stay in dollars. A lira COD cannot be confirmed or credited there, the
+     repair leaves it out, and the old COD list gives no dollar value for it: a shop could read the rate from that.
+- Not changed: the number of database questions (dashboard 8, list 9), the profit and fees of the home dashboard (B14).
+- Tests: `settlements.m11`, `financial-lira`, `settlement-totals`, `business-dashboard-currencies`,
+  `test:integration:lira-b` (B9).
+
+## D-180 What the shop sees of a settlement with SYP (member B 2026-12-29)
+- Status: approved by the owner as task B10 of the lira plan. The first number after the range of member B (D-170 to D-179).
+- Problem: the shop's page, message, PDF and Excel could only say dollars, so a settlement with lira was hidden from the shop
+  and its files were refused.
+- Decision:
+  1. One settlement stays one row, one page and one paper. Each currency is a part with its own orders, fees, total,
+     direction and payment reference, SYP first. No line adds the two.
+  2. PDF: the lira pages have whole numbers, the full name of the currency and nothing about dollars. The dollars start on a
+     new page. Dollars alone give the same HTML as before, byte for byte.
+  3. Excel and CSV: with lira there is a last column "Currency", SYP rows first, and in Excel a block of totals per currency.
+     The staff file says that the carrier cost is in dollars. Dollars alone give the same file as before.
+  4. The shop's answer has `parts` with `SYP` or `USD`, never a rate, a dollar price of a lira fee or a database code. The
+     old single amounts hold a settlement in dollars alone, and are null as soon as there is lira.
+  5. Message: "Emdad owes you 2,480 SYP and $85.00", or a sentence for each direction. When one of two currencies is paid the
+     message names only that one, and its part of the page says "Emdad paid you". Old messages read as they did.
+  6. A cancelled settlement without lines is shown in SYP when its rate was fixed.
+  7. Staff read next to the payment reference and the custom line that the client sees these texts.
+- To know: a shop that has the same fee in both currencies on one settlement can divide the two and find the rate. No page
+  says it, but nothing can hide it there.
+- Not changed: settlements in dollars alone, drafts (never shown to the shop). No migration.
+- Tests: `settlement-client-lira`, `test:integration:lira-b` (B10), `settlements-lira` and `notification-text-client` (portal).
+
+## D-181 A shop reads a SYP order in SYP only (member B 2026-12-29)
+- Status: approved by the owner as task B11 of the lira plan.
+- Problem: the shipping fee of a lira order is stored in dollars. The shop's order page printed "2.50 SYP_NEW", its list called
+  every COD dollars, the history sent the old and the new dollar fee, and the subscription page shows dollar prices.
+- Decision:
+  1. The shop reads the shipping fee in SYP with a state. Before the settlement: an estimate, the dollar fee at the rate of the
+     creation day, so it does not move with the rate. On an issued or paid settlement: final, what was really charged with its
+     issued corrections. A draft tells the shop nothing; a cancelled settlement brings the estimate back.
+  2. No fee, a fee of 0 or no rate of the creation day: "Calculated at the settlement", never 0. Cancelled and never charged: "-".
+  3. The answer filter does this for every answer to a shop, so a new page cannot forget it. An order it cannot look up gets an
+     empty fee, never dollars. The API and the Excel file use the same function; it is one query for a whole page.
+  4. An order row from before D-160 (code SYP) shows no fee: its fee was dollars under a SYP label.
+  5. The history says that the fee was changed, without amounts and without the reason staff typed. This is for dollar orders too.
+  6. What a carrier was told to collect, and the price list behind the fee, are never sent to a shop.
+  7. While new orders are in SYP, the subscription answer and page have no price, COD percentage or order fee.
+  8. The Excel file has the state beside the fee, and the currency, also when they were not ticked. Dollars alone: as before.
+- Not changed: dollar orders, the staff's pages (B12), the invoices of the old money system. No migration.
+- Tests: `shop-lira-orders` (backend and portal), `test:integration:lira-b` (B11; one case opens every route of a shop).
+
+## D-182 Of a SYP order only a super admin gets dollars (member B 2026-12-29)
+- Status: approved by the owner as task B12 of the lira plan.
+- Problem: the staff's answers carried the dollar fee, the rate of the creation day, the carrier's cost and the margin of a SYP
+  order to every role. A warehouse manager could read them on the page or in the network answer.
+- Decision:
+  1. The server takes the dollars out of every answer to staff who are not super admins, for anything that belongs to a SYP order
+     and for the SYP part of a settlement. `DOLLAR_FIELDS` is the one list of names. A page has nothing to hide by itself.
+  2. Everyone on staff reads the fee in SYP with the state of D-181. A super admin reads "$2.50 · 300 SYP, estimate".
+  3. Dollar orders and the dollar part of a settlement are as before, for every role. Roles without money keep having none.
+  4. The settlement file for other staff has no carrier cost and no margin on SYP lines.
+  5. While new orders are in SYP, plan prices are read and saved by super admins alone. Cycle length, COD percentage and automatic
+     renewal can still be saved by the same people as before; saving them never touches the prices.
+  6. A page says that an amount is for super admins; it never shows 0, "null" or "pending" in its place.
+  7. A waybill of a SYP order has no shipping fee in its data (it was never printed).
+- Open: the live price list of the carriers, shown while a carrier is being chosen, still shows its prices to the people who book.
+  The business dashboard, the reports and the assistant are task B14.
+- No migration.
+- Tests: `hide-dollars`, `lira-dollars-hidden`, `test:integration:lira-b` (B12; one case opens every staff route as four roles, and
+  fails on a money name that nobody has classified).
+
+## D-183 Carrier cost and profit in dollars at the settlement's rate (member B 2026-12-29)
+- Status: approved by the owner as task B13 of the lira plan.
+- Problem: profit is the shipping fee minus the carrier's cost. 350 SYP minus $2.00 would read as a profit of 348, and the loss
+  warning would never fire. A cost in SYP needed a rate typed by hand for each shipment, so nearly every cost was missing.
+- Decision:
+  1. Profit on shipping is counted in dollars, for both parts of a settlement. It is the one total that joins the currencies.
+  2. The fee is the dollar price of the order. A fee typed in SYP on the settlement is divided by the settlement's rate.
+  3. `SYP` and `SYP_NEW` of a carrier are the same new lira, from every carrier. New costs are saved as `SYP_NEW`, so the same price
+     in the other code is not a change. A cost without a currency stays missing; it is never guessed.
+  4. A cost in SYP is divided by the settlement's rate. Before a settlement: by the rate of its draft, else today's, marked as an
+     estimate. An estimate is never saved, not in the history either. A rate typed by an admin on one cost still wins, and goes
+     away when a new cost is entered without one.
+  5. A draft follows the carrier's cost. Issuing fixes cost and profit: a later rate or a later cost changes neither.
+  6. A dollar order with a cost in SYP uses the rate in use when it is issued. A settlement in dollars alone still stores no rate,
+     so the page of such an order keeps showing today's estimate while its settlement line has the fixed cost.
+  7. No rate at all: the cost stays in SYP and the profit is "not known yet". Setting a rate closes the "Needs attention" rows that
+     only waited for one.
+  8. A settlement with SYP shows a super admin one box: fees, carrier cost, profit, and how many orders have no cost yet and are not
+     counted. Other staff get neither the box, nor cost, margin or loss warning of a SYP line, also not in the history, the audit
+     log or the file (D-182).
+- To know: a cost of 22,000 SYP that was really old lira reads as $157.14 at 140. Nothing divides it by 100; the loss warning shows it.
+- To know: the order that was paid as returned and delivered later (D-170) has no carrier cost on its second line, so its cost is
+  counted once and a second delivery attempt is in no settlement's profit. It never touches the money of the shop.
+- Not changed: settlements already issued, the business dashboard, the reports and the assistant (task B14). No migration.
+- Tests: `carrier-cost`, `carrier-cost.update`, `hide-dollars`, `lira-carrier-cost`, `test:integration:lira-b` (B13).
+
+## D-184 Dashboards, reports and the assistant: one total per currency (member B 2026-12-29)
+- Status: approved by the owner as task B14 of the lira plan.
+- Problem: 3,000 SYP and $45 of sales became 3,045. The home dashboard counted lira fees as dollars in the profit. The assistant was
+  told that all COD is in dollars. An old invoice preview counted a carrier cost of 385 SYP as $385.
+- Decision:
+  1. COD and sales have one figure per currency (`byCurrency`). The old single fields stay and hold dollars only.
+  2. A chart shows one currency at a time. The choice appears only when the week has sales in more than one. A report never draws a
+     line or a pie over two currencies; it draws bars, with the currency in the label.
+  3. Fees, carrier cost and profit on the home dashboard are in dollars, each settlement at its own rate, as its page says (D-183).
+     A super admin gets all orders. Other finance readers get the dollar orders, and the page says "USD orders only".
+  4. Every report with money has a currency column and one total per currency. `net` and `codTotal` of a settlement are its dollar
+     part; the `Syp` fields are the other part. Settlement lines can be reported, each in its own currency.
+  5. In reports and in the chat, a field in dollars that belongs to a SYP order (its fee, the carrier's cost) is empty for everyone
+     but a super admin, and a note says so. Asking for exactly that is refused. Filters and order do not reach the hidden values.
+     The dollar prices behind a settlement line exist for super admins only. Prices of plans and of shipping rates are refused to
+     the others while new orders are in SYP (D-182).
+  6. People and the assistant write `SYP`, never `SYP_NEW`. An old order with the plain code reads "SYP (before the change)" and is
+     never added to the new lira. For a carrier's cost both codes are the new lira (D-183).
+  7. The assistant gives one amount per currency and never converts. Its manuals say that the fees of a SYP order are on the settlement.
+  8. A carrier cost in SYP with no rate anywhere is unknown, also in the old invoice preview. A page shows "No exchange rate".
+  9. The written summary of a report comes from an AI model. A sentence with a figure of 1,000 or more that is not in the data of
+     that report is left out (seen: 15,950,000 for 159,500). The tables never pass through the model.
+- To know: the home dashboard's profit counts all fees, also of orders without a carrier cost, and says how many. The box on a
+  settlement is the profit on shipping, of the orders with a cost only. Fees and carrier cost are the same on both.
+- To know: the shop portal has no assistant; the assistant is for super admins today. The rules hold for the other roles already.
+- Not changed: the shop's dashboard, which has had a COD total per currency since D-181. No migration.
+- Tests: `lira-b14-reports`, `report-figures`, `lira-b14-dashboards`, `ai-assistant`, `assistant-manual`, `test:integration:lira-b` (B14).

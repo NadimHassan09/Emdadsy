@@ -3,7 +3,7 @@
 Keywords: COD, cash on delivery, pending, available, settled, invalid, collect, switch, valid total.
 
 ## What it is
-Sidebar, OMS group, COD. A COD record is created when an order is Delivered. COD counts delivered orders only. All COD amounts are USD only.
+Sidebar, OMS group, COD. A COD record is created when an order is Delivered. COD counts delivered orders only. A COD is in the currency of its order: US dollars, or new Syrian lira (SYP). The two are never added together: every total shows one amount per currency.
 
 ## Statuses
 Pending (cash still with the carrier), Available (cash received, ready for a settlement), Settled (closed by a settlement, locked). A record whose delivery was reverted is marked Invalid and is not counted.

@@ -435,6 +435,8 @@ export interface OmsOrderListItem {
   /** D-160, lira orders: the shipping fee in lira, and whether it is an estimate, final, or not known yet. */
   shippingFeeLira?: string | null;
   shippingFeeState?: 'estimate' | 'final' | 'at_settlement' | null;
+  /** D-182: the dollars of this order (our fee, the carrier's cost, the margin) were left out for this person. */
+  shippingFeeHidden?: boolean;
   /** Owner 2026-12-12: the COD amount of the order (list column). */
   codAmount?: string | null;
   /** Owner 2026-12-12: what EMDAD pays the carrier, in USD (admin only; null when unknown). */
@@ -670,6 +672,15 @@ export interface OmsStockReservation {
   status: string;
 }
 
+/** The amounts are absent for the roles without money. */
+export type OmsCurrencyTotals = {
+  currency: string;
+  codPendingAmount?: string;
+  codCollectedAmount?: string;
+  todaysRevenue?: string;
+  revenueTrend?: number | null;
+};
+
 export interface OmsDashboardSummary {
   totalOrders?: number;
   ordersToday: number;
@@ -691,6 +702,8 @@ export interface OmsDashboardSummary {
   codPendingAmount?: string;
   codCollectedAmount?: string;
   todaysRevenue?: string;
+  /** D-184: the amounts above are dollars only; here is one row per currency. */
+  byCurrency?: OmsCurrencyTotals[];
   trends?: {
     ordersToday?: number | null;
     pendingApproval?: number | null;
@@ -707,6 +720,7 @@ export interface OmsDashboardSummary {
     revenue?: string;
     codPending?: string;
     codCollected?: string;
+    byCurrency?: Array<{ currency: string; revenue?: string; codPending?: string; codCollected?: string }>;
   }>;
   liveActivity?: Array<{
     id: string;
@@ -1443,7 +1457,7 @@ export const OmsApi = {
       .then((r) => r.data);
   },
 
-  /** FIN-0039 / FIN-0213: USD or SYP (with the admin rate), or only the rate for the carrier's SYP cost. */
+  /** FIN-0039 / FIN-0213: USD or SYP. D-183: a SYP cost needs no rate. */
   adjustCarrierCost(
     id: string,
     input: {

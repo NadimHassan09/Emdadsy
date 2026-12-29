@@ -19,6 +19,7 @@ import {
 } from '../../common/utils/tabular-export.util';
 import { ClientUser } from '../client-portal/auth/client-user.decorator';
 import { JwtClientAuthGuard } from '../client-portal/auth/jwt-client-auth.guard';
+import { storedCurrency } from '../../common/money/order-currency';
 import { scrubInternalKeys } from '../client-portal/shared/client-payload-scrub';
 import { FinancialAccountsService } from './financial-accounts.service';
 import { FinancialTransactionsService } from './financial-transactions.service';
@@ -129,10 +130,12 @@ export class ClientFinancialController {
       { companyId: client.companyId },
     );
     // The client never learns of the carrier: no tracking number, no carrier code, no remittance reference.
+    // D-181: and of a COD in pounds it reads the pounds only: its value in dollars would tell the rate.
     return {
       ...page,
-      items: page.items.map(({ carrierCollectedAt, carrierRemittedAt, remittanceReference: _internal, ...row }) => ({
+      items: page.items.map(({ carrierCollectedAt, carrierRemittedAt, remittanceReference: _internal, amountUsd, currentAmountUsd, ...row }) => ({
         ...scrubInternalKeys(row),
+        ...(storedCurrency(row.currency) === 'USD' ? { amountUsd, currentAmountUsd } : {}),
         collectedAt: carrierCollectedAt,
         remittedAt: carrierRemittedAt,
       })),

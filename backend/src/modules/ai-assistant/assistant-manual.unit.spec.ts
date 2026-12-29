@@ -112,7 +112,16 @@ describe('manual content rules', () => {
     expect(en).toMatch(/price, product and quantity can never be changed/i);
     expect(ar).toMatch(/لا يمكن تغيير السعر أو المنتج أو الكمية أبداً/);
     const cod = await readFile(join(kb.getKbDir(), 'cod.md'), 'utf8');
-    expect(cod).toMatch(/USD only/);
+    // D-160, D-184: COD is in the order's currency, and no manual says "USD only" any more.
+    expect(cod).toMatch(/never added together/);
+    for (const f of await manualFiles()) {
+      const text = await readFile(join(kb.getKbDir(), f), 'utf8');
+      expect({ f, usdOnly: /USD only|amount is USD|بالدولار فقط|الأمريكي فقط/.test(text) }).toEqual({ f, usdOnly: false });
+    }
+    // A shop that asks for dollar prices or the COD fee is sent to its settlement.
+    const portal = await readFile(join(kb.getKbDir(), 'client-portal.md'), 'utf8');
+    expect(portal).toMatch(/The fees are on the settlement/);
+    expect(await readFile(join(kb.getKbDir(), 'client-portal.ar.md'), 'utf8')).toMatch(/الرسوم موجودة في التسوية/);
     expect(cod).toMatch(/delivered orders only/);
     const ship = await readFile(join(kb.getKbDir(), 'shipping.md'), 'utf8');
     expect(ship).toMatch(/never changes the order status/i);

@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InboundOrderStatus, Prisma } from '@prisma/client';
 
+import { outsideCode, type OrderCurrency } from '../../../common/money/order-currency';
 import { clientAuthPrincipal } from '../../../common/auth/client-auth-principal';
 import { ClientPrincipal } from '../../../common/auth/client-principal.types';
 import { AuditLogService } from '../../../common/audit/audit-log.service';
@@ -23,6 +24,9 @@ function toProductImageUrl(imagePath: string | null | undefined): string | null 
   return `/media/${imagePath.replace(/^\/+/, '')}`;
 }
 
+/** D-178: a shop reads SYP, never the code of the database. */
+const forShop = <T extends { currency: string }>(order: T): T => ({ ...order, currency: outsideCode(order.currency as OrderCurrency) });
+
 type ListQueryWithStatusIn = ListInboundQueryDto & {
   statusIn?: InboundOrderStatus[];
 };
@@ -38,7 +42,7 @@ export class ClientInboundOrdersService {
   async findOne(client: ClientPrincipal, id: string) {
     const order = await this.inbound.findById(id, clientAuthPrincipal(client));
     return {
-      ...order,
+      ...forShop(order),
       lines: order.lines.map((line) => ({
         ...line,
         product: {
@@ -66,7 +70,8 @@ export class ClientInboundOrdersService {
       base.status = query.status as InboundOrderStatus;
     }
 
-    return this.inbound.list(principal, base);
+    const page = await this.inbound.list(principal, base);
+    return { ...page, items: page.items.map(forShop) };
   }
 
   async listForExport(
@@ -122,11 +127,12 @@ export class ClientInboundOrdersService {
 
   async create(client: ClientPrincipal, dto: CreateInboundOrderDto) {
     // Warehouse admin completes dock / putaway / confirm on the admin plan UI.
-    return this.inbound.create(
+    const order = await this.inbound.create(
       clientAuthPrincipal(client),
       { ...dto, executionMode: 'admin', executionPlan: undefined },
       { pendingClientApproval: true },
     );
+    return forShop(order);
   }
 
   /** Client edit of an inbound order, allowed only until the warehouse approves it. */

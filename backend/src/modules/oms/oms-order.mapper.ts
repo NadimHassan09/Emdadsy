@@ -17,7 +17,7 @@ import { isCancellationUnconfirmed } from '../shipping/shipping-lookup.util';
 import { labelForStoredRow, returnStepLabel } from '../shipping/movement-labels';
 import { cancelKeepsItsLabel } from '../shipping/carrier-event-classification';
 import { waybillEligibilityForOrder } from './oms-label-ready';
-import { effectiveCarrierCost, shippingMargin } from '../../common/finance/carrier-cost';
+import { type CostRate, effectiveCarrierCost, shippingMargin } from '../../common/finance/carrier-cost';
 import { shownOrderAmount } from '../../common/finance/order-payment';
 import { unmeasuredSkus } from '../../common/finance/product-measurements';
 
@@ -355,7 +355,8 @@ export function serializeOmsOrderListItem(order: OmsOrderWithRelations) {
   };
 }
 
-export function serializeOmsOrder(order: OmsOrderWithRelations) {
+/** `costRate` (D-183): for a carrier cost in lira, on the page of one order. */
+export function serializeOmsOrder(order: OmsOrderWithRelations, costRate?: CostRate) {
   const subtotal = computeSubtotal(order);
   const carrierName = resolveShippingCarrierName(order);
   const activeShipment = pickActiveCarrierShipment(order.outboundOrder?.carrierShipments ?? []);
@@ -396,15 +397,15 @@ export function serializeOmsOrder(order: OmsOrderWithRelations) {
     shippingFee: dec(order.shippingFee),
     /** Admin-only (FIN-0035): what EMDAD pays the carrier in USD, from the one effective-cost rule. */
     carrierCostUsd: (() => {
-      const usd = activeShipment ? effectiveCarrierCost(activeShipment).usd : null;
+      const usd = activeShipment ? effectiveCarrierCost(activeShipment, costRate).usd : null;
       return usd == null ? null : Number(usd).toFixed(4);
     })(),
     /** Admin-only (FIN-0213): source, original amount and currency, admin rate and date, or why missing. */
-    carrierCost: activeShipment ? effectiveCarrierCost(activeShipment) : null,
+    carrierCost: activeShipment ? effectiveCarrierCost(activeShipment, costRate) : null,
     /** Admin-only (FIN-0038): fee charged - carrier cost, with a loss flag. Removed from client payloads. */
     shippingMargin: shippingMargin(
       order.shippingFee,
-      activeShipment ? effectiveCarrierCost(activeShipment).usd : null,
+      activeShipment ? effectiveCarrierCost(activeShipment, costRate).usd : null,
     ),
     clientShippingRateAppliedAt: (order as { clientShippingRateAppliedAt?: Date | null }).clientShippingRateAppliedAt ?? null,
     clientShippingRateWeightKg: dec(

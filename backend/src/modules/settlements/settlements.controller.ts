@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query, Res } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 
 import { parseExportFormat, sendTabularExport } from '../../common/utils/tabular-export.util';
@@ -6,17 +6,20 @@ import { parseExportFormat, sendTabularExport } from '../../common/utils/tabular
 import { CurrentUser } from '../../common/auth/current-user.decorator';
 import { AuthPrincipal } from '../../common/auth/current-user.types';
 import { FinanceAccess } from '../../common/auth/finance-level.guard';
+import { SuperAdminGuard } from '../../common/auth/super-admin.guard';
 import { RequiresSettlements, settlementsEnabled } from '../../common/finance/go-live-switch';
 import {
   AddSettlementItemsDto,
   CorrectionLineDto,
   CreateSettlementDto,
   CustomLineDto,
+  IssueSettlementDto,
   LineAmountsDto,
   ListSettlementsQueryDto,
   ReasonDto,
   RequiredReasonDto,
   SettleDto,
+  SettlementRateDto,
   ShippingFeeDto,
 } from './settlements.dto';
 import { sendPdf, SettlementClientPdfService } from './settlement-client-pdf';
@@ -192,10 +195,18 @@ export class SettlementsController {
     return this.settlements.refresh(user, id);
   }
 
+  /** D-174: a special exchange rate for this draft alone; null goes back to the global one. */
+  @Put(':id/rate')
+  @FinanceAccess('write')
+  @UseGuards(SuperAdminGuard)
+  setRate(@CurrentUser() user: AuthPrincipal, @Param('id', ParseUUIDPipe) id: string, @Body() dto: SettlementRateDto) {
+    return this.settlements.setRate(user, id, dto);
+  }
+
   @Post(':id/issue')
   @FinanceAccess('write')
-  issue(@CurrentUser() user: AuthPrincipal, @Param('id', ParseUUIDPipe) id: string) {
-    return this.settlements.issue(user, id);
+  issue(@CurrentUser() user: AuthPrincipal, @Param('id', ParseUUIDPipe) id: string, @Body() dto: IssueSettlementDto) {
+    return this.settlements.issue(user, id, dto);
   }
 
   @Post(':id/settle')

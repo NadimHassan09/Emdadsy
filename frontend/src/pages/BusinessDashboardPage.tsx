@@ -6,15 +6,19 @@ import type { IconName, StatusCardItem, Tone } from '@ds5';
 
 import { BusinessDashboardApi, type BusinessDashboard, type StatusCounts } from '../api/business-dashboard';
 import { CompaniesApi } from '../api/companies';
+import type { CurrencyFigure } from '../api/settlements';
 import { useAuth } from '../auth/AuthContext';
 import { CarrierPerformanceCard } from '../components/dashboard/CarrierPerformanceCard';
 import { ShippingFeeCalculator } from '../components/dashboard/ShippingFeeCalculator';
 import { useClaimSectionNav } from '../components/section-nav-ownership';
 import { QK } from '../constants/query-keys';
+import { rateText } from '../lib/exchange-rate';
+import { figureLines } from '../lib/settlements';
 import { PERIODS, periodRange, listLink, type DashboardPeriod } from '../lib/business-dashboard';
 import { isOmsCodReturnsPath, isOmsCodReturnsUiEnabled } from '../lib/oms-cod-returns-ui';
 import { canAccessPath, isFixedReadOnlyRole, isViewerRole } from '../lib/rbac';
 import { isArabicUi, tr } from '../lib/ui-text';
+import { moneyText } from '../../../shared/lib/money-text';
 import { ClientFilterSelect } from '../components/ClientFilterSelect';
 
 type Labels = Record<string, [string, string]>;
@@ -87,6 +91,14 @@ const WAREHOUSE_RETURN_LABELS: Labels = {
 const num = (v: number) => v.toLocaleString('en-US');
 const usd = (v: string) => Number(v).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 const rate = (v: number | null) => (v == null ? '—' : `${v}%`);
+
+/** D-179: one line per currency. */
+const figure = (f: CurrencyFigure) => figureLines(f, isArabicUi()).map(({ text, note }) => (
+  <span key={text + note} style={{ display: 'block' }}>
+    <bdi>{text}</bdi>
+    {note ? <small style={{ display: 'block' }}>{note}</small> : null}
+  </span>
+));
 
 type Open = (() => void) | undefined;
 
@@ -360,6 +372,7 @@ function MoneySections({ money, go, companyId }: {
   const cod = (status: string) => go('/oms/cod', { status, companyId, createdFrom: '', createdTo: '' });
   const outstanding = tr('All outstanding, any period.', 'كل المستحق، بغض النظر عن الفترة.');
   const unpaid = money.carrierUnpaid;
+  const dollarOnly = (f: { dollarOrdersOnly?: boolean }) => (f.dollarOrdersOnly ? ` ${tr('USD orders only.', 'طلبات الدولار فقط.')}` : '');
   const fx = money.exchangeRate;
   const parts: Array<{ key: string; label: string; value: string; tone: Tone }> = money.settlementsEnabled
     ? [
@@ -380,8 +393,8 @@ function MoneySections({ money, go, companyId }: {
       <div className="ed-dash-kpis" data-testid="dashboard-money">
         {money.settlementsEnabled ? (
           <>
-            <Kpi testId="kpi-owed-to-clients" tone="warning" icon="send" title={tr('We owe clients', 'مستحق للعملاء علينا')} value={usd(money.owedToClients.amount)} hint={`${num(money.owedToClients.count)} ${tr('issued settlements.', 'تسوية صادرة.')} ${outstanding}`} onClick={settlements('issued')} />
-            <Kpi testId="kpi-owed-by-clients" tone="info" icon="inbox" title={tr('Clients owe us', 'مستحق لنا على العملاء')} value={usd(money.owedByClients.amount)} hint={`${num(money.owedByClients.count)} ${tr('issued settlements.', 'تسوية صادرة.')} ${outstanding}`} onClick={settlements('issued')} />
+            <Kpi testId="kpi-owed-to-clients" tone="warning" icon="send" title={tr('We owe clients', 'مستحق للعملاء علينا')} value={figure(money.owedToClients)} hint={`${num(money.owedToClients.count)} ${tr('issued settlements.', 'تسوية صادرة.')} ${outstanding}`} onClick={settlements('issued')} />
+            <Kpi testId="kpi-owed-by-clients" tone="info" icon="inbox" title={tr('Clients owe us', 'مستحق لنا على العملاء')} value={figure(money.owedByClients)} hint={`${num(money.owedByClients.count)} ${tr('issued settlements.', 'تسوية صادرة.')} ${outstanding}`} onClick={settlements('issued')} />
           </>
         ) : null}
         <Kpi
@@ -393,12 +406,12 @@ function MoneySections({ money, go, companyId }: {
             unpaid.totals.length
               ? unpaid.totals.map((t) => (
                   <span key={t.currency} style={{ display: 'block' }}>
-                    {t.currency === 'USD' ? usd(t.amount) : `${Number(t.amount).toLocaleString('en-US')} ${t.currency}`}
+                    <bdi>{moneyText(t.amount, t.currency, isArabicUi() ? 'ar' : 'en')}</bdi>
                   </span>
                 ))
               : usd('0')
           }
-          hint={`${outstanding}${unpaid.withoutCost ? ` ${num(unpaid.withoutCost)} ${tr('shipments have no cost yet.', 'شحنة بلا تكلفة بعد.')}` : ''}`}
+          hint={`${outstanding}${unpaid.withoutCost ? ` ${num(unpaid.withoutCost)} ${tr('shipments have no cost yet.', 'شحنة بلا تكلفة بعد.')}` : ''}${dollarOnly(unpaid)}`}
           onClick={go('/finance/carrier-costs', { paidStatus: 'unpaid', search: '', providerCode: '' })}
         />
         {money.settlementsEnabled ? (
@@ -408,7 +421,7 @@ function MoneySections({ money, go, companyId }: {
             icon="coins"
             title={tr('Profit in the period', 'الربح خلال الفترة')}
             value={usd(money.profit.profit)}
-            hint={tr('Issued and settled settlements, by issue date.', 'التسويات الصادرة والمسددة حسب تاريخ الإصدار.')}
+            hint={`${tr('Issued and settled settlements, by issue date.', 'التسويات الصادرة والمسددة حسب تاريخ الإصدار.')}${dollarOnly(money.profit)}`}
             onClick={settlements('all')}
           />
         ) : null}
@@ -417,14 +430,14 @@ function MoneySections({ money, go, companyId }: {
           tone="neutral"
           icon="badge-dollar"
           title={tr("Today's exchange rate", 'سعر الصرف اليوم')}
-          value={fx ? `1 USD = ${fx.usdToSyp.toLocaleString('en-US')} SYP` : tr('Not set', 'غير محدد')}
+          value={fx ? <bdi>{tr(`1 USD = ${rateText(fx.newSypPerUsd)} SYP`, `1 دولار = ${rateText(fx.newSypPerUsd)} ل.س`)}</bdi> : tr('Not set', 'غير محدد')}
           hint={fx?.updatedAt ? `${tr('Last updated', 'آخر تحديث')} ${formatDate(fx.updatedAt, isArabicUi())}` : undefined}
           onClick={go('/shipping/companies')}
         />
         {money.settlementsEnabled ? (
           <>
-            <Kpi testId="kpi-cod-pending" tone="warning" icon="hourglass" title={tr('COD pending', 'تحصيل معلق')} value={usd(money.pendingCod.amount)} hint={`${num(money.pendingCod.count)} ${tr('records.', 'سجل.')} ${outstanding}`} onClick={cod('pending')} />
-            <Kpi testId="kpi-cod-available" tone="success" icon="wallet" title={tr('COD available', 'تحصيل متاح')} value={usd(money.availableCod.amount)} hint={`${tr('Not on a settlement yet', 'غير مضاف إلى تسوية بعد')} (${num(money.availableCod.count)}). ${tr('On open settlements', 'ضمن تسويات مفتوحة')}: ${usd(money.codOnOpenSettlements.amount)}`} onClick={cod('available')} />
+            <Kpi testId="kpi-cod-pending" tone="warning" icon="hourglass" title={tr('COD pending', 'تحصيل معلق')} value={figure(money.pendingCod)} hint={`${num(money.pendingCod.count)} ${tr('records.', 'سجل.')} ${outstanding}`} onClick={cod('pending')} />
+            <Kpi testId="kpi-cod-available" tone="success" icon="wallet" title={tr('COD available', 'تحصيل متاح')} value={figure(money.availableCod)} hint={`${tr('Not on a settlement yet', 'غير مضاف إلى تسوية بعد')} (${num(money.availableCod.count)}). ${tr('On open settlements', 'ضمن تسويات مفتوحة')}: ${figureLines(money.codOnOpenSettlements, isArabicUi()).map((l) => l.text + l.note).join(' · ')}`} onClick={cod('available')} />
           </>
         ) : null}
       </div>
@@ -432,7 +445,7 @@ function MoneySections({ money, go, companyId }: {
       {money.settlementsEnabled ? (
         <Card
           title={tr('Profit distribution', 'توزيع الربح')}
-          sub={`${tr('Client fees', 'رسوم العملاء')} ${usd(money.profit.fees)} − ${tr('carrier cost', 'تكلفة الشحن')} ${usd(money.profit.carrierCost)} = ${usd(money.profit.profit)}`}
+          sub={`${tr('Client fees', 'رسوم العملاء')} ${usd(money.profit.fees)} − ${tr('carrier cost', 'تكلفة الشحن')} ${usd(money.profit.carrierCost)} = ${usd(money.profit.profit)}.${dollarOnly(money.profit)}`}
           testId="dashboard-profit"
         >
           <div className="ed-card-body ed-dash">
@@ -450,7 +463,7 @@ function MoneySections({ money, go, companyId }: {
               </Alert>
             ) : null}
             <button type="button" className="ed-dash-link" data-testid="dashboard-not-billed" disabled={!settlements('draft')} onClick={settlements('draft')}>
-              {tr('Not billed yet (fees in drafts, any period)', 'لم تُفوتر بعد (رسوم المسودات، كل الفترات)')}: <b className="ed-num">{usd(money.notBilled.fees)}</b>
+              {tr('Not billed yet (fees in drafts, any period)', 'لم تُفوتر بعد (رسوم المسودات، كل الفترات)')}: <b className="ed-num">{usd(money.notBilled.fees)}</b>{dollarOnly(money.notBilled)}
             </button>
           </div>
         </Card>

@@ -1,9 +1,22 @@
+import { moneyText } from '../../../shared/lib/money-text';
 import { apiClient } from './apiClient';
 
 /** Milestone 11 (FIN-0141, FIN-0142): the client's settlements. Client sign: + = Emdad owes you. */
 export type ClientSettlementStatus = 'issued' | 'settled' | 'cancelled';
 export type WhoOwes = 'emdad_owes_client' | 'client_owes_emdad' | 'even';
 export type TableKey = 'oms' | 'inbound' | 'outbound' | 'subscription' | 'other';
+
+/** D-180: the amounts and the payment of one currency. */
+export type ClientSettlementPart = {
+  currency: 'SYP' | 'USD';
+  codTotal: string;
+  chargesTotal: string;
+  adjustmentsTotal: string;
+  net: string;
+  whoOwes: WhoOwes;
+  paid: boolean;
+  paymentReference: string | null;
+};
 
 export type ClientSettlement = {
   id: string;
@@ -16,11 +29,13 @@ export type ClientSettlement = {
   cancelledAt: string | null;
   cancelReason: string | null;
   paymentReference: string | null;
-  codTotal: string;
-  chargesTotal: string;
-  adjustmentsTotal: string;
-  net: string;
-  whoOwes: WhoOwes;
+  /** SYP first, then dollars. The single amounts below are for dollars alone; with SYP they are null. */
+  parts: ClientSettlementPart[];
+  codTotal: string | null;
+  chargesTotal: string | null;
+  adjustmentsTotal: string | null;
+  net: string | null;
+  whoOwes: WhoOwes | null;
 };
 
 export type ClientStatementRow = {
@@ -52,8 +67,9 @@ export type ClientStatement = {
   reconciles: boolean;
 };
 
-export type ClientSettlementDetail = ClientSettlement & {
-  statement: ClientStatement;
+export type ClientSettlementDetail = Omit<ClientSettlement, 'parts'> & {
+  parts: Array<ClientSettlementPart & { statement: ClientStatement }>;
+  statement: ClientStatement | null;
   events: Array<{ action: string; reason: string | null; lineId: string | null; createdAt: string }>;
 };
 
@@ -101,11 +117,15 @@ export async function fetchClientSettlementPdf(id: string, lang: 'ar' | 'en'): P
 }
 
 /** What the client reads: + = Emdad owes you. */
-export function clientOwesText(net: string, whoOwes: WhoOwes, isArabic: boolean): string {
-  const abs = net.replace(/^-/, '');
+export function clientOwesText(net: string, whoOwes: WhoOwes, isArabic: boolean, currency: 'SYP' | 'USD' = 'USD', paid = false): string {
+  const digits = net.replace(/^-/, '');
+  const amount = currency === 'USD' ? `$${digits}` : moneyText(digits, currency, isArabic ? 'ar' : 'en');
+  // D-180: a paid part is not owed any more. The words are those of the message (notification-text-client.ts).
+  if (paid && whoOwes === 'emdad_owes_client') return isArabic ? `دفعت لك إمداد ${amount}` : `Emdad paid you ${amount}`;
+  if (paid && whoOwes === 'client_owes_emdad') return isArabic ? `دفعت أنت لإمداد ${amount}` : `You paid Emdad ${amount}`;
   if (whoOwes === 'even') return isArabic ? 'لا مستحقات' : 'Nothing owed';
-  if (whoOwes === 'emdad_owes_client') return isArabic ? `إمداد تدين لك بـ $${abs}` : `Emdad owes you $${abs}`;
-  return isArabic ? `أنت تدين لإمداد بـ $${abs}` : `You owe Emdad $${abs}`;
+  if (whoOwes === 'emdad_owes_client') return isArabic ? `إمداد تدين لك بـ ${amount}` : `Emdad owes you ${amount}`;
+  return isArabic ? `أنت تدين لإمداد بـ ${amount}` : `You owe Emdad ${amount}`;
 }
 
 export const CLIENT_SETTLEMENT_STATUS_LABEL: Record<ClientSettlementStatus, { en: string; ar: string }> = {

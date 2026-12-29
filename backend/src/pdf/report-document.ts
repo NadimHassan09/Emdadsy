@@ -51,12 +51,13 @@ export function reportLang(value: unknown): ReportLang {
   return value === 'en' ? 'en' : 'ar';
 }
 
-const grouped = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** `decimals`: 2 for dollars, 0 for lira. */
+const grouped = (n: number, decimals = 2) => n.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 
 /** Left-to-right run, so a number or a date is never reversed inside an Arabic line. */
 export const ltr = (text: string) => `<bdi dir="ltr">${escapeReportHtml(text)}</bdi>`;
 
-export const plainMoney = (value: number) => ltr(grouped(moneyNumber(value)));
+export const plainMoney = (value: number, decimals = 2) => ltr(grouped(moneyNumber(value), decimals));
 
 /** Room for the longest value of an unbroken column, in percent, so a long one never runs into the next column. */
 export const fitWidth = (least: number, texts: string[]) =>
@@ -64,16 +65,16 @@ export const fitWidth = (least: number, texts: string[]) =>
 /** About how wide a value prints, in CSS pixels: a comma or a point takes half a digit. */
 const roomOf = (text: string) => [...text].reduce((t, ch) => t + (/[.,]/.test(ch) ? 3.4 : 6.8), 0);
 
-export const amountText = (value: number) => {
+export const amountText = (value: number, decimals = 2) => {
   const n = moneyNumber(value);
-  return n > 0 ? `+${grouped(n)}` : n < 0 ? `−${grouped(-n)}` : grouped(0);
+  return n > 0 ? `+${grouped(n, decimals)}` : n < 0 ? `−${grouped(-n, decimals)}` : grouped(0, decimals);
 };
 
 /** The amount with its effect on the client: +19.00 green, −3.00 red, 0.00 grey (never "−0.00"). */
-export function signedMoney(value: number): string {
+export function signedMoney(value: number, decimals = 2): string {
   const n = moneyNumber(value);
   const tone = n > 0 ? 'plus' : n < 0 ? 'minus' : 'zero';
-  return `<span class="${tone}">${ltr(amountText(n))}</span>`;
+  return `<span class="${tone}">${ltr(amountText(n, decimals))}</span>`;
 }
 
 /** A status as a small word: soft green when done, soft red when returned, grey otherwise. */

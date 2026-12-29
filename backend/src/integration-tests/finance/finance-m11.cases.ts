@@ -52,12 +52,13 @@ export function m11Cases(prisma: PrismaClient): Case[] {
             await settlements.issue(user, owes.id);
 
             const d = await settlements.dashboard(user, { companyId: c.companyId });
-            assert.deepEqual(d.availableUnsettledCod, { amount: '30.00', count: 1 }, 'free Available COD only');
-            assert.deepEqual(d.codOnOpenSettlements, { amount: '30.00', count: 2 }, 'COD on Draft and Issued lines');
-            assert.deepEqual(d.pendingCod, { amount: '7.00', count: 1 });
+            const dollars = (amount: string, count: number) => ({ count, byCurrency: [{ currency: 'USD', amount, count }] });
+            assert.deepEqual(d.availableUnsettledCod, dollars('30.00', 1), 'free Available COD only');
+            assert.deepEqual(d.codOnOpenSettlements, dollars('30.00', 2), 'COD on Draft and Issued lines');
+            assert.deepEqual(d.pendingCod, dollars('7.00', 1));
             // Invalid COD is in no bucket: 30 + 30 + 7 is all the valid COD.
-            assert.deepEqual(d.emdadOwesClients, { amount: '15.00', count: 1 }, 'net 20 − 5 fees');
-            assert.deepEqual(d.clientsOweEmdad, { amount: '15.00', count: 1 });
+            assert.deepEqual(d.emdadOwesClients, dollars('15.00', 1), 'net 20 − 5 fees');
+            assert.deepEqual(d.clientsOweEmdad, dollars('15.00', 1));
             assert.equal(d.drafts, 1);
             assert.equal(d.issued, 2);
             assert.equal(d.carriedForward, null);
@@ -109,11 +110,11 @@ export function m11Cases(prisma: PrismaClient): Case[] {
 
             const adminView = await settlements.get(user, s.id);
             const clientView = await client.get(principal, s.id);
-            assert.equal(adminView.statement.reconciles, true);
-            assert.equal(clientView.statement.reconciles, true);
-            assert.equal(clientView.statement.summary.net, '22.50');
-            assert.equal(adminView.statement.summary.net, '-22.50');
-            assert.equal(clientView.net, clientView.statement.summary.net, 'header and statement agree');
+            assert.equal(adminView.statement!.reconciles, true);
+            assert.equal(clientView.statement!.reconciles, true);
+            assert.equal(clientView.statement!.summary.net, '22.50');
+            assert.equal(adminView.statement!.summary.net, '-22.50');
+            assert.equal(clientView.net, clientView.statement!.summary.net, 'header and statement agree');
             assert.doesNotMatch(JSON.stringify(clientView), /carrierCost|margin|flags/);
 
             const adminCsv = await settlements.exportOne(user, s.id, 'csv');

@@ -68,6 +68,7 @@ class Source implements EligibilitySource {
       ...ref,
       lineType: 'oms_order',
       companyId,
+      currency: 'USD',
       description: `Order ${o.orderNumber}`,
       occurredAt: new Date(),
       codRecordId: o.codRecord.id,

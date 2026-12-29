@@ -10,7 +10,7 @@ import { buildStatement, lineFlags, type StatementLineInput } from './settlement
 const D = (v: string | number) => new Prisma.Decimal(v);
 
 const item = (over: Partial<EligibleItem> = {}): EligibleItem => ({
-  sourceType: 'oms_order', sourceId: 'o-1', lineType: 'oms_order', companyId: 'c-1', description: 'Order OMS-1', occurredAt: new Date(),
+  sourceType: 'oms_order', sourceId: 'o-1', lineType: 'oms_order', companyId: 'c-1', currency: 'USD', description: 'Order OMS-1', occurredAt: new Date(),
   codRecordId: 'cod-1', codAmount: '30.00', fulfillmentFee: '1.00', shippingFee: '10.00', codFee: '3.00', carrierCost: '4.00',
   ruleSnapshot: { eligibility: 'oms_delivered_cod_available', flags: ['date_missing'] },
   ...over,

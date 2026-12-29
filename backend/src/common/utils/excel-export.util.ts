@@ -29,6 +29,9 @@ export type ExcelSummaryStat = {
   value: string | number;
 };
 
+/** A heading with its own label-value pairs. */
+export type ExcelSummaryBlock = { title: string; stats: ExcelSummaryStat[] };
+
 export interface BuildExcelOptions {
   sheetName?: string;
   /** Report title shown in the branded header. */
@@ -41,6 +44,8 @@ export interface BuildExcelOptions {
    * Each entry renders as a label-value pair in the header section.
    */
   summary?: ExcelSummaryStat[];
+  /** More blocks under the summary, each with its own heading. */
+  summaryBlocks?: ExcelSummaryBlock[];
 }
 
 // EMDAD brand colours
@@ -53,7 +58,7 @@ const DATA_FONT = 'FF334155';
 const STAT_LABEL_COLOR = 'FF4B7A5A';
 
 export async function buildExcelBuffer(options: BuildExcelOptions): Promise<Buffer> {
-  const { sheetName = 'Sheet1', title, columns, rows, isRtl = false, summary = [] } = options;
+  const { sheetName = 'Sheet1', title, columns, rows, isRtl = false, summary = [], summaryBlocks = [] } = options;
 
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'EMDAD 3PL WMS/OMS';
@@ -99,7 +104,8 @@ export async function buildExcelBuffer(options: BuildExcelOptions): Promise<Buff
   }
 
   // ── Summary stats block ────────────────────────────────────────────────────
-  if (summary.length > 0) {
+  for (const { title: heading, stats } of [{ title: 'Summary', stats: summary }, ...summaryBlocks]) {
+    if (stats.length === 0) continue;
     // Blank separator
     const sepRow = sheet.getRow(currentRow++);
     sepRow.height = 6;
@@ -109,7 +115,7 @@ export async function buildExcelBuffer(options: BuildExcelOptions): Promise<Buff
 
     // Stats header label
     const statsTitleRow = sheet.getRow(currentRow++);
-    statsTitleRow.getCell(1).value = 'Summary';
+    statsTitleRow.getCell(1).value = heading;
     statsTitleRow.height = 20;
     for (let c = 1; c <= colCount; c++) {
       const cell = statsTitleRow.getCell(c);
@@ -120,11 +126,11 @@ export async function buildExcelBuffer(options: BuildExcelOptions): Promise<Buff
 
     // Stats are written 2 per row (label col, value col, label col2, value col2...)
     const statsPerRow = Math.max(1, Math.floor(colCount / 2));
-    for (let i = 0; i < summary.length; i += statsPerRow) {
+    for (let i = 0; i < stats.length; i += statsPerRow) {
       const statRow = sheet.getRow(currentRow++);
       statRow.height = 18;
-      for (let j = 0; j < statsPerRow && i + j < summary.length; j++) {
-        const stat = summary[i + j];
+      for (let j = 0; j < statsPerRow && i + j < stats.length; j++) {
+        const stat = stats[i + j];
         const labelCol = j * 2 + 1;
         const valueCol = labelCol + 1;
         const labelCell = statRow.getCell(labelCol);

@@ -1,5 +1,5 @@
 import { BABEL_EXPRESS_CODE, SILA_SY_CODE } from './shipping.constants';
-import { decideCarrierCostUpdate, extractVerifiedCarrierCost } from './carrier-cost.update';
+import { decideCarrierCostUpdate, extractVerifiedCarrierCost, planInitialCarrierFee } from './carrier-cost.update';
 
 describe('verified carrier cost extraction', () => {
   it('reads Babel shipping component and ignores quote price and COD', () => {
@@ -40,7 +40,8 @@ describe('carrier cost update decisions', () => {
     expect(decision).toMatchObject({
       action: 'applied',
       amount: 600,
-      currency: 'SYP',
+      // D-183: one code for the lira.
+      currency: 'SYP_NEW',
       previousAmount: 500,
     });
   });
@@ -91,5 +92,23 @@ describe('carrier cost update decisions', () => {
         stored,
       }).action,
     ).toBe('ignored_no_cost');
+  });
+});
+
+describe('D-183 (task B13): one code for the lira of a carrier', () => {
+  const raw = { delivery_fee: 500, currency: 'SYP' };
+
+  it('the price that was saved as SYP_NEW and comes back as SYP is the same price', () => {
+    for (const currency of ['SYP_NEW', 'SYP']) {
+      const stored = { amount: 500, currency, eventAt: null, appliedEventIds: [] };
+      expect(decideCarrierCostUpdate({ providerCode: SILA_SY_CODE, raw, eventAt: new Date(), stored }).action).toBe('unchanged');
+    }
+  });
+
+  it('sending an order writes its price once', () => {
+    const plan = planInitialCarrierFee({ providerCode: SILA_SY_CODE, quote: { amount: 500, currency: 'SYP_NEW' }, bookingRaw: raw });
+    expect(plan.actual).toEqual({ amount: 500, currency: 'SYP_NEW' });
+    expect(plan.changes).toHaveLength(1);
+    expect(planInitialCarrierFee({ providerCode: SILA_SY_CODE, quote: { amount: 500, currency: 'SYP' }, bookingRaw: raw }).quoted?.currency).toBe('SYP_NEW');
   });
 });

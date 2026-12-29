@@ -78,10 +78,12 @@ const add = (s: Sum, v: Prisma.Decimal.Value) => {
 const zero = (): Sum => ({ total: new Prisma.Decimal(0), count: 0 });
 const average = (s: Sum) => s.total.div(s.count).toFixed(2);
 
-export function carrierPerformance(
-  orders: CarrierOrderRow[],
+export function carrierPerformance<T extends CarrierOrderRow>(
+  orders: T[],
   nameOf: (key: string) => string,
   money: boolean,
+  /** Orders whose fee and cost this person may read (D-184); the others still count as orders. */
+  moneyOf: (order: T) => boolean = () => true,
 ): { rows: CarrierPerformanceRow[]; insights: CarrierInsight[]; minFinished: number } {
   type Acc = {
     delivered: number;
@@ -106,7 +108,7 @@ export function carrierPerformance(
       if (delivered) acc.delivered += 1;
       else if (returned) acc.returned += 1;
       else acc.inProgress += 1;
-      if (!money) continue;
+      if (!money || !moneyOf(order)) continue;
       // A fee of 0 is the "not computed yet" default, so it would pull the average down.
       const fee = new Prisma.Decimal(order.shippingFee ?? 0);
       if (fee.gt(0)) add(acc.fee, fee);

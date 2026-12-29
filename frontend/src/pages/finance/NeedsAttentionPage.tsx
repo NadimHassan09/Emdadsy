@@ -127,7 +127,7 @@ export function NeedsAttentionPage() {
       accessor: (row) =>
         row.status === 'resolved' ? (
           <span className="text-status-success-fg">
-            {t('Corrected', 'مصحح')}: {row.correctedValue}
+            {t('Corrected', 'مصحح')}{row.dollarsHidden ? '' : `: ${row.correctedValue}`}
           </span>
         ) : row.correctable ? (
           <span className="text-status-warning-fg">{t('Needs value', 'بحاجة لقيمة')}</span>
@@ -135,6 +135,8 @@ export function NeedsAttentionPage() {
           <Link className="font-medium text-brand-600 underline" to={editLinkForMissingValue(row)!}>
             {t('Measure and enter on the product', 'قِس المنتج وأدخل القيم عليه')}
           </Link>
+        ) : row.dollarsHidden ? (
+          <span className="text-text-muted">{t('Only a super admin can correct this price', 'مدير النظام فقط يمكنه تصحيح هذا السعر')}</span>
         ) : (
           <span className="text-text-muted">{t('Not correctable yet', 'لا يمكن تصحيحه بعد')}</span>
         ),

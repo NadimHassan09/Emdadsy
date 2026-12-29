@@ -5,6 +5,8 @@ import {
 } from '@nestjs/common';
 import { CompanyStatus, Prisma } from '@prisma/client';
 
+import { currentOrderCurrency } from '../../common/money/money-settings';
+import { assertMaySetDollarFee } from '../../common/money/request-currency';
 import { AuthPrincipal } from '../../common/auth/current-user.types';
 import { InvalidStateException } from '../../common/errors/domain-exceptions';
 import { CompanyAccessService } from '../../common/company-access/company-access.service';
@@ -76,6 +78,12 @@ const PLAN_SELECT = {
     },
   },
 } satisfies Prisma.BillingPlanSelect;
+
+/** Everything of a plan that is in dollars. The COD fee is a percentage, and everyone who reads plans sees it. */
+const PLAN_PRICES = [
+  'fixedSubscriptionFee', 'inboundOrderFee', 'outboundOrderFee', 'outboundBaseFee', 'outboundAdditionalItemFee', 'packagingFee',
+  'qualityCheckFee', 'excessVolumeFeePerDay', 'excessWeightFeePerDay', 'rules',
+] as const satisfies ReadonlyArray<keyof UpdateBillingPlanDto>;
 
 type PlanRow = Prisma.BillingPlanGetPayload<{ select: typeof PLAN_SELECT }>;
 
@@ -265,6 +273,9 @@ export class BillingPlansService {
     if (dto.reservedWeight != null) {
       await this.volumeCapacity.assertWeightAllocation(dto.reservedWeight, id);
     }
+
+    // D-182: whoever cannot see the prices cannot save them, so a form that does not show them never writes a zero.
+    if (PLAN_PRICES.some((k) => dto[k] !== undefined)) assertMaySetDollarFee(await currentOrderCurrency(this.prisma), user);
 
     const applyMode = dto.applyMode ?? 'next_cycle';
 
@@ -473,6 +484,7 @@ export class BillingPlansService {
         data: {
           companyId: plan.companyId,
           billingPlanId: plan.id,
+          currency: await currentOrderCurrency(tx),
           startsAt,
           endsAt,
           status: 'active',

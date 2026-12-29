@@ -3,8 +3,8 @@ import { useState, type FormEvent } from 'react';
 import { Alert, SectionContainer } from '@ds';
 import { PillTabs } from '@ds5';
 
-import { MONEY_QK, MoneyApi, type RateHistoryRow, type RateMode, type RateSource, type RateView } from '../../api/money';
-import { RATE_RANGE_TEXT, apiReasonText, isRateTyped, rateText } from '../../lib/exchange-rate';
+import { MONEY_QK, MoneyApi, type RateHistoryRow, type RateMode, type RateView } from '../../api/money';
+import { RATE_RANGE_TEXT, apiReasonText, isRateTyped, rateSourceText, rateText } from '../../lib/exchange-rate';
 import { useWmsTranslation, type LocalizedMessage } from '../../lib/ui-i18n';
 import { serverText } from '../../lib/ui-text';
 import { Button } from '../Button';
@@ -23,12 +23,6 @@ const STATUS: Record<RateHistoryRow['status'], LocalizedMessage> = {
   refused: ['Refused', 'مرفوض'],
 };
 
-function sourceText(row: { source: RateSource; sourceName: string | null }): LocalizedMessage {
-  if (row.source === 'manual') return ['Typed by hand', 'أُدخل يدويًا'];
-  if (row.source === 'cbs_bulletin') return ['Central Bank of Syria', 'مصرف سورية المركزي'];
-  return row.sourceName ?? ['Own API', 'مصدر مضاف'];
-}
-
 /**
  * D-161: the one exchange rate, typed by hand or read from an API. A warehouse manager only reads it. The server
  * keeps every rule (20 to 2,000, the question above 25%); this screen says them before the request is made.
@@ -44,7 +38,7 @@ export function ExchangeRatePanel({ canEdit }: { canEdit: boolean }) {
       header: t(['Source', 'المصدر']),
       accessor: (r) => (
         <>
-          {t(sourceText(r))}{' '}
+          {t(rateSourceText(r))}{' '}
           {r.bulletinDate ? <span className="whitespace-nowrap text-text-muted" dir="ltr">{r.bulletinDate}</span> : null}
         </>
       ),
@@ -162,8 +156,8 @@ function RateSettings({ rate }: { rate: RateView | null }) {
         <Alert variant="warning" title={t(['A new rate waits for your answer', 'سعر جديد بانتظار قرارك'])}>
           <p>
             {t([
-              `${t(sourceText(waiting))}: the rate would move from ${number ?? '—'} to ${rateText(waiting.newSypPerUsd)}, more than 25%. Until you answer, ${number ?? 'the old rate'} stays in use.`,
-              `${t(sourceText(waiting))}: سيتغير السعر من ${number ?? '—'} إلى ${rateText(waiting.newSypPerUsd)}، أي أكثر من 25%. يبقى ${number ?? 'السعر القديم'} مستخدمًا حتى تقرر.`,
+              `${t(rateSourceText(waiting))}: the rate would move from ${number ?? '—'} to ${rateText(waiting.newSypPerUsd)}, more than 25%. Until you answer, ${number ?? 'the old rate'} stays in use.`,
+              `${t(rateSourceText(waiting))}: سيتغير السعر من ${number ?? '—'} إلى ${rateText(waiting.newSypPerUsd)}، أي أكثر من 25%. يبقى ${number ?? 'السعر القديم'} مستخدمًا حتى تقرر.`,
             ])}
           </p>
           <div className="mt-2 flex flex-wrap gap-2">
