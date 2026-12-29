@@ -20,8 +20,18 @@ const CARRIER_KEY = /carrier|awb|babel|provider|^shipping(ServiceId|HubId|Method
 /** M1-03 (D-135): staff-only follow-up events (flagged / cleared). */
 const INTERNAL_FOLLOW_UP_EVENT = /^order\.follow_up_/;
 
-/** FIN-0035: timeline events about EMDAD's cost side (carrier cost and its rate) are dropped whole. */
-const INTERNAL_EVENT = /carrier_?cost/i;
+/**
+ * FIN-0035: timeline events about EMDAD's cost side (carrier cost and its rate) are dropped whole. So is a change of
+ * carrier: its payload is only the old and the new carrier's code.
+ */
+const INTERNAL_EVENT = /carrier_?(cost|changed)/i;
+
+/**
+ * D-185: an event named after the carrier (`carrier.tracking.in_transit`, `carrier.updates_disabled`) reaches a client
+ * under one neutral name, without its payload (the carrier's code, its number, its own words).
+ */
+export const CLIENT_SHIPMENT_EVENT = 'shipment.update';
+const isShipmentEvent = (type: unknown) => typeof type === 'string' && (type.startsWith('carrier.') || type === CLIENT_SHIPMENT_EVENT);
 
 function isInternalEvent(v: unknown): boolean {
   if (!isPlain(v)) return false;
@@ -41,8 +51,13 @@ export function scrubInternalKeys<T>(value: T): T {
   }
   if (!isPlain(value)) return value;
   const out: Record<string, unknown> = {};
+  const shipmentEvent = isShipmentEvent(value.eventType ?? value.event_type);
   for (const [k, v] of Object.entries(value)) {
     if (INTERNAL_KEY.test(k) || CARRIER_KEY.test(k)) continue;
+    if (shipmentEvent && /^(event_?type|payload|metadata)$/i.test(k)) {
+      out[k] = /type$/i.test(k) ? CLIENT_SHIPMENT_EVENT : null;
+      continue;
+    }
     // The key stays (pages and integrations read it), the carrier's number does not.
     out[k] = k === 'trackingNumber' ? null : scrubInternalKeys(v);
   }
@@ -122,8 +137,8 @@ export function stripFailedAttemptComments<T>(value: T): T {
 
 /**
  * M1-01b (D-127.5): what a client may see of an order's event list. Carrier tracking events
- * (`carrier.*`) keep their type and time but lose the payload (it holds the carrier code, AWB, raw
- * carrier text and location: the movement panel shows labels instead), and a staff comment on a
+ * (`carrier.*`) keep their time, get one neutral name (D-185) and lose the payload (it holds the carrier code, AWB,
+ * raw carrier text and location: the movement panel shows labels instead), and a staff comment on a
  * failed attempt or movement entry is dropped. Anything that is not an array is returned unchanged.
  */
 export function clientTimelineEvents<T>(value: T): T {
@@ -143,7 +158,7 @@ export function clientTimelineEvents<T>(value: T): T {
   const cleaned = visible.map((ev) => {
     if (!isPlain(ev)) return ev;
     const type = String(ev.eventType ?? ev.event_type ?? '');
-    if (type.startsWith('carrier.')) return { ...ev, payload: null };
+    if (isShipmentEvent(type)) return { ...scrubInternalKeys(ev), payload: null };
     return isPlain(ev.payload) ? { ...ev, payload: clientSafePayload(scrubInternalKeys(withoutFeeNumbers(type, ev.payload))) } : ev;
   });
   return stripFailedAttemptComments(cleaned) as unknown as T;

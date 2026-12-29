@@ -15,7 +15,7 @@ vi.mock('@tanstack/react-query', () => ({
 import { ClientShipmentMovementPanel } from '../components/ClientShipmentMovementPanel';
 
 /** D-156: the saved steps are on screen at once; the live answer replaces them. */
-const step = (label: string) => ({ timestamp: '2026-12-21T10:00:00Z', title: label, labelAr: label, labelEn: label, notes: null, source: 'carrier', color: 'blue' });
+const step = (label: string) => ({ timestamp: '2026-12-21T10:00:00Z', title: label, labelAr: label, labelEn: label, notes: null, color: 'blue' });
 const LOADING = /جاري تحميل حركة الشحنة|Loading shipment movement/;
 const EMPTY = /لا توجد بيانات لحركة الشحنة|No shipment movement data/;
 const html = (live: Answer, saved: Answer) => {

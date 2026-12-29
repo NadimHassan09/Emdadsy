@@ -21,9 +21,6 @@ function render(data: ClientOmsShippingMovementResult): string {
 describe('Owner 2026-12-11 no "Internal" badge for clients', () => {
   it('a staff entry shows its label only', () => {
     const html = render({
-      awb: null,
-      providerName: null,
-      providerCode: null,
       statusLabel: 'تعذّر التسليم، العميل أغلق هاتفه بعد التواصل',
       events: [
         {

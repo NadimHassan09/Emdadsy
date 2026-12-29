@@ -88,9 +88,8 @@ describe('M1-01 C2 client status nav sub-filter', () => {
 });
 
 describe('M1-01 C4 the client never shows the failed-attempt comment', () => {
-  it('M1-01 notes of a staff movement entry are never shown; carrier notes still are', () => {
-    expect(clientVisibleMovementNotes({ source: 'emdad', notes: 'customer shouted at the driver' })).toBeNull();
-    expect(clientVisibleMovementNotes({ source: 'carrier', notes: 'Recipient not available' })).toBe('Recipient not available');
+  it('M1-01 notes beside our label are never shown', () => {
+    expect(clientVisibleMovementNotes({ labelAr: 'محاولة تسليم غير ناجحة', notes: 'customer shouted at the driver' })).toBeNull();
     expect(clientVisibleMovementNotes({ notes: null })).toBeNull();
   });
 

@@ -22,7 +22,7 @@ export function isLabelOnlyMovement(event: ClientMovementLabelFields): boolean {
 
 /**
  * Text of a movement-related order event in the client timeline, or null to use the default text.
- * A staff movement entry shows its label; a carrier tracking event shows a neutral "Shipment update".
+ * A staff movement entry shows its label; a tracking event shows a neutral "Shipment update".
  */
 export function clientTimelineMovementText(
   ev: { eventType: string; payload?: Record<string, unknown> | null },
@@ -34,6 +34,6 @@ export function clientTimelineMovementText(
     const text = picked ?? p.labelAr ?? p.labelEn;
     return typeof text === 'string' && text ? text : isArabic ? 'تحديث على الشحنة' : 'Shipment update';
   }
-  if (ev.eventType.startsWith('carrier.')) return isArabic ? 'تحديث على الشحنة' : 'Shipment update';
+  if (ev.eventType === 'shipment.update') return isArabic ? 'تحديث على الشحنة' : 'Shipment update';
   return null;
 }

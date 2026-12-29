@@ -12,7 +12,7 @@ import type { UnifiedShipmentMovementEvent } from '../../shipping/shipping-provi
  */
 export type ClientLatestMovement =
   | {
-      source: 'carrier';
+      source: 'step';
       text: string;
       textEn: string;
       reasonAr: string | null;
@@ -51,7 +51,7 @@ export function clientLatestMovement(
     if (!underReview) {
       const shown = toClientMovementEvent(latest);
       return {
-        source: 'carrier',
+        source: 'step',
         text: step?.ar ?? shown.labelAr!,
         textEn: step?.en ?? shown.labelEn!,
         reasonAr: shown.reasonAr ?? null,

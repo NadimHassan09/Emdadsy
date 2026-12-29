@@ -32,9 +32,6 @@ function render(data: ClientOmsShippingMovementResult): string {
 
 /** What the API sends a client: labels only (nothing of the raw carrier text, comments, locations). */
 const labelled: ClientOmsShippingMovementResult = {
-  awb: null,
-  providerName: null,
-  providerCode: null,
   statusLabel: 'تم التواصل مع العميل ولم يتم الرد',
   events: [
     {
@@ -55,7 +52,6 @@ const labelled: ClientOmsShippingMovementResult = {
       labelAr: 'خرجت للتسليم مع المندوب',
       labelEn: 'Out for delivery with the courier',
       color: 'info',
-      source: 'carrier',
       notes: null,
       location: null,
     },
@@ -100,14 +96,14 @@ describe('M1-01b C1 the client movement panel shows the label only', () => {
     expect(clientMovementTitle({ title: 'Old title' }, false)).toBe('Old title');
     expect(isLabelOnlyMovement(e)).toBe(true);
     expect(isLabelOnlyMovement({ title: 'x' })).toBe(false);
-    expect(clientVisibleMovementNotes({ source: 'carrier', notes: 'raw', labelAr: 'x' })).toBeNull();
+    expect(clientVisibleMovementNotes({ notes: 'raw', labelAr: 'x' })).toBeNull();
   });
 
-  it('M1-01b C1 the timeline shows a staff entry by its label and a carrier event as a neutral update; no payload is read in the panel', () => {
+  it('M1-01b C1 the timeline shows a staff entry by its label and a shipment event as a neutral update; no payload is read in the panel', () => {
     const entry = { eventType: 'order.movement_entry', payload: { labelKey: 'delivery_postponed', labelAr: 'تم الاتفاق مع العميل على تأجيل التسليم', labelEn: 'Delivery postponed by agreement with the customer' } };
     expect(clientTimelineMovementText(entry, false)).toBe('Delivery postponed by agreement with the customer');
     expect(clientTimelineMovementText(entry, true)).toBe('تم الاتفاق مع العميل على تأجيل التسليم');
-    expect(clientTimelineMovementText({ eventType: 'carrier.tracking.in_transit', payload: null }, false)).toBe('Shipment update');
+    expect(clientTimelineMovementText({ eventType: 'shipment.update', payload: null }, false)).toBe('Shipment update');
     expect(clientTimelineMovementText({ eventType: 'oms.created' }, false)).toBeNull();
     const panel = read('components/ClientOrderTrackingPanel.tsx');
     // Owner 2026-12-12: the client order page has no Timeline section any more.
@@ -119,18 +115,17 @@ describe('M1-01b C1 the client movement panel shows the label only', () => {
 
 describe('M1-01b C2 the latest movement and the response shape keep working', () => {
   it('M1-01b C2 the latest-movement column text is unchanged for carrier codes, texts and the order-status fallback', () => {
-    expect(latestMovementText({ source: 'carrier', text: 'خرج للتسليم', code: 'out_for_delivery', at: null }, true)).toBe('خرج للتسليم');
-    expect(latestMovementText({ source: 'carrier', text: null, code: 'delivered', at: null }, false)).toBe('Delivered');
-    expect(latestMovementText({ source: 'carrier', text: null, code: null, at: null }, false)).toBe('Shipping update');
+    expect(latestMovementText({ source: 'step', text: 'خرج للتسليم', code: 'out_for_delivery', at: null }, true)).toBe('خرج للتسليم');
+    expect(latestMovementText({ source: 'step', text: null, code: 'delivered', at: null }, false)).toBe('Delivered');
+    expect(latestMovementText({ source: 'step', text: null, code: null, at: null }, false)).toBe('Shipping update');
     expect(latestMovementText({ source: 'status', status: 'out_for_delivery', at: null }, false)).toBeTruthy();
     expect(latestMovementText(null, false)).toBe('—');
   });
 
   it('M1-01b C2 an old-shape response (title and notes only, no labels) still renders in the panel', () => {
     const html = render({
-      awb: null,
       statusLabel: 'Out for delivery',
-      events: [{ timestamp: '2026-12-03T10:00:00.000Z', title: 'Out for delivery', notes: 'Driver on the way', source: 'carrier' }],
+      events: [{ timestamp: '2026-12-03T10:00:00.000Z', title: 'Out for delivery', notes: 'Driver on the way' }],
     });
     expect(html).toContain('Out for delivery');
     expect(html).toContain('Driver on the way');
