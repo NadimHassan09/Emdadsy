@@ -37,11 +37,11 @@ const DOLLARS: DemoOrder = { ...ORDER, currency: 'USD', cod: '30', estimateRate:
 const COLUMNS = { columnIds: ['order_number', 'cod_amount', 'shipping_fee'] } as never;
 
 /** What a shop must never find. Ids, times and order numbers are left out: they may hold any digits. */
-const textOf = (raw: string) => raw.replace(/\d{4}-\d\d-\d\dT[\d:.]+Z?|[0-9a-f]{8}-[0-9a-f-]{27}|(STL|OMS|OUT|INB|RET)-[\w-]+|eyJ[\w.-]+/g, '');
+export const textOf = (raw: string) => raw.replace(/\d{4}-\d\d-\d\dT[\d:.]+Z?|[0-9a-f]{8}-[0-9a-f-]{27}|(STL|OMS|OUT|INB|RET)-[\w-]+|eyJ[\w.-]+/g, '');
 const FORBIDDEN = /2\.5|\b120\b|usd|\$|exchange.?rate|SILA|babel/i;
 
 /** The app as it runs, with its answer filter; the other cases call services, which the filter never sees. */
-async function overHttp<T>(fn: (base: string, app: INestApplication) => Promise<T>): Promise<T> {
+export async function overHttp<T>(fn: (base: string, app: INestApplication) => Promise<T>): Promise<T> {
   const app = await NestFactory.create(AppModule, { logger: ['error'] });
   app.use(cookieParser());
   app.useGlobalPipes(new AppValidationPipe(APP_VALIDATION_OPTIONS));
@@ -55,7 +55,7 @@ async function overHttp<T>(fn: (base: string, app: INestApplication) => Promise<
   }
 }
 type Layer = { route?: { path: string; methods: Record<string, boolean> } };
-const getRoutes = (app: INestApplication): string[] => {
+export const getRoutes = (app: INestApplication): string[] => {
   const http = app.getHttpAdapter().getInstance() as { router: { stack: Layer[] } };
   return [...new Set(http.router.stack.filter((l) => l.route?.methods.get).map((l) => l.route!.path))];
 };

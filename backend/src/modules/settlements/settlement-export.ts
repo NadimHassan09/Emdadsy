@@ -121,6 +121,8 @@ export function buildSettlementExport(
   s: ExportSettlement,
   /** One statement for dollars alone, or the parts of a settlement. */
   of: Statement | StatementPart[],
+  /** D-182: false leaves the carrier cost and the margin of the lira lines empty. */
+  dollars = true,
 ) {
   const file = { format, baseName: `settlement-${s.number}`, sheetName: 'Settlement', title: `Settlement ${s.number} · ${s.companyName}` };
   if (Array.isArray(of) && of.some((p) => p.currency !== 'USD')) {
@@ -129,7 +131,11 @@ export function buildSettlementExport(
       ...file,
       // At the end, so every other column keeps its position.
       columns: [...columns, { header: 'Currency', key: 'currency', width: 10 }],
-      rows: of.flatMap((p) => settlementExportRows(p.statement).map((row) => ({ ...row, currency: outsideCode(p.currency) }))),
+      rows: of.flatMap((p) => settlementExportRows(p.statement).map((row) => ({
+        ...row,
+        ...(dollars || p.currency === 'USD' ? {} : { carrierCost: '', margin: '' }),
+        currency: outsideCode(p.currency),
+      }))),
       summary: settlementFacts(s),
       summaryBlocks: of.map(partTotals),
     });

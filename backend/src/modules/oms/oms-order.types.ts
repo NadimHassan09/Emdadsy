@@ -121,7 +121,7 @@ export interface OmsWaybillData {
     /** The order COD only (the product amount); never any shipping fee. Null: prepaid, no COD (D-159). */
     codAmount: number | null;
     currency: string;
-    shippingFee: number;
+    shippingFee?: number;
     paymentMethod: string;
     total: number;
     /**

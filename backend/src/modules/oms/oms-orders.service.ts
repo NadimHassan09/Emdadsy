@@ -3795,6 +3795,13 @@ export class OmsOrdersService {
     return this.events.listForOrder(order.id);
   }
 
+  /** D-182: with the currency of the order, so the answer filter knows whether a changed fee may be read. */
+  async staffTimeline(id: string, user: AuthPrincipal) {
+    const order = await this.resolveOrder(id, user);
+    const events = await this.events.listForOrder(order.id);
+    return events.map((e) => ({ ...e, orderCurrency: order.currency }));
+  }
+
   /** Called from outbound.create when OMS extras are supplied — keeps legacy path working. */
   async mirrorFromOutbound(
     tx: Prisma.TransactionClient,

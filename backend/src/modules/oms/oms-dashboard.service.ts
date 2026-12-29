@@ -218,7 +218,7 @@ export class OmsDashboardService {
             payload: true,
             createdBy: true,
             creator: { select: { id: true, fullName: true } },
-            omsOrder: { select: { id: true, orderNumber: true } },
+            omsOrder: { select: { id: true, orderNumber: true, currency: true } },
           },
         }),
       ]);
@@ -372,6 +372,7 @@ export class OmsDashboardService {
           createdAt: ev.createdAt,
           orderId: ev.omsOrder?.id ?? null,
           orderNumber: ev.omsOrder?.orderNumber ?? null,
+          orderCurrency: ev.omsOrder?.currency ?? null,
           actorName: ev.createdBy == null ? 'Carrier webhook' : (ev.creator?.fullName ?? null),
           payload: ev.payload,
         })),

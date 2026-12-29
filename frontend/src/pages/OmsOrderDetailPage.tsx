@@ -49,6 +49,7 @@ import { showPermanentDelete } from '../lib/oms-order-delete';
 import { deliveryRevertBlock } from '../lib/oms-delivery-revert';
 import { isOmsReturnEligibleStatus } from '../lib/oms-return-eligibility';
 import { orderOperationalStage, orderMainStatus } from '../lib/oms-operational-stage';
+import { orderAmountText, shippingFeeText } from '../lib/order-money-cell';
 import { tr, isArabicUi } from '../lib/ui-text';
 import { needsMeasuringIntro, needsMeasuringText } from '../lib/oms-needs-measuring';
 
@@ -81,10 +82,7 @@ function Field({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
-function fmtMoney(value: string | null | undefined, currency?: string | null): string {
-  if (!value) return '—';
-  return `${value}${currency ? ` ${currency}` : ''}`;
-}
+const fmtMoney = (value: string | null | undefined, currency?: string | null) => orderAmountText(value, currency, isArabicUi());
 
 export function OmsOrderDetailPage() {
   const { id = '' } = useParams();
@@ -131,9 +129,11 @@ export function OmsOrderDetailPage() {
     enabled: !!id && hasFinanceLevel(user?.role, 'cod-read'),
   });
 
+  // D-182: the server leaves the carrier's cost of a SYP order out for everyone but a super admin.
+  const costsHidden = !!orderQuery.data?.shippingFeeHidden;
   const canSeeCarrierCost =
-    user?.role === 'super_admin' || user?.role === 'wh_manager' || user?.role === 'finance';
-  const canSeeCarrierHistory = user?.role === 'super_admin' || user?.role === 'wh_manager';
+    !costsHidden && (user?.role === 'super_admin' || user?.role === 'wh_manager' || user?.role === 'finance');
+  const canSeeCarrierHistory = !costsHidden && (user?.role === 'super_admin' || user?.role === 'wh_manager');
   const carrierCostQuery = useQuery({
     queryKey: ['carrier-costs', id],
     queryFn: () =>
@@ -872,7 +872,7 @@ export function OmsOrderDetailPage() {
                   label={tr('Client shipping rate', 'سعر الشحن للعميل')}
                   value={
                     <div className="flex items-center justify-end gap-2">
-                      <span>{fmtMoney(order.shippingFee, order.currency)}</span>
+                      <span data-testid="order-shipping-fee">{shippingFeeText(order, isArabicUi())}</span>
                       {canEdit ? (
                         <button
                           type="button"

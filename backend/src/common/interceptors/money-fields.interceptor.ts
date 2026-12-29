@@ -4,13 +4,16 @@ import { ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
 
 import { AuthPrincipal } from '../auth/current-user.types';
-import { hidesMoney, stripMoneyFields } from '../auth/fixed-roles';
-import { withShopFees } from '../money/shipping-fee-view';
+import { apiPath, hidesMoney, stripMoneyFields } from '../auth/fixed-roles';
+import { hideDollars } from '../money/hide-dollars';
+import { canSeeDollars, currentOrderCurrency } from '../money/money-settings';
+import { shippingFeeViews, withShopFees } from '../money/shipping-fee-view';
 import { PrismaService } from '../prisma/prisma.service';
 
 const isFile = (body: unknown) => body instanceof StreamableFile || body instanceof Readable || Buffer.isBuffer(body);
 /** A controller that sent the answer by itself: `return res.send(file)` gives the response object, here inside the envelope. */
 const isSent = (body: object) => body instanceof ServerResponse || (body as { data?: unknown }).data instanceof ServerResponse;
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const isShop = (role?: string | null) => role === 'client_admin' || role === 'client_staff';
 
 /**
@@ -20,7 +23,9 @@ const isShop = (role?: string | null) => role === 'client_admin' || role === 'cl
  * send it, then cleaned of money fields at any depth. Files and streams pass untouched (their
  * exports are refused by FixedRoleAreaGuard).
  * D-181: a shop reads the shipping fee of a lira order in lira, with its state, in every answer.
- * Every other role gets the response unchanged.
+ * D-182: other staff read that same fee beside the order (`shippingFeeLira`), and only a super admin reads the dollars of
+ * a lira order, or of a subscription plan while new orders are in lira.
+ * An answer without lira stays the same object.
  */
 @Injectable()
 export class MoneyFieldsInterceptor implements NestInterceptor {
@@ -28,9 +33,10 @@ export class MoneyFieldsInterceptor implements NestInterceptor {
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     if (context.getType() !== 'http') return next.handle();
-    const req = context.switchToHttp().getRequest<{ user?: AuthPrincipal }>();
+    const req = context.switchToHttp().getRequest<{ user?: AuthPrincipal; originalUrl?: string }>();
     const role = req?.user?.role;
     if (isShop(role)) return next.handle().pipe(mergeMap((body) => this.forShop(body)));
+    if (role && !hidesMoney(role)) return next.handle().pipe(mergeMap((body) => this.forStaff(body, req.user!, apiPath(req.originalUrl ?? ''))));
     if (!hidesMoney(role)) return next.handle();
     return next.handle().pipe(map((body) => MoneyFieldsInterceptor.clean(body, role)));
   }
@@ -51,6 +57,23 @@ export class MoneyFieldsInterceptor implements NestInterceptor {
     const shown = await withShopFees(this.prisma, orders);
     orders.forEach((o, i) => Object.assign(o, shown[i]));
     return answer;
+  }
+
+  private async forStaff(body: unknown, user: AuthPrincipal, path: string): Promise<unknown> {
+    if (body === null || typeof body !== 'object' || isFile(body) || isSent(body)) return body;
+    // The prices of a plan have no currency of their own: they are hidden while new orders are in lira.
+    const prices = path.startsWith('billing/') && !canSeeDollars(user) && !!this.prisma && (await currentOrderCurrency(this.prisma)) === 'SYP_NEW';
+    const wire = JSON.stringify(body);
+    if (!prices && !/"(currency|orderCurrency)":"SYP_NEW"/.test(wire)) return body;
+    const answer: unknown = JSON.parse(wire);
+    const orders = liraOrdersIn(answer).filter((o) => o.currency === 'SYP_NEW' && !('codFee' in o));
+    const idOf = (o: Record<string, unknown>) => String(o.id ?? o.sourceId);
+    const views = this.prisma && orders.length ? await shippingFeeViews(this.prisma, orders.map(idOf).filter((id) => UUID.test(id))) : null;
+    for (const o of orders) {
+      const view = views?.get(idOf(o));
+      Object.assign(o, { shippingFeeLira: view?.amount ?? null, shippingFeeState: view?.state ?? null });
+    }
+    return canSeeDollars(user) ? answer : hideDollars(answer, prices || undefined);
   }
 }
 

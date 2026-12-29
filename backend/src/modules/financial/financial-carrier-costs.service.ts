@@ -73,9 +73,10 @@ export class FinancialCarrierCostsService {
               id: true,
               orderNumber: true,
               companyId: true,
+              currency: true,
               company: { select: { id: true, name: true } },
               // Owner 2026-12-16: the list names the OMS order (OMS-2026-…), not the outbound order.
-              omsOrder: { select: { id: true, orderNumber: true } },
+              omsOrder: { select: { id: true, orderNumber: true, currency: true } },
             },
           },
           costChanges: {
@@ -103,6 +104,8 @@ export class FinancialCarrierCostsService {
       outboundOrderNumber: s.outboundOrder?.orderNumber,
       omsOrderId: s.outboundOrder?.omsOrder?.id ?? null,
       omsOrderNumber: s.outboundOrder?.omsOrder?.orderNumber ?? null,
+      /** D-182: of the order; `currency` below is what the carrier charged in. */
+      orderCurrency: s.outboundOrder?.omsOrder?.currency ?? s.outboundOrder?.currency ?? null,
       clientName: s.outboundOrder?.company?.name,
       providerCode: s.providerCode,
       providerName: s.provider?.name ?? s.providerCode,

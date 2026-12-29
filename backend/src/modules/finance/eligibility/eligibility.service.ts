@@ -5,6 +5,7 @@ import { AuthPrincipal } from '../../../common/auth/current-user.types';
 import { assertFinanceLevel } from '../../../common/auth/finance-level.guard';
 import { CompanyAccessService } from '../../../common/company-access/company-access.service';
 import { totalsByCurrency, totalText } from '../../../common/money/currency-totals';
+import { canSeeDollars } from '../../../common/money/money-settings';
 import { storedCurrency, type OrderCurrency } from '../../../common/money/order-currency';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import { withTenantRls } from '../../../common/prisma/tenant-rls';
@@ -252,6 +253,9 @@ export class EligibilityService {
       ];
       const sum = (pick: (i: EligibleItem) => string | null | undefined) =>
         items.reduce((s, i) => s.add(pick(i) ?? '0'), new Prisma.Decimal(0)).toFixed(2);
+      // D-182: the dollar fees of a lira order are not in a total either, for anyone but a super admin.
+      const dollarFee = (pick: (i: EligibleItem) => string | null | undefined) =>
+        sum((i) => (i.currency === 'USD' || canSeeDollars(user) ? pick(i) : null));
       const codByCurrency = totalsByCurrency(items.flatMap((i) => (i.cod ? [{ currency: i.currency, amount: new Prisma.Decimal(i.cod.currentAmount) }] : [])));
       return {
         companyId: query.companyId,
@@ -264,8 +268,8 @@ export class EligibilityService {
             outbound: items.filter((i) => i.kind === 'outbound').length,
             oms: items.filter((i) => i.kind === 'oms').length,
           },
-          fulfillmentFees: sum((i) => i.price?.fulfillmentFee),
-          shippingFees: sum((i) => i.shippingFee),
+          fulfillmentFees: dollarFee((i) => i.price?.fulfillmentFee),
+          shippingFees: dollarFee((i) => i.shippingFee),
           /** D-171: for dollars alone; null when there is lira. `codByCurrency` always has every currency. */
           cod: codByCurrency.some((c) => c.currency !== 'USD') ? null : sum((i) => i.cod?.currentAmount),
           codByCurrency,

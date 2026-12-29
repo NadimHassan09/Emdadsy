@@ -53,8 +53,8 @@ describe('the answer filter for a shop', () => {
     for (const body of [sent, { success: true, data: sent }]) expect(await filter('client_admin', body).answer()).toBe(body);
   });
 
-  it('staff: untouched', async () => {
-    const body = row(A);
+  it('staff: a dollar order is untouched (D-182 has the rule for SYP orders)', async () => {
+    const body = row(A, { currency: 'USD' });
     const f = filter('super_admin', body);
     expect(await f.answer()).toBe(body);
     expect(f.$queryRaw).not.toHaveBeenCalled();

@@ -20,6 +20,7 @@ import {
 } from '../../lib/eligibility';
 import { moneyText } from '../../../../shared/lib/money-text';
 import { CURRENCY_LABEL, normalizeCurrency } from '../../lib/money';
+import { shippingFeeText } from '../../lib/order-money-cell';
 import { ClientFilterSelect } from '../../components/ClientFilterSelect';
 
 function when(v: string | null | undefined): string {
@@ -80,9 +81,9 @@ export function EligibleItemsPage() {
       : []),
     {
       header: t('Fulfillment fee (fixed)', 'رسوم التنفيذ (مثبتة)'),
-      accessor: (r) => (r.price ? `${r.price.fulfillmentFee} USD` : <span className="text-status-warning-fg">{t('Not fixed', 'غير مثبت')}</span>),
+      accessor: (r) => (r.price ? (r.price.fulfillmentFee === null ? '—' : `${r.price.fulfillmentFee} USD`) : <span className="text-status-warning-fg">{t('Not fixed', 'غير مثبت')}</span>),
     },
-    { header: t('Shipping fee', 'رسوم الشحن'), accessor: (r) => (r.kind === 'inbound' ? '—' : r.shippingFee ? `${r.shippingFee} USD` : '—') },
+    { header: t('Shipping fee', 'رسوم الشحن'), accessor: (r) => (r.kind === 'inbound' ? '—' : shippingFeeText(r, isArabic)) },
     {
       header: t('COD', 'التحصيل'),
       accessor: (r) =>

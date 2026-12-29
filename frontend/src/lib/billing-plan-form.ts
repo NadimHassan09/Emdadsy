@@ -70,6 +70,9 @@ function str(v: number | string | null | undefined, fallback = '0'): string {
   return String(v);
 }
 
+/** D-182: while new orders are in SYP the server sends the plan without its dollar prices to everyone but a super admin. */
+export const planPricesHidden = (plan: PlanLike | null | undefined): boolean => !!plan && plan.fixedSubscriptionFee === null;
+
 export function planFormFromPlan(plan: PlanLike | null | undefined): PlanForm {
   const form = emptyPlanForm();
   if (!plan) return form;
@@ -168,9 +171,18 @@ export function planPricesChanged(a: PlanForm, b: PlanForm): boolean {
   return JSON.stringify(planPayload(a)) !== JSON.stringify(planPayload(b));
 }
 
+/** What a person who cannot see the prices may save: the prices are left out, so they stay as they are. */
+export function planPayloadWithoutPrices(form: PlanForm): Pick<PlanPayload, 'cycleLengthDays' | 'codFeePercent'> {
+  const { cycleLengthDays, codFeePercent } = planPayload(form);
+  return { cycleLengthDays, codFeePercent };
+}
+
+export const priceHiddenText = () => tr('Super admin only', 'لمدير النظام فقط');
+
 /** One-line summary of a rule for lists and the client billing page. */
 export function describeRule(rule: Partial<Record<RuleKey, number | string | null>> | null | undefined): string {
   if (!rule) return tr('Not set', 'غير محددة');
+  if (rule.basePrice === null) return priceHiddenText();
   const n = (k: RuleKey) => Number(rule[k] ?? 0);
   const parts = [tr(`$${n('basePrice').toFixed(2)} up to ${n('baseWeightKg')} kg / ${n('baseUnits')} units`, `$${n('basePrice').toFixed(2)} حتى ${n('baseWeightKg')} كغ / ${n('baseUnits')} وحدة`)];
   if (n('weightStepKg') > 0 && n('weightStepPrice') > 0) {

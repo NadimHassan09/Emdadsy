@@ -15,7 +15,9 @@ import {
   emptyPlanForm,
   planFormFromPlan,
   planPayload,
+  planPayloadWithoutPrices,
   planPricesChanged,
+  planPricesHidden,
   validatePlanForm,
   type PlanForm,
   type PlanFormErrors,
@@ -55,6 +57,7 @@ export function BillingPlanEditPage() {
 
   const plan = detailQuery.data?.plan ?? null;
   const company = detailQuery.data?.company;
+  const pricesHidden = planPricesHidden(plan);
   const original = useMemo(() => planFormFromPlan(plan), [plan]);
 
   useEffect(() => {
@@ -77,6 +80,7 @@ export function BillingPlanEditPage() {
 
   const saveMut = useMutation({
     mutationFn: async () => {
+      if (plan && pricesHidden) return BillingApi.updatePlan(plan.id, { ...planPayloadWithoutPrices(form), autoRenew });
       const payload = { ...planPayload(form), autoRenew };
       if (plan) return BillingApi.updatePlan(plan.id, payload);
       // A company created before Milestone 8 without a plan gets one here.
@@ -187,6 +191,7 @@ export function BillingPlanEditPage() {
               errors={errors}
               isArabic={isArabic}
               disabled={saveMut.isPending}
+              pricesHidden={pricesHidden}
               onChange={(next) => {
                 setForm(next);
                 setErrors({});

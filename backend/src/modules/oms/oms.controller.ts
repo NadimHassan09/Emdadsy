@@ -760,7 +760,7 @@ export class OmsController {
     @CurrentUser() user: AuthPrincipal,
     @Param('id', ParseUuidLoosePipe) id: string,
   ) {
-    return this.orders.timeline(id, user);
+    return this.orders.staffTimeline(id, user);
   }
 
   @Get('orders/:id/shipping-movement')

@@ -304,6 +304,7 @@ export class SettlementsService {
         format,
         { ...s, companyName: s.company.name },
         statementParts(s, s.lines, 'admin', await loadLineDetails(tx, s.lines)),
+        canSeeDollars(user),
       );
     });
   }

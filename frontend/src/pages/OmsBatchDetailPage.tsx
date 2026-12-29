@@ -247,6 +247,8 @@ export function OmsBatchDetailPage() {
     >();
     let assigned = 0;
     let unassigned = 0;
+    /** D-182: assigned SYP orders whose carrier price the server left out for this person. */
+    let hidden = 0;
     let sypTotal = 0;
     let usdTotal = 0;
 
@@ -276,6 +278,7 @@ export function OmsBatchDetailPage() {
       const label = order.shippingCarrierName || order.carrier || code;
 
       assigned++;
+      if (order.shippingFeeHidden) hidden++;
       const price = Number(order.linkedOutboundOrder?.shippingQuotedPrice);
       const currency = (order.linkedOutboundOrder?.shippingQuotedCurrency || 'USD').toUpperCase();
       const bucket = byProvider.get(code) ?? { label, count: 0, syp: 0, usd: 0 };
@@ -317,6 +320,7 @@ export function OmsBatchDetailPage() {
       cards,
       unassigned,
       assigned,
+      hidden,
       sypTotal,
       usdTotal,
       totalUsdNorm,
@@ -625,6 +629,13 @@ export function OmsBatchDetailPage() {
                 <div className="text-sm font-semibold text-text-strong">
                   {isArabic ? 'تكلفة الشحن للدفعة' : 'Batch shipping cost'}
                 </div>
+                {shippingAnalysis.hidden > 0 ? (
+                  <div className="mt-1 text-[11px] text-text-muted" data-testid="batch-costs-hidden">
+                    {isArabic
+                      ? `بدون ${shippingAnalysis.hidden} من طلبات الليرة: تكلفتها يراها مدير النظام فقط`
+                      : `Without ${shippingAnalysis.hidden} SYP orders: only a super admin sees their cost`}
+                  </div>
+                ) : null}
                 <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4 text-xs">
                   <div className="rounded-lg bg-surface-sunken px-3 py-2">
                     <div className="text-text-muted">{isArabic ? 'مجموع الليرة' : 'SYP quotes'}</div>

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
-import { moneyCell } from '../lib/order-money-cell';
+import { orderCodText } from '../lib/order-money-cell';
 import {
   groupByParam,
   groupDropdownCount,
@@ -1427,7 +1427,7 @@ export function OmsOrdersListPage() {
             key: 'cod',
             label: t('COD', 'الدفع عند الاستلام'),
             align: 'right' as const,
-            render: (row: OmsOrderListItem) => moneyCell(row.codAmount, 'USD'),
+            render: (row: OmsOrderListItem) => orderCodText(row, isArabic),
           },
         ]
       : []),

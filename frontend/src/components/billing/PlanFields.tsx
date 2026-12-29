@@ -24,6 +24,8 @@ type Props = {
   onChange: (next: PlanForm) => void;
   isArabic?: boolean;
   disabled?: boolean;
+  /** D-182: this person does not get the dollar prices of the plan: no field for them, so nothing overwrites them. */
+  pricesHidden?: boolean;
   /** Prefix for input names (two forms on one page stay distinct). */
   idPrefix?: string;
 };
@@ -32,7 +34,7 @@ type Props = {
  * FIN-0066: the redesigned plan form (company creation and plan edit). Subscription per cycle,
  * one fulfillment rule per order type and the COD % fee. No volume fees (D-022).
  */
-export function PlanFields({ value, errors, onChange, isArabic = isArabicUi(), disabled, idPrefix = 'plan' }: Props): ReactElement {
+export function PlanFields({ value, errors, onChange, isArabic = isArabicUi(), disabled, pricesHidden = false, idPrefix = 'plan' }: Props): ReactElement {
   const t = (en: string, ar: string) => (isArabic ? ar : en);
   const setTop = (key: 'cycleLengthDays' | 'fixedSubscriptionFee' | 'codFeePercent', v: string) =>
     onChange({ ...value, [key]: v });
@@ -42,6 +44,7 @@ export function PlanFields({ value, errors, onChange, isArabic = isArabicUi(), d
   return (
     <div className="space-y-4" data-testid="plan-fields">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {pricesHidden ? null : (
         <TextField
           label={t('Subscription per cycle (USD)', 'الاشتراك لكل دورة (دولار)')}
           name={`${idPrefix}.fixedSubscriptionFee`}
@@ -52,6 +55,7 @@ export function PlanFields({ value, errors, onChange, isArabic = isArabicUi(), d
           disabled={disabled}
           onChange={(e) => setTop('fixedSubscriptionFee', e.target.value)}
         />
+        )}
         <TextField
           label={t('Cycle length (days)', 'طول الدورة (أيام)')}
           name={`${idPrefix}.cycleLengthDays`}
@@ -73,6 +77,12 @@ export function PlanFields({ value, errors, onChange, isArabic = isArabicUi(), d
           onChange={(e) => setTop('codFeePercent', e.target.value)}
         />
       </div>
+      {pricesHidden ? (
+        <p className="text-xs text-text-muted" data-testid="plan-prices-hidden">
+          {t('Only a super admin sees and changes the prices of this plan. They stay as they are when you save.', 'أسعار هذه الخطة يراها ويغيّرها مدير النظام فقط، وتبقى كما هي عند الحفظ.')}
+        </p>
+      ) : (
+      <>
       <p className="text-xs text-text-muted">
         {t(
           'Each order type: the base price covers the base weight and units; every started weight step and every started unit step adds its price. Weight = product weight x quantity.',
@@ -98,6 +108,8 @@ export function PlanFields({ value, errors, onChange, isArabic = isArabicUi(), d
           </div>
         </fieldset>
       ))}
+      </>
+      )}
     </div>
   );
 }

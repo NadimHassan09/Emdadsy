@@ -2505,3 +2505,23 @@ The decisions of the order side (rate, switch, order entry, COD, carriers) come 
   8. The Excel file has the state beside the fee, and the currency, also when they were not ticked. Dollars alone: as before.
 - Not changed: dollar orders, the staff's pages (B12), the invoices of the old money system. No migration.
 - Tests: `shop-lira-orders` (backend and portal), `test:integration:lira-b` (B11; one case opens every route of a shop).
+
+## D-182 Of a SYP order only a super admin gets dollars (member B 2026-12-29)
+- Status: approved by the owner as task B12 of the lira plan.
+- Problem: the staff's answers carried the dollar fee, the rate of the creation day, the carrier's cost and the margin of a SYP
+  order to every role. A warehouse manager could read them on the page or in the network answer.
+- Decision:
+  1. The server takes the dollars out of every answer to staff who are not super admins, for anything that belongs to a SYP order
+     and for the SYP part of a settlement. `DOLLAR_FIELDS` is the one list of names. A page has nothing to hide by itself.
+  2. Everyone on staff reads the fee in SYP with the state of D-181. A super admin reads "$2.50 · 300 SYP, estimate".
+  3. Dollar orders and the dollar part of a settlement are as before, for every role. Roles without money keep having none.
+  4. The settlement file for other staff has no carrier cost and no margin on SYP lines.
+  5. While new orders are in SYP, plan prices are read and saved by super admins alone. Cycle length, COD percentage and automatic
+     renewal can still be saved by the same people as before; saving them never touches the prices.
+  6. A page says that an amount is for super admins; it never shows 0, "null" or "pending" in its place.
+  7. A waybill of a SYP order has no shipping fee in its data (it was never printed).
+- Open: the live price list of the carriers, shown while a carrier is being chosen, still shows its prices to the people who book.
+  The business dashboard, the reports and the assistant are task B14.
+- No migration.
+- Tests: `hide-dollars`, `lira-dollars-hidden`, `test:integration:lira-b` (B12; one case opens every staff route as four roles, and
+  fails on a money name that nobody has classified).

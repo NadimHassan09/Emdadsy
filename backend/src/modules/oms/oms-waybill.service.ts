@@ -453,7 +453,8 @@ export class OmsWaybillService {
       financials: {
         codAmount: order.paymentMethod === 'PREPAID' ? null : Number(order.codAmount ?? 0),
         currency: paperCurrency(order.currency) ?? 'USD',
-        shippingFee: Number(order.shippingFee ?? 0),
+        // D-182: no waybill prints this, and on a lira order it is a dollar price.
+        shippingFee: order.currency === 'SYP_NEW' ? undefined : Number(order.shippingFee ?? 0),
         paymentMethod: order.paymentMethod || 'COD',
         total: Number(order.subtotal ?? 0),
         recipientShippingFee: waybillRecipientShippingFee(order, carrierShipment),
