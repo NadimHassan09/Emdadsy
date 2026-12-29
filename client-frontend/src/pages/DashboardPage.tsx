@@ -154,7 +154,6 @@ function tr(label: string, isArabic: boolean): string {
     'Where are my orders?': 'أين طلباتي؟',
     Unprocessed: 'غير معالج',
     Waiting: 'بانتظار الموافقة',
-    Pending: 'قيد الانتظار',
     Processing: 'قيد المعالجة',
     'Out for delivery': 'خارج للتسليم',
     Delivered: 'تم التسليم',
@@ -510,7 +509,7 @@ export function DashboardPage(): ReactElement {
     const counts = bucketStatusCounts(movementSummaryQuery.data);
     return [
       { name: t('Waiting'), value: counts.unprocessed, fill: '#F59E0B' },
-      { name: t('Pending'), value: counts.processing, fill: '#3B82F6' },
+      { name: t('Processing'), value: counts.processing, fill: '#3B82F6' },
       { name: t('Out for delivery'), value: counts.out, fill: '#8B5CF6' },
       { name: t('Delivered'), value: counts.delivered, fill: '#059669' },
       { name: t('Returned'), value: counts.returned, fill: '#EF4444' },
@@ -879,7 +878,7 @@ export function DashboardPage(): ReactElement {
           <div className="grid grid-cols-3 rounded-xl border border-border-subtle bg-surface-card-muted md:grid-cols-7 md:divide-x md:divide-border-subtle md:rtl:divide-x-reverse">
             <StatusCell label={t('Total orders')} count={totalOrders} total={totalOrders || 1} colorClass="text-text-strong" />
             <StatusCell label={t('Waiting')} count={statusCounts.unprocessed} total={totalOrders || 1} colorClass="text-amber-600 dark:text-amber-400" />
-            <StatusCell label={t('Pending')} count={statusCounts.processing} total={totalOrders || 1} colorClass="text-blue-600 dark:text-blue-400" />
+            <StatusCell label={t('Processing')} count={statusCounts.processing} total={totalOrders || 1} colorClass="text-blue-600 dark:text-blue-400" />
             <StatusCell label={t('Out for delivery')} count={statusCounts.out} total={totalOrders || 1} colorClass="text-violet-600 dark:text-violet-400" />
             <StatusCell label={t('Delivered')} count={statusCounts.delivered} total={totalOrders || 1} colorClass="text-brand-600 dark:text-brand-400" />
             <StatusCell label={t('Returned')} count={statusCounts.returned} total={totalOrders || 1} colorClass="text-rose-600 dark:text-rose-400" />

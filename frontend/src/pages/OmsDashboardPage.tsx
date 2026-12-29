@@ -925,7 +925,7 @@ export function OmsDashboardPage() {
                 to={drilldown('waiting_for_confirmation')}
               />
               <StatusCell
-                label={isArabic ? 'قيد المعالجة' : 'Pending'}
+                label={isArabic ? 'قيد المعالجة' : 'Processing'}
                 count={orderSummary.pending}
                 total={orderSummary.total || 1}
                 colorClass="text-blue-600 dark:text-blue-400"

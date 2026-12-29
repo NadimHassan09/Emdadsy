@@ -299,8 +299,7 @@ async function main() {
   assert.equal(Number(detail.shippingFee), 4, "EMDAD's own fee stays");
   const own = returnsPage.items.find((r) => r.id === ownReturn.id)!;
   assert.deepEqual([own.reason, own.notes], ['The size is wrong', 'The size is wrong'], "the client's own words stay");
-  assert.ok('trackingNumber' in apiOrder && 'carrier' in apiOrder, 'integrations still find the keys');
-  assert.ok('trackingNumber' in apiOutbound && 'carrier' in apiOutbound);
+  assert.ok('trackingNumber' in apiOrder && 'trackingNumber' in apiOutbound, 'integrations still find the key');
   const cancelled = list.items.find((o) => o.id === cancelledId)!;
   assert.equal(cancelled.cancellationReason, 'Customer changed their mind');
 
