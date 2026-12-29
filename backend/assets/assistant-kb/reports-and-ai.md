@@ -12,7 +12,7 @@ Ask the assistant for a custom report. It asks which topic, which tables and col
 It only reads. It cannot create, edit or delete orders, stock, clients or settings. It never shows passwords, keys, phone numbers or emails.
 
 ## Money in reports
-Client amounts are in USD. Carrier costs can be in SYP or USD; the two are always shown separately and never added together. Roles that cannot see money get reports without money columns.
+Orders, COD, settlements and carrier costs can be in USD or in SYP. Every report with money has a Currency column and one total per currency; the two are never added together. The dollar prices, the carrier cost and the profit of SYP orders are for a super admin only: for other roles these cells are empty, or the question is refused. Roles that cannot see money get reports without money columns.
 
 ## AI assistant chat
 The AI assistant chat is a floating chat bubble. For now it is shown to Super admin only; other roles do not see it. It sits at the bottom-right in English and at the bottom-left in Arabic. Press the bubble to open the chat titled Emdad AI (the AI assistant). Replies are formatted with headings, lists and tables, and each message has a small round avatar.

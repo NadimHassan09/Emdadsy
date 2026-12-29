@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import {
-  CodRecordStatus,
   InboundOrderStatus,
   OmsOrderStatus,
   OutboundOrderStatus,
@@ -12,7 +11,9 @@ import {
 import { AuthPrincipal } from '../../common/auth/current-user.types';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { withTenantRls } from '../../common/prisma/tenant-rls';
+import { totalText } from '../../common/money/currency-totals';
 import { BillingUsageService } from '../billing/billing-usage.service';
+import { openCodTotals } from '../cod/cod-open-totals';
 import { failedAttemptOrFollowUpWhere } from '../oms/oms-failed-attempt-filter';
 import type { TaskRunnableShape } from '../warehouse-workflow/task-runnable.util';
 import type { DashboardQueryDto } from './dto/dashboard-query.dto';
@@ -47,8 +48,11 @@ export type DashboardOmsStatsDto = {
   cancelled: number;
   /** M1-01 (D-127): Out for delivery orders with a failed-attempt movement entry (a sub-count, not a status). */
   outForDeliveryFailedAttempt: number;
+  /** Dollars only. */
   codPendingAmount: string;
   codCollectedAmount: string;
+  /** D-184: the same two amounts, one row per currency. */
+  byCurrency: Array<{ currency: string; codPendingAmount: string; codCollectedAmount: string }>;
 };
 
 export type DashboardDailyPointDto = {
@@ -434,7 +438,7 @@ export class DashboardService {
         omsByStatus,
         omsOrdersToday,
         omsDeliveredToday,
-        codGrouped,
+        cod,
       ] = await Promise.all([
         tx.$queryRaw<StockRollupRow[]>`
           SELECT
@@ -603,34 +607,8 @@ export class DashboardService {
             deliveredAt: { gte: today },
           },
         }),
-        tx.codRecord.groupBy({
-          by: ['status'],
-          where: companyWhere,
-          _count: { _all: true },
-          _sum: { originalAmount: true },
-        }),
+        openCodTotals(tx, companyWhere),
       ]);
-
-      // Reconcile COD adjustments for pending & available (collected).
-      const [codPendingAdj, codAvailableAdj] = await Promise.all([
-        tx.codAdjustment.aggregate({
-          where: { codRecord: { ...companyWhere, status: CodRecordStatus.pending } },
-          _sum: { amount: true },
-        }),
-        tx.codAdjustment.aggregate({
-          where: { codRecord: { ...companyWhere, status: CodRecordStatus.available } },
-          _sum: { amount: true },
-        }),
-      ]);
-
-      const codOrigByStatus = new Map<CodRecordStatus, Prisma.Decimal>();
-      for (const r of codGrouped) {
-        codOrigByStatus.set(r.status, new Prisma.Decimal(r._sum.originalAmount ?? 0));
-      }
-      const codPendingAmount = (codOrigByStatus.get(CodRecordStatus.pending) ?? new Prisma.Decimal(0))
-        .plus(codPendingAdj._sum.amount ?? 0);
-      const codCollectedAmount = (codOrigByStatus.get(CodRecordStatus.available) ?? new Prisma.Decimal(0))
-        .plus(codAvailableAdj._sum.amount ?? 0);
 
       // Reconciled OMS buckets
       let omsTotal = 0;
@@ -798,8 +776,13 @@ export class DashboardService {
           returned: omsReturned,
           cancelled: omsCancelled,
           outForDeliveryFailedAttempt: omsOutFailedAttempt,
-          codPendingAmount: codPendingAmount.toFixed(2),
-          codCollectedAmount: codCollectedAmount.toFixed(2),
+          codPendingAmount: cod.of('USD').pending.toFixed(2),
+          codCollectedAmount: cod.of('USD').available.toFixed(2),
+          byCurrency: cod.currencies.map((currency) => ({
+            currency,
+            codPendingAmount: totalText(cod.of(currency).pending, currency),
+            codCollectedAmount: totalText(cod.of(currency).available, currency),
+          })),
         },
         dailySeries,
         openTasksByType,

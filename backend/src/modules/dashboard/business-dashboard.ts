@@ -4,6 +4,7 @@
 import { Prisma } from '@prisma/client';
 
 import { effectiveCarrierCost, CarrierCostRow } from '../../common/finance/carrier-cost';
+import { feesInDollars, type LineMoney } from '../settlements/settlement-lira';
 import { omsNavStatusBucket } from '../oms/oms-operational-stage';
 
 export type StatusRow = { status: string; n: bigint | number };
@@ -68,6 +69,37 @@ export type FeeSums = {
   carrier_cost: Prisma.Decimal | null;
   missing_cost: bigint | number;
 };
+
+/** A line in SYP with the rate of its settlement. */
+export type LiraFeeLine = Omit<LineMoney, 'codAmount'> & {
+  draft: boolean;
+  newSypPerUsd: Prisma.Decimal;
+  /** Always in dollars (D-183). */
+  carrierCost: Prisma.Decimal | null;
+  shipped: boolean;
+};
+
+/** D-184: the dollar sums plus the SYP lines in dollars, each at the rate of its own settlement: what its page says. */
+export function withLiraFees(row: FeeSums | undefined, lines: LiraFeeLine[]): FeeSums {
+  const sums: FeeSums = {
+    subscription: dec(row?.subscription),
+    fulfillment: dec(row?.fulfillment),
+    shipping: dec(row?.shipping),
+    cod_fee: dec(row?.cod_fee),
+    carrier_cost: dec(row?.carrier_cost),
+    missing_cost: Number(row?.missing_cost ?? 0),
+  };
+  for (const line of lines) {
+    const fees = feesInDollars(line, line.newSypPerUsd);
+    sums.subscription = dec(sums.subscription).plus(fees.subscription);
+    sums.fulfillment = dec(sums.fulfillment).plus(fees.packing);
+    sums.shipping = dec(sums.shipping).plus(fees.shipping);
+    sums.cod_fee = dec(sums.cod_fee).plus(fees.codFee);
+    sums.carrier_cost = dec(sums.carrier_cost).plus(line.carrierCost ?? 0);
+    if (line.shipped && line.shippingFee.gt(0) && line.carrierCost === null) sums.missing_cost = Number(sums.missing_cost) + 1;
+  }
+  return sums;
+}
 
 const dec = (v: Prisma.Decimal | null | undefined) => new Prisma.Decimal(v ?? 0);
 

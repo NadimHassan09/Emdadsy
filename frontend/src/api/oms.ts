@@ -672,6 +672,15 @@ export interface OmsStockReservation {
   status: string;
 }
 
+/** The amounts are absent for the roles without money. */
+export type OmsCurrencyTotals = {
+  currency: string;
+  codPendingAmount?: string;
+  codCollectedAmount?: string;
+  todaysRevenue?: string;
+  revenueTrend?: number | null;
+};
+
 export interface OmsDashboardSummary {
   totalOrders?: number;
   ordersToday: number;
@@ -693,6 +702,8 @@ export interface OmsDashboardSummary {
   codPendingAmount?: string;
   codCollectedAmount?: string;
   todaysRevenue?: string;
+  /** D-184: the amounts above are dollars only; here is one row per currency. */
+  byCurrency?: OmsCurrencyTotals[];
   trends?: {
     ordersToday?: number | null;
     pendingApproval?: number | null;
@@ -709,6 +720,7 @@ export interface OmsDashboardSummary {
     revenue?: string;
     codPending?: string;
     codCollected?: string;
+    byCurrency?: Array<{ currency: string; revenue?: string; codPending?: string; codCollected?: string }>;
   }>;
   liveActivity?: Array<{
     id: string;

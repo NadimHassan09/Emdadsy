@@ -59,7 +59,7 @@ describe('owner dashboard money access', () => {
     const tx = { $executeRaw: jest.fn(), $queryRaw: jest.fn().mockResolvedValue([]), carrierShipment: { findMany: jest.fn().mockResolvedValue([]) } };
     const prisma = {
       $transaction: (fn: (t: typeof tx) => unknown) => fn(tx),
-      shippingFxSettings: { findFirst: jest.fn().mockResolvedValue(null) },
+      shippingFxSettings: { findFirst: jest.fn().mockResolvedValue(null), findUnique: jest.fn().mockResolvedValue(null) },
     };
     const settlements = {
       dashboard: jest.fn().mockResolvedValue({

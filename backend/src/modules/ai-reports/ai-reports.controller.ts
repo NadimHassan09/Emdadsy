@@ -23,7 +23,6 @@ import { UserRole } from '@prisma/client';
 import { AuthGroup } from '../../common/auth/auth-groups';
 import { CurrentUser } from '../../common/auth/current-user.decorator';
 import { AuthPrincipal } from '../../common/auth/current-user.types';
-import { hidesMoney } from '../../common/auth/fixed-roles';
 import { Roles } from '../../common/auth/roles.decorator';
 import { RolesGuard } from '../../common/auth/roles.guard';
 import { AiReportChatService } from './ai-report-chat.service';
@@ -39,8 +38,7 @@ import {
   UpdateChatFormatDto,
   UpdateReportTemplateDto,
 } from './dto/ai-reports.dto';
-import { moneyFieldKeys, reportingEntityVisible } from './reporting-query/reporting-money';
-import { REPORTING_ENTITIES } from './reporting-query/reporting-schema.allowlist';
+import { reportingEntitiesForRole } from './reporting-query/reporting-money';
 import { SttService } from './stt/stt.service';
 
 import type { Response } from 'express';
@@ -81,10 +79,7 @@ export class AiReportsController {
   @Roles(AuthGroup.ADMIN, AuthGroup.OPERATOR)
   schema(@CurrentUser() user: AuthPrincipal) {
     // M1-06 (D-136 f): money-hidden roles see no money entity and no money field.
-    const hide = hidesMoney(user?.role);
-    return Object.values(REPORTING_ENTITIES)
-      .filter((e) => reportingEntityVisible(user?.role, e.entity))
-      .map((e) => (hide ? { ...e, fields: Object.fromEntries(Object.entries(e.fields).filter(([k]) => !moneyFieldKeys(e).includes(k))) } : e))
+    return reportingEntitiesForRole(user?.role)
       .map((e) => ({
       entity: e.entity,
       label: e.label,

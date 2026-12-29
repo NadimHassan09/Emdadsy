@@ -2551,3 +2551,31 @@ The decisions of the order side (rate, switch, order entry, COD, carriers) come 
   counted once and a second delivery attempt is in no settlement's profit. It never touches the money of the shop.
 - Not changed: settlements already issued, the business dashboard, the reports and the assistant (task B14). No migration.
 - Tests: `carrier-cost`, `carrier-cost.update`, `hide-dollars`, `lira-carrier-cost`, `test:integration:lira-b` (B13).
+
+## D-184 Dashboards, reports and the assistant: one total per currency (member B 2026-12-29)
+- Status: approved by the owner as task B14 of the lira plan.
+- Problem: 3,000 SYP and $45 of sales became 3,045. The home dashboard counted lira fees as dollars in the profit. The assistant was
+  told that all COD is in dollars. An old invoice preview counted a carrier cost of 385 SYP as $385.
+- Decision:
+  1. COD and sales have one figure per currency (`byCurrency`). The old single fields stay and hold dollars only.
+  2. A chart shows one currency at a time. The choice appears only when the week has sales in more than one. A report never draws a
+     line or a pie over two currencies; it draws bars, with the currency in the label.
+  3. Fees, carrier cost and profit on the home dashboard are in dollars, each settlement at its own rate, as its page says (D-183).
+     A super admin gets all orders. Other finance readers get the dollar orders, and the page says "USD orders only".
+  4. Every report with money has a currency column and one total per currency. `net` and `codTotal` of a settlement are its dollar
+     part; the `Syp` fields are the other part. Settlement lines can be reported, each in its own currency.
+  5. In reports and in the chat, a field in dollars that belongs to a SYP order (its fee, the carrier's cost) is empty for everyone
+     but a super admin, and a note says so. Asking for exactly that is refused. Filters and order do not reach the hidden values.
+     The dollar prices behind a settlement line exist for super admins only. Prices of plans and of shipping rates are refused to
+     the others while new orders are in SYP (D-182).
+  6. People and the assistant write `SYP`, never `SYP_NEW`. An old order with the plain code reads "SYP (before the change)" and is
+     never added to the new lira. For a carrier's cost both codes are the new lira (D-183).
+  7. The assistant gives one amount per currency and never converts. Its manuals say that the fees of a SYP order are on the settlement.
+  8. A carrier cost in SYP with no rate anywhere is unknown, also in the old invoice preview. A page shows "No exchange rate".
+  9. The written summary of a report comes from an AI model. A sentence with a figure of 1,000 or more that is not in the data of
+     that report is left out (seen: 15,950,000 for 159,500). The tables never pass through the model.
+- To know: the home dashboard's profit counts all fees, also of orders without a carrier cost, and says how many. The box on a
+  settlement is the profit on shipping, of the orders with a cost only. Fees and carrier cost are the same on both.
+- To know: the shop portal has no assistant; the assistant is for super admins today. The rules hold for the other roles already.
+- Not changed: the shop's dashboard, which has had a COD total per currency since D-181. No migration.
+- Tests: `lira-b14-reports`, `report-figures`, `lira-b14-dashboards`, `ai-assistant`, `assistant-manual`, `test:integration:lira-b` (B14).

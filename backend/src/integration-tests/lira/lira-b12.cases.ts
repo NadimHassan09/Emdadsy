@@ -65,8 +65,6 @@ export async function signIn(w: LiraWorld, base: string, role: UserRole): Promis
 
 /** Not read: the shop's own routes (B11), backups, the carriers' and Google's servers, and streams that never end. */
 const SKIP = /^\/api\/(client|v1)\/|backup|google|oauth|babel|geo|stream|webhook|sse|\/api$|providers\/|\.pdf$|\/pdf$|tracking|ops\/health/;
-/** B14: averages of the business dashboard over all orders. */
-const LATER = /^\/api\/dashboard\/business/;
 const STAFF: UserRole[] = ['wh_manager', 'finance', 'viewer', 'wh_operator'];
 
 type Answer = { path: string; text: string; json: unknown };
@@ -112,7 +110,7 @@ export const liraStaffDollarsCases: LiraCase[] = [
       const scene = await staffScene(w);
       await overHttp(async (base, app) => {
         const paths = getRoutes(app)
-          .filter((r) => r.startsWith('/api/') && !SKIP.test(r) && !LATER.test(r))
+          .filter((r) => r.startsWith('/api/') && !SKIP.test(r))
           .flatMap((r) => (r.includes('/:') ? scene.ids : ['']).map((id) => r.replace(/:\w+/g, id)));
         const seen = await readAll(base, await signIn(w, base, 'super_admin'), paths);
         const withDollars = seen.filter((a) => DOLLARS.test(a.text)).map((a) => a.path);

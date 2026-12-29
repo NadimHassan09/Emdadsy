@@ -40,6 +40,13 @@ export function figureLines(figure: CurrencyFigure, isArabic: boolean): Array<{ 
   }));
 }
 
+/** D-184: one amount per currency that has any, or $0.00: the texts of a dashboard card. */
+export function amountTexts(rows: ReadonlyArray<{ currency: string; amount?: string }>, isArabic: boolean): string[] {
+  const some = rows.filter((r) => Number(r.amount ?? 0) !== 0);
+  const byCurrency = (some.length ? some : [{ currency: 'USD', amount: '0' }]) as CurrencyFigure['byCurrency'];
+  return figureLines({ byCurrency }, isArabic).map((l) => l.text + l.note);
+}
+
 /** "Paid" or "Open" beside an amount, while both currencies of an issued settlement are paid one by one (D-175). */
 export function partStateText(s: { status: SettlementStatus; parts: unknown[] }, paid: boolean, isArabic: boolean): string | null {
   if (s.status !== 'issued' || s.parts.length < 2) return null;

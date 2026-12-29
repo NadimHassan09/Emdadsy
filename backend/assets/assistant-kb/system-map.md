@@ -26,7 +26,8 @@ How to read the page list: "route -> page file -> API areas". The API areas are 
 - D-132 / D-136: fixed read-only roles (oms_readonly, wms_readonly, viewer) never write; money-hidden roles (oms_readonly, wms_readonly, inventory_controller) never receive money fields or money exports; the API filters this, not only the UI.
 - D-007 / D-019: finance levels; operators may view COD and switch Pending <-> Available, nothing else.
 - D-005: fulfillment fee formula; a started weight or unit step is charged in full.
-- D-021: carrier costs may be SYP or USD (never added together); every client-facing amount is USD.
+- D-160 / D-184: orders, COD, settlement lines and carrier costs are in USD or in new lira (stored SYP_NEW, shown SYP); two currencies are never added together. A plain SYP on an old order means it was saved before the change. The fees of a SYP order become SYP at the rate of its settlement.
+- D-182: on SYP orders only a super admin sees dollar prices, carrier cost and profit; the API filters this.
 - D-023: carrier updates come by webhook only; the exchange rate for SYP costs is entered manually.
 - D-126: who may revert a delivery, and when. D-127: shipment movement log versus status. D-128 / D-135: contact failures notify staff and never change an order status.
 - D-129 / D-134: one-click return and partial return receipt (damaged remainder).

@@ -9,9 +9,10 @@ export type DeliveryRates = {
   returnRate: number | null;
 };
 
+/** `dollarOrdersOnly`: the figure leaves SYP orders out, because this person may not read their dollars (D-184). */
 export type BusinessDashboardMoney = {
-  carrierUnpaid: { totals: Array<{ currency: string; amount: string; count: number }>; withoutCost: number };
-  exchangeRate: { usdToSyp: number; updatedAt: string | null } | null;
+  carrierUnpaid: { totals: Array<{ currency: string; amount: string; count: number }>; withoutCost: number; dollarOrdersOnly?: boolean };
+  exchangeRate: { newSypPerUsd: string; updatedAt: string | null } | null;
 } & (
   | { settlementsEnabled: false }
   | {
@@ -30,8 +31,9 @@ export type BusinessDashboardMoney = {
         carrierCost: string;
         profit: string;
         linesMissingCarrierCost: number;
+        dollarOrdersOnly?: boolean;
       };
-      notBilled: { fees: string; drafts: number };
+      notBilled: { fees: string; drafts: number; dollarOrdersOnly?: boolean };
     }
 );
 
@@ -55,6 +57,7 @@ export type CarrierPerformance = {
   rows: CarrierPerformanceRow[];
   insights: Array<{ kind: CarrierInsightKind; key: string }>;
   minFinished: number;
+  dollarOrdersOnly?: boolean;
 };
 
 export type BusinessDashboard = {
