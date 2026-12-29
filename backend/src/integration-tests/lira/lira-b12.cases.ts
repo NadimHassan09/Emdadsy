@@ -139,7 +139,7 @@ export const liraStaffDollarsCases: LiraCase[] = [
     name: 'B12 3, 4: a dollar order, and a list with both: each row by its own rule',
     run: at('SYP_NEW', 117.3, async (w) => {
       const scene = await staffScene(w);
-      const usd = await createDemoOrder(w.prisma, { ...ORDER, ...PRICES, currency: 'USD', cod: '45', estimateRate: null, companyId: w.company.id } as DemoOrder);
+      const usd = await createDemoOrder(w.prisma, { ...ORDER, ...PRICES, currency: 'USD', cod: '45', estimateRate: undefined, companyId: w.company.id } as DemoOrder);
       await overHttp(async (base) => {
         const [manager, admin] = await Promise.all((['wh_manager', 'super_admin'] as UserRole[]).map((r) => signIn(w, base, r)));
         const paths = [`/api/oms/orders/${usd.omsOrderId}`, `/api/oms/orders/${usd.omsOrderId}/timeline`, `/api/shipping/orders/${usd.omsOrderId}/carrier-costs`];
@@ -171,7 +171,7 @@ export const liraStaffDollarsCases: LiraCase[] = [
     name: 'B12 6: the page of a settlement for a warehouse manager: every lira amount, and the dollar block as today',
     run: at('SYP_NEW', 117.3, async (w) => {
       const scene = await staffScene(w);
-      const usd = await createDemoOrder(w.prisma, { ...ORDER, currency: 'USD', cod: '45', estimateRate: null, shippingUsd: '2.50', packingUsd: '1.00', companyId: w.company.id } as DemoOrder);
+      const usd = await createDemoOrder(w.prisma, { ...ORDER, currency: 'USD', cod: '45', estimateRate: undefined, shippingUsd: '2.50', packingUsd: '1.00', companyId: w.company.id } as DemoOrder);
       await service(w).addItems(w.admin, scene.settlement.id, [{ sourceType: 'oms_order', sourceId: usd.omsOrderId }]);
       await overHttp(async (base) => {
         const [manager, admin] = await Promise.all((['wh_manager', 'super_admin'] as UserRole[]).map(async (r) => (await readAll(base, await signIn(w, base, r), [`/api/finance/settlements/${scene.settlement.id}`]))[0].json as { data: any }));
