@@ -47,6 +47,8 @@ export function buildDashboard(
   cod: CodBucketRow[],
   open: OpenRow[],
   rows: Array<Settlement & { company: { id: string; name: string } }>,
+  /** D-188: Emdad's charges on the lira orders of a settlement in dollars; not given to a person who may not read them. */
+  chargesUsd?: (settlementId: string) => string | undefined,
 ) {
   const once = (status: string) => open.find((r) => r.status === status && r.currency === null);
   const codFigure = (bucket: string) => {
@@ -86,6 +88,7 @@ export function buildDashboard(
         currency: p.currency,
         codTotal: p.codTotal,
         chargesTotal: p.chargesTotal,
+        ...(chargesUsd && p.currency === 'SYP_NEW' ? { chargesUsd: chargesUsd(s.id) } : {}),
         adjustmentsTotal: p.adjustmentsTotal,
         adminAmount: p.adminAmount,
         paid: !!p.payment,
@@ -105,7 +108,7 @@ function currenciesWithMoney(s: Totals) {
 }
 
 /** FIN-0123, D-179: the totals of the list in the admin sign. The single amounts are for dollars alone, as on one settlement (D-171). */
-export function listTotals(count: number, sum: Totals) {
+export function listTotals(count: number, sum: Totals, chargesUsd?: string) {
   const has = currenciesWithMoney(sum);
   const of = (currency: 'SYP_NEW' | 'USD', cod: Money, charges: Money, adjustments: Money, net: Money) => {
     const text = (d: Money) => totalText(new Prisma.Decimal(d ?? 0), currency);
@@ -116,7 +119,7 @@ export function listTotals(count: number, sum: Totals) {
     count,
     ...(has.SYP_NEW ? { codTotal: null, chargesTotal: null, adjustmentsTotal: null, net: null } : dollars),
     parts: [
-      ...(has.SYP_NEW ? [of('SYP_NEW', sum.codTotalSyp, sum.chargesTotalSyp, sum.adjustmentsTotalSyp, sum.netSyp)] : []),
+      ...(has.SYP_NEW ? [{ ...of('SYP_NEW', sum.codTotalSyp, sum.chargesTotalSyp, sum.adjustmentsTotalSyp, sum.netSyp), ...(chargesUsd === undefined ? {} : { chargesUsd }) }] : []),
       ...(has.USD ? [{ currency: 'USD' as const, ...dollars }] : []),
     ],
   };

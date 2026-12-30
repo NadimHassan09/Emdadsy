@@ -227,7 +227,7 @@ export function OmsCodDetailPage() {
                   value={`${fmtDate(record.invalidatedAt)}${record.invalidationReason ? ` — ${record.invalidationReason}` : ''}`}
                 />
               ) : null}
-              <Field label={tr('Currency', 'العملة')} value={currencyMark(formCurrency(record.currency), isArabicUi())} />
+              <Field label={tr('Currency', 'العملة')} value={currencyMark(formCurrency(record.currency))} />
               <Field
                 label={tr('Original amount', 'المبلغ الأصلي')}
                 value={fmtMoney(record.originalAmount, record.currency)}

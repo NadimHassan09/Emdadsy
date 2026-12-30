@@ -82,7 +82,7 @@ function moneyLines(rows: OmsCurrencyTotals[], key: 'codPendingAmount' | 'codCol
 }
 
 const currencyCode = (currency: string, isArabic: boolean): string =>
-  currency === 'USD' ? 'USD' : currency === 'SYP' ? (isArabic ? 'ل.س (حُفظ قبل التغيير)' : 'SYP (saved before the change)') : isArabic ? 'ل.س' : 'SYP';
+  currency === 'USD' ? 'USD' : currency === 'SYP' ? (isArabic ? 'SYP (حُفظ قبل التغيير)' : 'SYP (saved before the change)') : 'SYP';
 
 function fmtPct(trend: number | null | undefined): { text: string; up: boolean | null } {
   if (trend == null) return { text: 'vs yesterday', up: null };

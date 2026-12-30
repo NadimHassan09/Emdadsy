@@ -2,7 +2,7 @@
  * The three currencies EMDAD distinguishes (mirrors backend common/money/currency.ts):
  * USD, SYP = the OLD Syrian pound (the code stored on existing data), SYP_NEW = the NEW Syrian pound.
  * 1 new pound = 100 old pounds. A carrier receives the currency it uses.
- * D-160: people see one Syrian lira, written SYP / ل.س. The two codes stay apart in the data only.
+ * D-160: people see one Syrian lira, written SYP in both languages (D-189). The two codes stay apart in the data only.
  */
 export type Currency = 'USD' | 'SYP' | 'SYP_NEW';
 
@@ -26,8 +26,8 @@ export function currencyFamily(value: string | null | undefined): 'USD' | 'SYP' 
 
 export const CURRENCY_LABEL: Record<Currency, { en: string; ar: string; short: { en: string; ar: string } }> = {
   USD: { en: 'US dollar', ar: 'دولار أمريكي', short: { en: 'USD', ar: '$' } },
-  SYP: { en: 'old Syrian pound', ar: 'ليرة سورية قديمة', short: { en: 'SYP', ar: 'ل.س' } },
-  SYP_NEW: { en: 'new Syrian pound', ar: 'ليرة سورية جديدة', short: { en: 'SYP', ar: 'ل.س' } },
+  SYP: { en: 'old Syrian pound', ar: 'ليرة سورية قديمة', short: { en: 'SYP', ar: 'SYP' } },
+  SYP_NEW: { en: 'new Syrian pound', ar: 'ليرة سورية جديدة', short: { en: 'SYP', ar: 'SYP' } },
 };
 
 function unitsPerUsd(currency: Currency, usdToOldSypRate: number): number {
@@ -67,15 +67,13 @@ export function allCurrencyValues(
   };
 }
 
-/** "$2.50" or "300 ل.س" (English: "300 SYP"). */
-export function formatMoney(amount: number, currency: string | null | undefined, isArabic = false): string {
+/** "$2.50" or "300 SYP", in both languages. */
+export function formatMoney(amount: number, currency: string | null | undefined): string {
   const c = normalizeCurrency(currency);
   if (c === 'USD') {
     return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 }).format(amount);
   }
-  const n = new Intl.NumberFormat(isArabic ? 'ar-SY' : 'en-US', { maximumFractionDigits: 0 }).format(Math.round(amount));
-  const label = CURRENCY_LABEL[c].short[isArabic ? 'ar' : 'en'];
-  return `${n} ${label}`;
+  return `${new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(Math.round(amount))} SYP`;
 }
 
 /** Same value in the other currency, for a secondary line: lira in dollars ("≈ $2.31"), dollars in lira. */
@@ -83,9 +81,8 @@ export function formatEquivalents(
   amount: number,
   currency: string | null | undefined,
   usdToOldSypRate: number | null | undefined,
-  isArabic = false,
 ): string | null {
   const other: Currency = isSyrianPound(currency) ? 'USD' : 'SYP_NEW';
   const value = convertMoney(amount, currency, other, usdToOldSypRate);
-  return value === null ? null : `≈ ${formatMoney(value, other, isArabic)}`;
+  return value === null ? null : `≈ ${formatMoney(value, other)}`;
 }

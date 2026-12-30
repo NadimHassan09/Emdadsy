@@ -246,7 +246,7 @@ export function ClientSettlementDetailPage(): ReactElement {
             s.parts.map((p) => (
               <section key={p.currency} className="space-y-4 border-t border-border-subtle pt-5" data-testid={`client-settlement-part-${p.currency}`}>
                 <h2 className="text-base font-bold text-text-strong">
-                  {p.currency === 'USD' ? t('Dollar orders (USD)', 'طلبات الدولار (USD)') : t('Syrian pound orders (SYP)', 'طلبات الليرة السورية (ل.س)')}
+                  {p.currency === 'USD' ? t('Dollar orders (USD)', 'طلبات الدولار (USD)') : t('Syrian pound orders (SYP)', 'طلبات الليرة السورية (SYP)')}
                 </h2>
                 <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
                   <DetailRow label={t('Result', 'النتيجة')}>

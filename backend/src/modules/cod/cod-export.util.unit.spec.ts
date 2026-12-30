@@ -326,7 +326,7 @@ describe('D-165 COD report with new lira', () => {
   });
 
   it.each([
-    ['ar', '3,000 ليرة سورية جديدة', '45.50 دولار أمريكي', 'سجلات التحصيل: ليرة سورية جديدة', '3,000 ل.س'],
+    ['ar', '3,000 ليرة سورية جديدة', '45.50 دولار أمريكي', 'سجلات التحصيل: ليرة سورية جديدة', '3,000 SYP'],
     ['en', '3,000 new Syrian pounds', '45.50 US dollars', 'COD records: new Syrian pounds', '3,000 SYP'],
   ] as const)('PDF (%s): a total and a table per currency, with its full name', (lang, lira, dollar, title, cell) => {
     const text = plain(buildCodReportHtml({ records: rows, clientLabel: 'Shop', brand, lang, layout: { sort: 'amount', dir: 'desc' } }));

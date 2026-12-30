@@ -8,10 +8,11 @@ import { createInternationalPhoneValue, type InternationalPhoneValue } from '@ds
 import type { OmsEditContext, OmsEditMoney, OmsOrderDetail, OmsPaymentMethod, UpdateOmsOrderInput } from '../api/oms';
 import { validateSyrianAddressHierarchy } from '../data/syria-address';
 import { DEFAULT_PHONE_COUNTRY, isValidRecipientName, phoneFromStoredValue } from '../../../shared/lib/recipient-contact';
-import { currencyMark, liraLineProblem, type FormCurrency } from '../../../shared/lib/order-form-currency';
+import { liraLineProblem, type FormCurrency } from '../../../shared/lib/order-form-currency';
 import { streetForUpdate } from '../../../shared/lib/order-street';
 import { isYmdOnOrAfterLocalToday, localCalendarDateYmd } from './order-planning-dates';
 import { isArabicUi, tr } from './ui-text';
+import { ltrText } from '../../../shared/lib/money-text';
 
 export interface OmsFormLine {
   key: string;
@@ -284,8 +285,10 @@ export function omsOrderEdit(
 
 export const LIRA_FEE_LABEL = { en: 'Shipping price in dollars', ar: 'سعر الشحن بالدولار' } as const;
 
-export const signedMoney = (n: number, currency: FormCurrency = 'USD') =>
-  `${n > 0 ? '+' : ''}${currency === 'SYP' ? n.toLocaleString('en-US', { maximumFractionDigits: 0 }) : n.toFixed(2)} ${currencyMark(currency, isArabicUi())}`;
+export const signedMoney = (n: number, currency: FormCurrency = 'USD') => {
+  const text = `${n > 0 ? '+' : ''}${currency === 'SYP' ? n.toLocaleString('en-US', { maximumFractionDigits: 0 }) : n.toFixed(2)} ${currency}`;
+  return currency === 'SYP' && isArabicUi() ? ltrText(text) : text;
+};
 
 /** "-1.50 USD goes to the client's next settlement." after a saved change, or null when nothing goes there. */
 export function nextSettlementNote(money: OmsEditMoney | null | undefined, isArabic: boolean, currency: FormCurrency = 'USD'): string | null {

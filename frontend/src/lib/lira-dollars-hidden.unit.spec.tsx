@@ -39,10 +39,10 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 describe('the shipping fee of an order as staff read it', () => {
   const lira = { currency: 'SYP_NEW', shippingFeeLira: '300', shippingFeeState: 'estimate' as const };
   it.each([
-    ['super admin, before the settlement', { ...lira, shippingFee: '2.5' }, '$2.50 · 300 SYP, estimate', '$2.50 · 300 ل.س، تقديري'],
-    ['other staff, before the settlement', { ...lira, shippingFee: null }, '300 SYP, estimate', '300 ل.س، تقديري'],
-    ['super admin, after issuing', { ...lira, shippingFee: '2.5', shippingFeeLira: '350', shippingFeeState: 'final' as const }, '$2.50 · 350 SYP', '$2.50 · 350 ل.س'],
-    ['other staff, after issuing', { ...lira, shippingFee: null, shippingFeeLira: '350', shippingFeeState: 'final' as const }, '350 SYP', '350 ل.س'],
+    ['super admin, before the settlement', { ...lira, shippingFee: '2.5' }, '$2.50 · 300 SYP, estimate', '$2.50 · \u2066300 SYP\u2069، تقديري'],
+    ['other staff, before the settlement', { ...lira, shippingFee: null }, '300 SYP, estimate', '\u2066300 SYP\u2069، تقديري'],
+    ['super admin, after issuing', { ...lira, shippingFee: '2.5', shippingFeeLira: '350', shippingFeeState: 'final' as const }, '$2.50 · 350 SYP', '$2.50 · \u2066350 SYP\u2069'],
+    ['other staff, after issuing', { ...lira, shippingFee: null, shippingFeeLira: '350', shippingFeeState: 'final' as const }, '350 SYP', '\u2066350 SYP\u2069'],
     ['no rate on the day it was made', { ...lira, shippingFee: null, shippingFeeLira: null, shippingFeeState: 'at_settlement' as const }, 'Calculated at the settlement', 'يُحسب عند التسوية'],
     ['cancelled', { ...lira, shippingFee: null, shippingFeeLira: null, shippingFeeState: null }, '—', '—'],
     ['a dollar order: as today', { currency: 'USD', shippingFee: '2.5' }, '2.5 USD', '2.5 USD'],

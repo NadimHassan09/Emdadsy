@@ -55,11 +55,11 @@ describe('D-180: a settlement with SYP', () => {
   const issued = (result: string) => ({ type: 'settlement_issued', title: 'Settlement STL-2026-0004 issued', body: `Settlement STL-2026-0004 is ready to review: ${result}.` });
   const arabic = (result: string) => clientNotificationText(issued(result), true).body.replace('التسوية STL-2026-0004 جاهزة للمراجعة: ', '');
   it.each([
-    ['Emdad owes you 2,480 SYP', 'إمداد تدين لك بـ 2,480 ل.س.'],
-    ['Emdad owes you 2,480 SYP and $85.00', 'إمداد تدين لك بـ 2,480 ل.س و $85.00.'],
-    ['you owe Emdad 490 SYP', 'أنت تدين لإمداد بـ 490 ل.س.'],
-    ['Emdad owes you 2,480 SYP. You owe Emdad $3.50', 'إمداد تدين لك بـ 2,480 ل.س. أنت تدين لإمداد بـ $3.50.'],
-    ['you owe Emdad 490 SYP. Emdad owes you $85.00', 'أنت تدين لإمداد بـ 490 ل.س. إمداد تدين لك بـ $85.00.'],
+    ['Emdad owes you 2,480 SYP', 'إمداد تدين لك بـ \u20662,480 SYP\u2069.'],
+    ['Emdad owes you 2,480 SYP and $85.00', 'إمداد تدين لك بـ \u20662,480 SYP\u2069 و $85.00.'],
+    ['you owe Emdad 490 SYP', 'أنت تدين لإمداد بـ \u2066490 SYP\u2069.'],
+    ['Emdad owes you 2,480 SYP. You owe Emdad $3.50', 'إمداد تدين لك بـ \u20662,480 SYP\u2069. أنت تدين لإمداد بـ $3.50.'],
+    ['you owe Emdad 490 SYP. Emdad owes you $85.00', 'أنت تدين لإمداد بـ \u2066490 SYP\u2069. إمداد تدين لك بـ $85.00.'],
   ])('%s', (result, ar) => {
     expect(arabic(result)).toBe(ar);
     expect(clientNotificationText(issued(result), false)).toEqual({ title: issued(result).title, body: issued(result).body });
@@ -70,7 +70,7 @@ describe('D-180: a settlement with SYP', () => {
   });
 
   it.each([
-    ['SYP', 'SYP', 'Emdad paid you 2,480 SYP', 'التسوية STL-2026-0004: دُفع قسم الليرة السورية', 'دُفع قسم الليرة السورية من التسوية STL-2026-0004 (مرجع الدفع R-1): دفعت لك إمداد 2,480 ل.س.'],
+    ['SYP', 'SYP', 'Emdad paid you 2,480 SYP', 'التسوية STL-2026-0004: دُفع قسم الليرة السورية', 'دُفع قسم الليرة السورية من التسوية STL-2026-0004 (مرجع الدفع R-1): دفعت لك إمداد \u20662,480 SYP\u2069.'],
     ['dollars', 'dollar', 'you paid Emdad $3.50', 'التسوية STL-2026-0004: دُفع قسم الدولار', 'دُفع قسم الدولار من التسوية STL-2026-0004 (مرجع الدفع R-1): دفعت أنت لإمداد $3.50.'],
     ['SYP', 'SYP', 'nothing was owed', 'التسوية STL-2026-0004: دُفع قسم الليرة السورية', 'دُفع قسم الليرة السورية من التسوية STL-2026-0004 (مرجع الدفع R-1): لم تكن هناك مبالغ مستحقة.'],
   ])('one currency is paid (%s): only that one is named, and the settlement is not called settled', (name, part, result, titleAr, bodyAr) => {

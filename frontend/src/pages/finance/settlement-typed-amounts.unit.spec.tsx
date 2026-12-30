@@ -133,7 +133,7 @@ describe('D-176 the amounts window of a SYP line', () => {
 
   it('Arabic', () => {
     modal(line({ shippingFeeEdited: true }), { isArabic: true });
-    expect(screen.getByLabelText(/^رسوم الشحن \(ل\.س\)/)).toHaveValue('350');
+    expect(screen.getByLabelText(/^رسوم الشحن \(SYP\)/)).toHaveValue('350');
     expect(screen.getByRole('button', { name: /العودة إلى السعر المحسوب/ })).toBeInTheDocument();
   });
 });

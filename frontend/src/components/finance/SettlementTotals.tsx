@@ -7,18 +7,19 @@ import type { SettlementDetail, SettlementMoney, SettlementProfit } from '../../
 import { adminOwesText } from '../../lib/settlements';
 import { marginText } from '../../lib/shipping-fee-rates';
 import { Button } from '../Button';
+import { InDollars } from './SettlementStatementView';
 
 type SettlementPart = SettlementDetail['parts'][number];
 
 /** The totals of one currency of a settlement. */
-function TotalsGrid({ money, isArabic }: { money: SettlementMoney; isArabic: boolean }) {
+function TotalsGrid({ money, isArabic }: { money: SettlementMoney & { chargesUsd?: string }; isArabic: boolean }) {
   const t = (en: string, ar: string) => (isArabic ? ar : en);
   // Dollars read as they always did here; lira says that it is lira.
   const amount = (v: string) => (money.currency === 'USD' ? v : moneyText(v, money.currency, isArabic ? 'ar' : 'en'));
   return (
     <div className="grid grid-cols-2 gap-3 p-3 text-sm md:grid-cols-5">
       <div>{t('COD total', 'إجمالي التحصيل')}<div className="text-lg font-semibold">{amount(money.codTotal)}</div></div>
-      <div>{t('Charges', 'الرسوم')}<div className="text-lg font-semibold">{amount(money.chargesTotal)}</div></div>
+      <div>{t('Charges', 'الرسوم')}<div className="text-lg font-semibold" data-testid="settlement-charges">{amount(money.chargesTotal)}<InDollars amount={money.chargesUsd} /></div></div>
       <div>{t('Adjustments', 'التعديلات')}<div className="text-lg font-semibold">{amount(money.adjustmentsTotal)}</div></div>
       <div>{t('Net (client view)', 'الصافي (من جهة العميل)')}<div className="text-lg font-semibold" data-testid="settlement-net">{amount(money.net)}</div></div>
       <div className="md:col-span-1">
@@ -61,7 +62,7 @@ function ShippingProfit({ profit, isArabic }: { profit: SettlementProfit; isArab
 /** The heading of a currency, where a settlement has lira. */
 export function partTitle(currency: string, isArabic: boolean): string {
   if (currency === 'USD') return isArabic ? 'طلبات الدولار (USD)' : 'Dollar orders (USD)';
-  return isArabic ? 'طلبات الليرة السورية (ل.س)' : 'Syrian pound orders (SYP)';
+  return isArabic ? 'طلبات الليرة السورية (SYP)' : 'Syrian pound orders (SYP)';
 }
 
 /**

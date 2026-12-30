@@ -636,7 +636,7 @@ export function CreateEcommerceOrderPage(): ReactElement {
                     </div>
                     <div className="min-w-0 md:col-span-2">
                       <TextField
-                        label={idx === 0 ? `${t('Price')}${currency ? ` (${currencyMark(currency, isArabic)})` : ''}` : undefined}
+                        label={idx === 0 ? `${t('Price')}${currency ? ` (${currencyMark(currency)})` : ''}` : undefined}
                         inputMode={currency === 'SYP' ? 'numeric' : 'decimal'}
                         value={line.unitPrice}
                         onChange={(e) =>

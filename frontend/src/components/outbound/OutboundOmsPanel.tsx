@@ -124,7 +124,7 @@ export function OutboundOmsPanel({
         <dl className="ed-facts">
           <Field label={tr('Client reference', 'مرجع العميل')} value={order.clientReference ?? '—'} />
           <Field label={tr('Payment', 'الدفع')} value={order.paymentMethod ?? '—'} />
-          <Field label={tr('Currency', 'العملة')} value={order.currency ? currencyMark(formCurrency(order.currency), isArabicUi()) : '—'} />
+          <Field label={tr('Currency', 'العملة')} value={order.currency ? currencyMark(formCurrency(order.currency)) : '—'} />
           <Field label={tr('Notes', 'ملاحظات')} value={order.notes ? <span style={{ whiteSpace: 'pre-wrap' }}>{order.notes}</span> : '—'} />
         </dl>
       )}

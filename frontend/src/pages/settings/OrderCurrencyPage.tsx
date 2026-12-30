@@ -12,6 +12,7 @@ import { useToast } from '../../components/ToastProvider';
 import { rateText } from '../../lib/exchange-rate';
 import { useWmsTranslation } from '../../lib/ui-i18n';
 import { serverText } from '../../lib/ui-text';
+import { ltrText } from '../../../../shared/lib/money-text';
 
 /** What the person types, so nobody switches by a slip of the finger. The server takes the same words. */
 const WORD: Record<OrderCurrency, [en: string, ar: string]> = { SYP_NEW: ['lira', 'ليرة'], USD: ['dollar', 'دولار'] };
@@ -83,7 +84,7 @@ function SwitchCard({ status }: { status: OrderCurrencyStatus }) {
             {list.rate
               ? t([
                   `Exchange rate: ${rateText(list.rate.newSypPerUsd)} SYP for one dollar, since ${formatTimestamp(list.rate.since)}.`,
-                  `سعر الصرف: ${rateText(list.rate.newSypPerUsd)} ل.س لكل دولار، منذ ${formatTimestamp(list.rate.since)}.`,
+                  `سعر الصرف: ${ltrText(`${rateText(list.rate.newSypPerUsd)} SYP`)} لكل دولار، منذ ${formatTimestamp(list.rate.since)}.`,
                 ])
               : t(['There is no exchange rate.', 'لا يوجد سعر صرف.'])}
           </Check>

@@ -146,7 +146,7 @@ export type SettlementDetail = SettlementRow & {
   events: SettlementEvent[];
   /** Null when there is lira on the settlement: every part has its own. */
   statement: Statement | null;
-  parts: Array<SettlementPart & { statement: Statement; feesUsd?: FeesUsd }>;
+  parts: Array<SettlementPart & { statement: Statement; feesUsd?: FeesUsd; chargesUsd?: string }>;
   /** Null without lira orders. */
   rate?: SettlementRate | null;
   /** D-174: what a draft can use. Null when it has no SYP orders and no special rate. */
@@ -169,7 +169,7 @@ export type LeftOutItem = {
 
 type TotalAmounts = { codTotal: string; chargesTotal: string; adjustmentsTotal: string; net: string };
 /** Admin sign. As on a settlement, the single amounts are null when there is lira: read `parts` (lira first). */
-export type SettlementTotals = { count: number; parts: Array<TotalAmounts & { currency: SettlementCurrency }> } & (TotalAmounts | { [K in keyof TotalAmounts]: null });
+export type SettlementTotals = { count: number; parts: Array<TotalAmounts & { currency: SettlementCurrency; chargesUsd?: string }> } & (TotalAmounts | { [K in keyof TotalAmounts]: null });
 
 export type SettlementsPage = { items: Settlement[]; total: number; page: number; limit: number; totals?: SettlementTotals };
 
@@ -211,7 +211,7 @@ export type FinanceDashboard = {
     number: string;
     status: SettlementStatus;
     company: { id: string; name: string };
-    parts: Array<Pick<SettlementMoney, 'currency' | 'codTotal' | 'chargesTotal' | 'adjustmentsTotal' | 'adminAmount'> & { paid: boolean }>;
+    parts: Array<Pick<SettlementMoney, 'currency' | 'codTotal' | 'chargesTotal' | 'adjustmentsTotal' | 'adminAmount'> & { paid: boolean; chargesUsd?: string }>;
   }>;
 };
 

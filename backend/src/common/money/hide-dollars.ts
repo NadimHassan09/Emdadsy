@@ -4,7 +4,7 @@
  */
 export const DOLLAR_FIELDS: ReadonlySet<string> = new Set([
   // What the shop pays, in dollars until the settlement.
-  'shippingFee', 'clientShippingRate', 'clientShippingRateBreakdown', 'feeEstimateRate', 'feesUsd',
+  'shippingFee', 'clientShippingRate', 'clientShippingRateBreakdown', 'feeEstimateRate', 'feesUsd', 'chargesUsd',
   'fulfillmentFee', 'fulfillmentFeeUsd', 'shippingFeeUsd', 'subscriptionFeeUsd', 'codFeeUsd',
   // The history of that fee.
   'previousShippingFee', 'newShippingFee', 'shippingFeeDelta', 'difference',

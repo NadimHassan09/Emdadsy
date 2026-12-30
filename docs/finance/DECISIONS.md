@@ -2626,3 +2626,41 @@ The decisions of the order side (rate, switch, order entry, COD, carriers) come 
   5. The shipping calculator on the home dashboard shows the server's messages in the language of the page only.
 - No migration.
 - Tests: `test:integration:lira-b` (D-187), `shipping-fee-calculator`.
+
+## D-188 No dollar part without money, and Emdad's own fees in dollars (changes D-171, D-175, D-180; owner 2026-12-30)
+
+- Status: approved by the owner, after a check of staging against the client's requests.
+- Problem 1: a stock delivery or a subscription from before the switch that was free gave a settlement in lira a dollar part of $0.00. The
+  shop got a second page and a dollar block in its Excel, the settlement stayed Issued until staff also "paid" $0.00, and the shop
+  read "dollars paid". On 2026-12-30, 7 production shops had such a delivery waiting.
+- Problem 2: a super admin read the fees of lira orders in dollars on the settlement page, but not in the total, Emdad's Excel, Emdad's
+  printed copy, the settlements list or the finance dashboard.
+- Decision:
+  1. With lira on a settlement, dollars are a part of their own only when a dollar line has money: a COD, a fee, an adjustment or a
+     net that is not 0. The total does not decide: +5 and -5 are money.
+  2. Otherwise the free lines stand with the lira orders as 0 SYP. They can be edited and removed. In the database they stay dollar
+     lines, so the daily lira check has nothing new to know. If one gets a price, the dollar part comes back.
+  3. The last payment closes the free lines with the same reference, and their CODs of 0 too. Before it, their sources are checked.
+  4. When the lira is paid and the last dollar amount becomes 0 or its line is removed, the settlement is settled.
+  5. `chargesUsd`: Emdad's charges on the lira orders in dollars, the sum of the dollars shown per fee. For super admins only (D-182).
+     Lira stays the main amount. Emdad's Excel has five dollar columns at the end, filled on the dollar orders too.
+- Not changed: a settlement in dollars alone, what a shop owes or gets, and a lira part of 0 beside dollar orders with money.
+- No migration.
+- Tests: `d188-free-dollars-and-own-fees`, `d188-own-fees-in-dollars`, `test:integration:lira-b` (D188).
+
+## D-189 The lira sign is SYP in both languages, and a currency refusal says what to do (changes D-160; user 2026-12-30)
+
+- Status: approved by the user (member A).
+- Decision:
+  1. The sign of the lira is `SYP` in Arabic too, on both sites, in messages, PDFs and files, as the dollar is `$` in both. It was
+     `ل.س` in Arabic. In Arabic text the amount carries two invisible direction marks (`ltrText`), or the browser draws "SYP 2,480-"
+     for -2,480. The words "ليرة سورية" stay in sentences and on paper.
+  2. A request or an uploaded file may still say `ل.س`; it is read as before.
+  3. The shipping calculator writes its amounts with the digits of every other screen (3,000).
+  4. Sila takes a COD only in the currency of the chosen courier's fee, else it refuses with the code `currency_mismatch`. The code is
+     read, not the text, which may be Arabic. Staff read that the two currencies differ, and to choose another courier; for a dollar
+     order, also that the COD can be collected in the currency of the courier's price. The old text advised the opposite.
+- Checked on 2026-12-30 with real shipments of 3,000 SYP from staging, all cancelled: Babel (`isNewSYP: true`) and Sila accept a COD in
+  new lira, and Sila's SYP is the new lira. Joud's direct API has no currency field, so a lira COD is still refused there (D-161).
+- No migration. No amount changes.
+- Tests: `d189-lira-sign`, `shipping-error`, `test:integration:lira-a` (D189).

@@ -17,6 +17,7 @@ import { ShippingProviderRegistry } from '../../modules/shipping/shipping-provid
 import { ShippingSyncScheduler } from '../../modules/shipping/shipping-sync.scheduler';
 import { ShippingTrackingService } from '../../modules/shipping/shipping-tracking.service';
 import { ShippingWebhookController } from '../../modules/shipping/shipping-webhook.controller';
+import { SilaSyApiError } from '../../modules/shipping/providers/sila-sy/sila-sy.http-client';
 import { ShippingService } from '../../modules/shipping/shipping.service';
 import { ADAPTERS, recordingHttp, TARABUT, type Courier } from './carrier-http';
 import { at, refusalOf } from './lira-a-create.cases';
@@ -330,6 +331,23 @@ export const liraShippingFormCases: LiraCase[] = [
       assert.deepEqual(await collectionOf(w, o.id), UNTOUCHED);
     }),
   },
+  ...(['SYP_NEW', 'USD'] as const).map((currency): LiraCase => ({
+    name: `D189: Sila refuses a ${currency === 'USD' ? 'dollar' : 'lira'} COD with its code currency_mismatch and an Arabic text: staff read what to choose`,
+    run: withCarriersAt(currency, 120, async (w) => {
+      await carriers(w);
+      const sila = w.app.get(ShippingProviderRegistry).get('SILA_SY') as unknown as { http: { post: (path: string, ...rest: unknown[]) => Promise<unknown> } };
+      const answers = sila.http;
+      sila.http = { ...answers, post: async (path, ...rest) => {
+        if (path === 'cargos') throw new SilaSyApiError('عملة التحصيل تختلف عن عملة أجرة الشركة', 400, null, 'currency_mismatch');
+        return answers.post(path, ...rest);
+      } };
+      const o = await ready(w, 'SILA_SY', currency === 'USD' ? DOLLARS(w) : undefined);
+      await shipping(w).ensureShipmentForOutbound(o.outboundId);
+      const seen = JSON.parse(SEEN_ERROR.exec((await shipment(w, o.outboundId)).lastErrorSafe!)![1]) as Record<string, string>;
+      assert.equal(seen.shippingField, currency === 'USD' ? 'currency' : 'provider');
+      assert.match(seen.requiredAction, currency === 'USD' ? /or collect the COD in the currency of this courier's price/ : /^Choose another carrier for this lira order/);
+    }),
+  })),
 ];
 
 const LIRA_COD = { codAmount: 3000, currency: 'SYP', collectionMode: 'all' };

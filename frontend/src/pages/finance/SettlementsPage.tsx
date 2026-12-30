@@ -233,6 +233,7 @@ export function SettlementsPage() {
     all.parts.map((p) => (
       <b key={p.currency} className={`block${key === 'net' && owes(p.net).tone ? ` ed-${owes(p.net).tone}` : ''}`}>
         <bdi>{moneyText(p[key], p.currency, isArabic ? 'ar' : 'en')}</bdi>
+        {key === 'chargesTotal' && p.chargesUsd !== undefined ? <small className="ed-strip-sub block">{moneyText(p.chargesUsd, 'USD', 'en')}</small> : null}
         {key === 'net' ? <small className="ed-strip-sub block">{owes(p.net).text}</small> : null}
       </b>
     ));
@@ -251,7 +252,7 @@ export function SettlementsPage() {
   const currencyFilter = (
     <Select data-testid="settlements-currency-filter" aria-label={t('Currency', 'العملة')} value={currency} onChange={(e) => setCurrency(e.target.value)}>
       <option value="">{t('All currencies', 'كل العملات')}</option>
-      <option value="SYP">{t('Syrian lira (SYP)', 'ليرة سورية (ل.س)')}</option>
+      <option value="SYP">{t('Syrian lira (SYP)', 'ليرة سورية (SYP)')}</option>
       <option value="USD">{t('US dollars (USD)', 'دولار أمريكي (USD)')}</option>
     </Select>
   );

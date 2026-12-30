@@ -112,6 +112,9 @@ export function feesInDollarsView(lines: Omit<LineMoney, 'codAmount'>[], newSypP
   return { codFee: total('codFee'), shipping: total('shipping'), packing: total('packing'), subscription: total('subscription') };
 }
 
+/** D-188: Emdad's charges in dollars: the fees a person reads beside each other, added up. */
+export const chargesInDollars = (fees: FeesInDollarsView): string => sumMoney([fees.codFee, fees.shipping, fees.packing, fees.subscription]).toFixed(2);
+
 /** D-174: the two rates a draft can use, for the box on its page: the special one of this settlement and the global one. */
 export const rateChoice = (s: RateFields, globalRate: Prisma.Decimal | null) => ({
   special: s.ownSypPerUsd?.toString() ?? null,
