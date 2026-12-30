@@ -71,4 +71,31 @@ echo "== Browser user flows (Playwright)"
 # form ("pwd -W"). On Linux CI "pwd -W" fails, plain "pwd" is used, and MSYS_NO_PATHCONV is ignored.
 HOST_DIR="$(pwd -W 2>/dev/null || pwd)"
 PW_VERSION=$(node -p "require('./frontend/package-lock.json').packages['node_modules/@playwright/test'].version")
-MSYS_NO_PATHCONV=1 docker run --rm --network host --ipc=host   -v "${HOST_DIR}/frontend:/w" -w /w   -e CI="${CI:-}"   -e ADMIN_URL="http://127.0.0.1:${ADMIN_PORT}" -e CLIENT_URL="http://127.0.0.1:${CLIENT_PORT}"   -e FATIH_WEBHOOK_SECRET="${E2E_FATIH_WEBHOOK_SECRET}"   "mcr.microsoft.com/playwright:v${PW_VERSION}-noble"   npx playwright test -c playwright.flows.config.ts
+flows() { # flows <playwright config>
+  MSYS_NO_PATHCONV=1 docker run --rm --network host --ipc=host \
+    -v "${HOST_DIR}/frontend:/w" -w /w \
+    -e CI="${CI:-}" -e M16_SHOTS="${M16_SHOTS:-}" \
+    -e ADMIN_URL="http://127.0.0.1:${ADMIN_PORT}" -e CLIENT_URL="http://127.0.0.1:${CLIENT_PORT}" \
+    -e FATIH_WEBHOOK_SECRET="${E2E_FATIH_WEBHOOK_SECRET}" \
+    "mcr.microsoft.com/playwright:v${PW_VERSION}-noble" \
+    npx playwright test -c "$1"
+}
+sql() { docker compose exec -T db sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" '"$1"; }
+
+# First everything as it is today, with new orders in dollars.
+if [ "${E2E_LIRA_ONLY:-0}" != 1 ]; then flows playwright.flows.config.ts; fi
+
+echo "== The same application with new orders in lira, at 120 for one dollar (J3)"
+# The rate is stored as the old pound: 100 old for 1 new.
+sql "-q" <<'SQL'
+INSERT INTO shipping_fx_settings (id, mode, manual_rate) VALUES ('default', 'manual', 12000)
+  ON CONFLICT (id) DO UPDATE SET mode = 'manual', manual_rate = 12000;
+UPDATE money_settings SET order_currency = 'SYP_NEW' WHERE id = 'default';
+SQL
+flows playwright.lira.config.ts
+
+echo "== The daily check of the lira, after both passes (J4): every line must say 0"
+report="$(sql "-At -F' | '" < ops/server/lib/lira-check.sql)"
+echo "$report"
+echo "$report" | awk -F' [|] ' '$1 + 0 >= 1 && $1 + 0 <= 10 { seen++; if ($2 != "0") bad = 1 } END { exit (bad || seen != 10) }' \
+  || { echo "The lira check found something that is not right."; exit 1; }
