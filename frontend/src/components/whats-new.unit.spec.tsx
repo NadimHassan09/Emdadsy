@@ -142,7 +142,10 @@ describe('what it says', () => {
     }
     if (WHATS_NEW.action) {
       const router = readFileSync(resolve(__dirname, '../router.tsx'), 'utf8');
-      expect(router).toContain(`path: '${WHATS_NEW.action.to.slice(1)}'`);
+      // A page is registered whole ('orders/oms/new'), or as a child inside its section ('settings' > 'order-currency').
+      const [section, ...child] = WHATS_NEW.action.to.slice(1).split('/');
+      const inSection = router.replace(/\r/g, '').split(`path: '${section}',\n`)[1]?.split(/\n {6}\}/)[0] ?? '';
+      expect(router.includes(`path: '${WHATS_NEW.action.to.slice(1)}'`) || inSection.includes(`path: '${child.join('/')}'`)).toBe(true);
     }
   });
 
