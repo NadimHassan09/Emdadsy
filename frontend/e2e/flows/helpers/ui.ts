@@ -37,12 +37,12 @@ export async function loginAdmin(page: Page, email = ADMIN_EMAIL) {
 }
 
 /** Sign in to the client portal through its login page. */
-export async function loginClient(page: Page, email = CLIENT_EMAIL) {
+export async function loginClient(page: Page, email = CLIENT_EMAIL, password = DEMO_PASSWORD) {
   await page.goto(`${CLIENT_URL}/login`);
   const emailBox = page.locator('input[type="email"]').first();
   await emailBox.waitFor();
   await emailBox.fill(email);
-  await page.locator('input[type="password"]').first().fill(DEMO_PASSWORD);
+  await page.locator('input[type="password"]').first().fill(password);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard/);
 }

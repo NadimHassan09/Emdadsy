@@ -11,11 +11,11 @@ import { ADMIN_EMAIL, ADMIN_URL, CLIENT_URL, DEMO_PASSWORD, pickClient } from '.
  */
 
 const API = `${ADMIN_URL}/api`;
-const CLIENT_PASSWORD = 'M16-client-pass-1';
+export const CLIENT_PASSWORD = 'M16-client-pass-1';
 const today = () => new Date().toISOString().slice(0, 10);
 const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
-export type World = { companyId: string; name: string; email: string; productId: string };
+export type World = { companyId: string; name: string; email: string; productId: string; sku: string };
 
 let token: string | null = null;
 
@@ -37,7 +37,7 @@ export async function call<T = any>(request: APIRequestContext, w: { companyId?:
   return (json && typeof json === 'object' && 'data' in json ? json.data : json) as T;
 }
 
-export async function createWorld(request: APIRequestContext): Promise<World> {
+export async function createWorld(request: APIRequestContext, plan: { fixedSubscriptionFee?: number; codFeePercent?: number } = {}): Promise<World> {
   // The shared docks and warehouse billing data the other flows also use.
   await ensureAcmePlan(request);
   const tag = uid();
@@ -52,6 +52,7 @@ export async function createWorld(request: APIRequestContext): Promise<World> {
       cycleLengthDays: 30,
       fixedSubscriptionFee: 10,
       codFeePercent: 10,
+      ...plan,
       rules: { inbound: zero, outbound: zero, oms: { ...zero, baseWeightKg: 1000, baseUnits: 1000, basePrice: 1 } },
     },
   });
@@ -78,7 +79,7 @@ export async function createWorld(request: APIRequestContext): Promise<World> {
     lines: [{ productId: product.id, expectedQuantity: 50 }],
   });
   for (const step of ['approve', 'complete-receiving', 'complete-putaway']) await call(request, w, 'POST', `/inbound-orders/${inbound.id}/${step}`, {});
-  return { companyId: w.companyId, name, email, productId: product.id };
+  return { companyId: w.companyId, name, email, productId: product.id, sku: product.sku };
 }
 
 export type Order = { id: string; orderNumber: string };
