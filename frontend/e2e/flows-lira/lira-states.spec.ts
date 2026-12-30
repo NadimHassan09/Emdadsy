@@ -3,7 +3,7 @@ import { test, expect, type APIRequestContext, type Page } from '@playwright/tes
 import { sendFatihWebhook } from '../flows/helpers/carrier';
 import { CLIENT_PASSWORD, buildSettlement, call, codOf, setAvailableOnCodPage, test16Screenshot, type Order, type World } from '../flows/helpers/m16';
 import { ADMIN_URL, CLIENT_URL, loginAdmin } from '../flows/helpers/ui';
-import { ADDRESS, approve, createLiraShop, openShop, orderByStaff, sendOut, setRate, switchNewOrders } from './helpers';
+import { ADDRESS, approve, createLiraShop, expectFitsPhone, openShop, orderByStaff, sendOut, setRate, switchNewOrders } from './helpers';
 
 /**
  * J4: one shop with lira and dollar orders in every state. After it, e2e-flows.sh runs the daily lira check on the
@@ -129,6 +129,15 @@ test('J4 lira COD, lira prepaid and dollar orders of one shop: edited, failed, s
   await shop.goto(`/settlements/${id}`);
   await expect(shop.getByTestId('client-settlement-owes')).toHaveText(['Emdad paid you 1,150 SYP', 'Emdad paid you $41.05']);
   await test16Screenshot(shop, 'states-shop');
+
+  // J6: the pages with lira amounts, on the phone of the shop and of the staff.
+  await expectFitsPhone(shop, `/settlements/${id}`, 'shop-settlement');
+  await expectFitsPhone(shop, `/ecommerce-orders/${cod.id}`, 'shop-order');
+  await expectFitsPhone(shop, '/ecommerce-orders', 'shop-orders');
+  await expectFitsPhone(page, `/finance/settlements/${id}`, 'staff-settlement');
+  await expectFitsPhone(page, `/orders/oms/${cod.id}`, 'staff-order');
+  await expectFitsPhone(page, '/shipping/companies?tab=rate', 'staff-rate');
+  await expectFitsPhone(page, '/settings/order-currency', 'staff-switch');
   await shop.context().close();
 
   // Corrected after payment, at another rate: $1.00 more is 140 SYP, the rate it was paid with.
