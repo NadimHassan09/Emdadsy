@@ -44,6 +44,8 @@ export type MovementSequenceStage =
  */
 export const RETURN_LEG_START_RANK = 7;
 export const CLOSING_RANK = 11;
+/** D-186: the steps before this one are the parcel's way to the delivery city. */
+const OUT_FOR_DELIVERY_RANK = 5;
 
 /** P-010: steps that may come at any point (and repeat) until the journey is closed. */
 const UNTIL_CLOSED = new Set(['babel_arrived_delivery_point']);
@@ -129,6 +131,18 @@ export function checkStaffMovementEntry(existingKeys: ReadonlyArray<string>, can
   if (furthestRank < candidate.rank) return { ok: true };
   if (existingKeys.includes(candidateKey)) return { ok: false, reason: 'already_used', blockingKey: candidateKey };
   return { ok: false, reason: 'out_of_order', blockingKey: furthestKey };
+}
+
+/**
+ * D-186: is `key` a step on the way to the delivery city that lies before a step already reached on the delivery leg?
+ * (Not a repeat of the same step, not "out for delivery", nothing on the return leg.)
+ */
+export function goesBackOnTheWay(reachedKeys: ReadonlyArray<string>, key: string): boolean {
+  const step = movementSequenceStage(key);
+  if (step.kind !== 'ordered' || step.rank >= OUT_FOR_DELIVERY_RANK) return false;
+  const reached = reachedKeys.map((k) => movementSequenceStage(k)).map((s) => (s.kind === 'ordered' ? s.rank : 0));
+  const furthest = Math.max(0, ...reached);
+  return step.rank < furthest && furthest < RETURN_LEG_START_RANK;
 }
 
 /** The check for every staff label at once (for the admin form). */
