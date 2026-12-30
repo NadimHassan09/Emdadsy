@@ -432,5 +432,50 @@ export function m101bCases(prisma: PrismaClient): Case[] {
         }
       },
     },
+    {
+      name: 'D-186 the carrier is changed: the steps of the old shipment leave the card and the lists, staff keep them under Carrier events',
+      run: async () => {
+        const f = await createOrder();
+        try {
+          const admin = await staff('super_admin');
+          const client = await clientPrincipal();
+          const old = await prisma.carrierShipment.findFirstOrThrow({ where: { outboundOrderId: f.outboundId } });
+          const step = (shipmentId: string, status: string, normalizedStatus: string, at: Date) =>
+            prisma.carrierShipmentEvent.create({
+              data: {
+                carrierShipmentId: shipmentId, omsOrderId: f.orderId, providerCode: FATIH, awb: f.awb, eventType: status, originalCarrierStatus: status,
+                normalizedStatus, eventTimestamp: at, sourceType: 'webhook', payloadHash: randomUUID(), payload: {},
+              },
+            });
+          const minutes = (n: number) => new Date(Date.now() + n * 60_000);
+          const cancel = await step(old.id, 'cancelled', 'cancelled', minutes(-60));
+
+          // As when staff save another carrier: the old shipment is deleted, a new one is made.
+          await prisma.carrierShipment.delete({ where: { id: old.id } });
+          assert.equal((await prisma.carrierShipmentEvent.findUniqueOrThrow({ where: { id: cancel.id } })).carrierShipmentId, null, 'the step lost its shipment');
+          const next = await prisma.carrierShipment.create({
+            data: { outboundOrderId: f.outboundId, providerId: old.providerId, providerCode: FATIH, externalAwb: `${f.awb}-2`, trackingNumber: `${f.awb}-2`, status: 'created' },
+          });
+          await orders.addMovementEntry(f.orderId, admin, { labelKey: 'arrived_delivery_city' });
+          const late = await step(next.id, 'in_transit', 'in_transit', minutes(5));
+
+          type View = { events: Array<{ labelEn?: string }> };
+          const seen = async (view: Promise<unknown>) => ((await view) as View).events.map((e) => e.labelEn);
+          assert.deepEqual(await seen(orders.getShippingMovement(f.orderId, admin, { savedOnly: true })), ['Arrived at the delivery city'], 'staff');
+          assert.deepEqual(await seen(clientOrders.getShippingMovement(client, f.orderId, { savedOnly: true })), ['Arrived at the delivery city'], 'the shop');
+          const latest = await tracking.latestStoredMovementFor([{ id: f.orderId, status: 'out_for_delivery', outboundOrderId: f.outboundId }]);
+          assert.equal(latest.get(f.orderId)?.labelEn, 'Arrived at the delivery city', 'the lists');
+
+          const kept = (await carrierEvents.list(f.orderId, admin)).events.map((e) => e.id);
+          assert.ok(kept.includes(cancel.id) && kept.includes(late.id), 'nothing is deleted');
+
+          // The new shipment's own cancellation is news and is shown.
+          await step(next.id, 'cancelled', 'cancelled', minutes(10));
+          assert.equal((await seen(orders.getShippingMovement(f.orderId, admin, { savedOnly: true }))).length, 2);
+        } finally {
+          await f.cleanup();
+        }
+      },
+    },
   ];
 }

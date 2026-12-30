@@ -80,6 +80,7 @@ import {
   mergeStoredRows,
   type MovementRow,
 } from './movement-events';
+import { currentShipmentRows, withoutBackwardSteps } from './movement-current-shipment';
 import { isDeletedByUsMeta } from './babel-delete-shipment';
 import {
   inactiveShipmentState,
@@ -1152,7 +1153,8 @@ export class ShippingTrackingService implements OnApplicationBootstrap {
       else byOrder.set(orderId, [row]);
     }
     for (const o of orders) {
-      const events = confirmPolledReturnSteps(mergeStoredRows([], (byOrder.get(o.id) ?? []).slice(0, 100) as MovementRow[]), o.status);
+      const own = currentShipmentRows(byOrder.get(o.id) ?? [], shipmentOf.has(o.id)).slice(0, 100);
+      const events = confirmPolledReturnSteps(mergeStoredRows([], own as MovementRow[]), o.status);
       const top = events.find((e) => e.recordedOnly !== true);
       if (top) latest.set(o.id, top);
     }
@@ -1162,7 +1164,8 @@ export class ShippingTrackingService implements OnApplicationBootstrap {
   /**
    * M1-01b (D-127): the order's movement log = the carrier timeline (live, or empty) + every stored row
    * of the order: staff entries (also for manual own-driver shipping, which has no carrier shipment),
-   * store-only catch-up events and events received while a switch was off. Safe to call on a result
+   * store-only catch-up events and events received while a switch was off. D-186: only the current
+   * shipment's journey (movement-current-shipment.ts). Safe to call on a result
    * that already merged the shipment's rows (rows are recognised by id).
    */
   async withStoredOrderMovement<T extends { events?: UnifiedShipmentMovementEvent[]; providerCode?: string | null }>(
@@ -1184,10 +1187,12 @@ export class ShippingTrackingService implements OnApplicationBootstrap {
       },
       orderBy: { createdAt: 'desc' },
       take: 100,
-      select: MOVEMENT_ROW_SELECT,
+      select: { ...MOVEMENT_ROW_SELECT, carrierShipmentId: true },
     });
+    const own = currentShipmentRows(rows, Boolean(params.shipmentId));
     const live = labelLiveEvents(params.providerCode ?? result.providerCode, [...(result.events ?? [])]);
-    return { ...result, events: mergeStoredRows(live, (await this.withMovementActorNames(rows)) as MovementRow[]) };
+    const events = mergeStoredRows(live, (await this.withMovementActorNames(own)) as MovementRow[]);
+    return { ...result, events: withoutBackwardSteps(events) };
   }
 
   /**
