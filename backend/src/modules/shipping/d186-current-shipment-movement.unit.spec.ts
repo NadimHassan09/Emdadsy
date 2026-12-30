@@ -1,5 +1,6 @@
 import { mergeStoredRows, toClientMovementEvent, type MovementRow } from './movement-events';
 import { currentShipmentRows, withoutBackwardSteps } from './movement-current-shipment';
+import type { UnifiedShipmentMovementEvent } from './shipping-provider.interface';
 import { ShippingTrackingService } from './shipping-tracking.service';
 
 /**
@@ -85,7 +86,7 @@ describe('D-186 the order page and the order lists', () => {
     return Object.assign(Object.create(ShippingTrackingService.prototype), { prisma }) as ShippingTrackingService;
   };
   const page = async (rows: Row[], shipmentId: string | null) =>
-    (await service(rows, []).withStoredOrderMovement({ events: [], providerCode: 'SILA_SY' }, { omsOrderId: 'o1', shipmentId })).events;
+    (await service(rows, []).withStoredOrderMovement({ events: [] as UnifiedShipmentMovementEvent[], providerCode: 'SILA_SY' }, { omsOrderId: 'o1', shipmentId })).events;
 
   it('12036: no cancelled step, for staff and for the shop', async () => {
     const events = await page(CHANGED, 'babel');
