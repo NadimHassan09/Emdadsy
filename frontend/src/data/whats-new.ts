@@ -20,30 +20,37 @@ export type WhatsNewNote = {
 };
 
 export const WHATS_NEW: WhatsNewNote | null = {
-  id: '2026-12-26-prepaid',
-  date: '2026-12-26',
-  title: { ar: 'الطلب المدفوع مسبقاً بلا مبلغ تحصيل', en: 'Prepaid orders have no COD' },
+  id: '2026-12-30-lira',
+  date: '2026-12-30',
+  title: { ar: 'الطلبات بالليرة السورية الجديدة', en: 'Orders in new Syrian pounds' },
   text: {
-    ar: 'أنشئ الطلب المدفوع مسبقاً من دون سعر. لا يظهر في صفحة التحصيل، وتُطبع على بوليصته عبارة «مدفوع مسبقاً».',
-    en: 'Create a prepaid order without a price. It stays off the COD page, and its label is printed as prepaid.',
+    ar: 'أنت من يحدد متى تصبح الطلبات الجديدة بالليرة. إلى ذلك الحين يبقى كل شيء بالدولار، والطلبات القديمة تبقى بالدولار دائماً.',
+    en: 'You decide when new orders change to lira. Until then everything stays in dollars, and old orders stay in dollars for good.',
   },
   more: [
     {
-      title: { ar: 'تغيير طريقة الدفع بعد الموافقة', en: 'Payment method changed after approval' },
+      title: { ar: 'تسوية واحدة للعملتين', en: 'One settlement for both currencies' },
       text: {
-        ar: 'إذا غيّرتها قبل إرسال الشحنة، يصل مبلغ التحصيل الصحيح إلى الناقل.',
-        en: 'Change it before the shipment is sent, and the carrier gets the right COD.',
+        ar: 'لكل عملة مجموعها ودفعتها، ولا يُجمع الدولار مع الليرة.',
+        en: 'Each currency has its own total and its own payment. Dollars and lira are never added together.',
       },
     },
     {
-      title: { ar: 'بقية الطلبات كما هي', en: 'Other orders stay the same' },
+      title: { ar: 'سعر الصرف', en: 'The exchange rate' },
       text: {
-        ar: 'طلبات الدفع عند الاستلام والآجل ما زالت تحتاج إلى سعر.',
-        en: 'COD and credit orders still need a price.',
+        ar: 'تكتبه في صفحة «الناقلون» أو يُقرأ تلقائياً، ويمكنك تحديد سعر خاص لتسوية واحدة. يثبت السعر عند إصدار التسوية.',
+        en: 'Type it on the Carriers page or let it be read automatically. One settlement can have its own rate. Issuing the settlement fixes the rate.',
+      },
+    },
+    {
+      title: { ar: 'ما يراه المتجر', en: 'What the shop sees' },
+      text: {
+        ar: 'مبالغ طلبات الليرة بالليرة فقط، وأجرة الشحن تقديرية حتى تصدر التسوية.',
+        en: 'Lira orders show lira only. The shipping fee is an estimate until the settlement is issued.',
       },
     },
   ],
-  action: { label: { ar: 'إنشاء طلب', en: 'Create an order' }, to: '/orders/oms/new' },
+  action: { label: { ar: 'عملة الطلبات', en: 'Order currency' }, to: '/settings/order-currency' },
 };
 
 /**
