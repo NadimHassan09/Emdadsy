@@ -1,8 +1,8 @@
 /**
- * D-161: false until members A and B have both finished and tested the lira. While it is false, production refuses to
- * switch new orders to lira. The joint finish sets it to true.
+ * D-161: true since members A and B finished and tested the lira, the real carriers included (J5). While false, production refuses to
+ * switch new orders to lira.
  */
-export const LIRA_RELEASE_READY = false;
+export const LIRA_RELEASE_READY = true;
 
 /**
  * Staging must be able to make lira orders before the release, and it runs with NODE_ENV=production like production
