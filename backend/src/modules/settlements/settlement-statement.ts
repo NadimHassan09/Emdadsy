@@ -15,7 +15,8 @@ import { roundMoney, sumMoney } from '../../common/money/money';
 import type { OrderCurrency } from '../../common/money/order-currency';
 import { isLateCodLine } from './late-cod';
 import type { LineDetails } from './settlement-line-details';
-import { isLinePaid, lineCurrency, type PaidDates } from './settlement-parts';
+import { feesInDollarsView } from './settlement-lira';
+import { isLinePaid, partOfLine, type PaidDates } from './settlement-parts';
 import { presentNet, whoOwes } from './settlement-rules';
 
 type D = Prisma.Decimal;
@@ -42,6 +43,8 @@ export type StatementLineInput = {
   correctsLineId: string | null;
   /** The exact dollar price behind a lira fee; null when the fee was typed in lira. */
   shippingFeeUsd?: D | null;
+  fulfillmentFeeUsd?: D | null;
+  subscriptionFeeUsd?: D | null;
   shippingFeeEdited?: boolean;
   sourceChangedAt?: Date | null;
   removedAt: Date | null;
@@ -96,8 +99,9 @@ export function lineFlags(l: StatementLineInput, dollarsAt: D | null = null): Li
   return flags;
 }
 
-export function statementLine(l: StatementLineInput, audience: Audience, details?: LineDetails | null, dollarsAt: D | null = null) {
-  const m = (d: D) => totalText(d, l.currency ?? 'USD');
+/** `currency`: of the statement it stands in (D-188: a free dollar line can stand with the lira). */
+export function statementLine(l: StatementLineInput, audience: Audience, details?: LineDetails | null, dollarsAt: D | null = null, currency: string = l.currency ?? 'USD') {
+  const m = (d: D) => totalText(d, currency);
   const base = {
     id: l.id,
     lineType: l.lineType,
@@ -166,7 +170,7 @@ export function buildStatement(
     return {
       key,
       columns: audience === 'admin' && (key === 'oms' || key === 'outbound') ? [...TABLE_COLUMNS[key], 'carrierCost', 'margin'] : TABLE_COLUMNS[key],
-      rows: rows.map((l) => statementLine(l, audience, details?.get(l.sourceId ?? l.codRecordId ?? ''), dollarsAt)),
+      rows: rows.map((l) => statementLine(l, audience, details?.get(l.sourceId ?? l.codRecordId ?? ''), dollarsAt, currency)),
       net: m(presentNet(sum((l) => l.net, rows), audience)),
     };
   });
@@ -228,14 +232,24 @@ export function partPayment(s: PaperSettlement, currency: OrderCurrency): { paid
   return { paid, paymentReference: own ?? (currency === 'USD' && s.status === 'settled' ? s.paymentReference : null) };
 }
 
+/** D-188: the dollars of each lira line, for a person who may read them. A line typed in lira is counted at the rate. */
+export const dollarsOfLine = (l: StatementLineInput, newSypPerUsd: D) =>
+  feesInDollarsView(
+    [{ ...l, shippingFeeUsd: l.shippingFeeUsd ?? null, fulfillmentFeeUsd: l.fulfillmentFeeUsd ?? null, subscriptionFeeUsd: l.subscriptionFeeUsd ?? null }],
+    newSypPerUsd,
+  );
+
 /** D-180: one settlement on paper: a statement per currency, lira first, each with its own payment. Nothing adds the two. */
 export function statementParts(s: PaperSettlement, lines: StatementLineInput[], audience: Audience, details?: Map<string, LineDetails>, dollarsAt: D | null = null) {
-  const of = (l: StatementLineInput) => lineCurrency({ currency: l.currency ?? 'USD' });
+  const of = partOfLine(lines);
   const found = (['SYP_NEW', 'USD'] as const).filter((currency) => lines.some((l) => !l.removedAt && of(l) === currency));
   return (found.length ? found : [emptyCurrency(s)]).map((currency) => ({
     currency,
     ...partPayment(s, currency),
     statement: buildStatement(lines.filter((l) => of(l) === currency), audience, details, currency, dollarsAt),
+    ...(audience === 'admin' && dollarsAt && currency === 'SYP_NEW'
+      ? { feesUsd: new Map(lines.filter((l) => !l.removedAt && of(l) === currency).map((l) => [l.id, dollarsOfLine(l, dollarsAt)])) }
+      : {}),
   }));
 }
 

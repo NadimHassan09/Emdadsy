@@ -10,6 +10,7 @@ import { Column, DataTable } from '../../components/DataTable';
 import { moneyText } from '../../../../shared/lib/money-text';
 import { figureLines, partStateText, SETTLEMENT_STATUS_LABEL } from '../../lib/settlements';
 import { ClientFilterSelect } from '../../components/ClientFilterSelect';
+import { InDollars } from '../../components/finance/SettlementStatementView';
 
 type OpenRow = FinanceDashboard['open'][number];
 
@@ -50,6 +51,7 @@ export function FinanceDashboardPage() {
             <span key={p.currency} className="block whitespace-nowrap">
               <bdi>{moneyText(p[amount], p.currency, isArabic ? 'ar' : 'en')}</bdi>
               {state ? ` · ${state}` : ''}
+              {amount === 'chargesTotal' ? <InDollars amount={p.chargesUsd} /> : null}
             </span>
           );
         });

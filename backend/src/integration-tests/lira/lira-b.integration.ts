@@ -14,6 +14,7 @@ import { liraShopOrdersCases } from './lira-b11.cases';
 import { liraStaffDollarsCases } from './lira-b12.cases';
 import { liraCarrierCostCases } from './lira-b13.cases';
 import { liraDashboardCases } from './lira-b14.cases';
+import { liraFreeDollarsCases } from './lira-d188.cases';
 import { runLiraSuite } from './lira-harness';
 
-void runLiraSuite('lira-b', [...liraPartsCases, ...liraFeesCases, ...liraIssueCases, ...liraSpecialRateCases, ...liraPayEachCases, ...liraTypedAmountsCases, ...liraOrderEditCases, ...liraInboundAndSubscriptionCases, ...liraTotalsCases, ...liraShopCases, ...liraShopOrdersCases, ...liraStaffDollarsCases, ...liraCarrierCostCases, ...liraDashboardCases], closeLiraApp);
+void runLiraSuite('lira-b', [...liraPartsCases, ...liraFeesCases, ...liraIssueCases, ...liraSpecialRateCases, ...liraPayEachCases, ...liraTypedAmountsCases, ...liraOrderEditCases, ...liraInboundAndSubscriptionCases, ...liraTotalsCases, ...liraShopCases, ...liraShopOrdersCases, ...liraStaffDollarsCases, ...liraCarrierCostCases, ...liraDashboardCases, ...liraFreeDollarsCases], closeLiraApp);

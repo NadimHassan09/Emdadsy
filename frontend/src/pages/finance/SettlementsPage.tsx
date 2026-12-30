@@ -233,6 +233,7 @@ export function SettlementsPage() {
     all.parts.map((p) => (
       <b key={p.currency} className={`block${key === 'net' && owes(p.net).tone ? ` ed-${owes(p.net).tone}` : ''}`}>
         <bdi>{moneyText(p[key], p.currency, isArabic ? 'ar' : 'en')}</bdi>
+        {key === 'chargesTotal' && p.chargesUsd !== undefined ? <small className="ed-strip-sub block">{moneyText(p.chargesUsd, 'USD', 'en')}</small> : null}
         {key === 'net' ? <small className="ed-strip-sub block">{owes(p.net).text}</small> : null}
       </b>
     ));

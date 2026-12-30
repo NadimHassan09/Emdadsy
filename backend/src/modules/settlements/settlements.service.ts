@@ -10,7 +10,7 @@ import { chosenPdfLayout, savedPdfLayout, type SettlementPdfLayout } from './set
 import { costInUsd, lineProfitUsd } from '../../common/finance/carrier-cost';
 import { FINANCE_AUDIT_ACTIONS, FinanceAuditAction, recordFinanceAudit } from '../../common/finance/finance-audit';
 import { assertSettlementsEnabled } from '../../common/finance/go-live-switch';
-import { roundMoney, toDecimal } from '../../common/money/money';
+import { roundMoney, sumMoney, toDecimal } from '../../common/money/money';
 import { activeNewSypPerUsd, canSeeDollars } from '../../common/money/money-settings';
 import { assertWholeLiraAmount } from '../../common/money/request-currency';
 import type { OrderCurrency } from '../../common/money/order-currency';
@@ -60,18 +60,23 @@ import {
   isLinePaid,
   joinedReference,
   lineCurrency,
+  MONEY_OF_LINE,
+  partOfLine,
   payment,
   settlementParts,
   settlementPartViews,
+  withCurrency,
   type LineCount,
   type PaidDates,
 } from './settlement-parts';
 import { buildStatement, statementParts, settlementProfit } from './settlement-statement';
 import { loadLineDetails } from './settlement-line-details';
+import { settlementLineSums } from './settlement-line-sums';
 import { isLateCodLine, lateCodReason } from './late-cod';
 import { recomputeSettlementTotals, syncOrderEditCorrections } from './order-edit-money';
 import {
   askBeforeBigChange,
+  chargesInDollars,
   feesInDollarsView,
   lineMoneyFor,
   NO_RATE_TEXT,
@@ -146,7 +151,6 @@ export class SettlementsService {
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           skip: (page - 1) * limit,
           take: limit,
-          include: { company: { select: { id: true, name: true } } },
         }),
         tx.settlement.count({ where }),
       ]);
@@ -159,19 +163,16 @@ export class SettlementsService {
         },
         _count: { _all: true },
       });
-      const counted = await tx.settlementLine.groupBy({
-        by: ['settlementId', 'currency'],
-        where: { settlementId: { in: rows.map((s) => s.id) }, removedAt: null },
-        _count: { _all: true },
-      });
-      const lineCounts = new Map<string, LineCount>(rows.map((s) => [s.id, { USD: 0, SYP_NEW: 0 }]));
-      for (const c of counted) lineCounts.get(c.settlementId)![lineCurrency(c)] += c._count._all;
+      // D-188: the whole filtered list, not only this page: its total of Emdad's charges is in dollars too.
+      const withLira = canSeeDollars(user) ? await tx.settlement.findMany({ where: { AND: [where, { chargesTotalSyp: { not: 0 } }] }, select: { id: true } }) : [];
+      const sums = await settlementLineSums(tx, [...new Set([...rows, ...withLira].map((s) => s.id))]);
+      const chargesUsd = canSeeDollars(user) ? sumMoney(withLira.map(({ id }) => sums.get(id)!.chargesUsd)).toFixed(2) : undefined;
       return {
         items: rows.map((s) => {
-          const count = lineCounts.get(s.id)!;
-          return { ...adminSettlementView(s, count), company: s.company, lineCount: count.USD + count.SYP_NEW };
+          const { count, company } = sums.get(s.id)!;
+          return { ...adminSettlementView(s, count), company: { id: s.companyId, name: company }, lineCount: count.USD + count.SYP_NEW };
         }),
-        totals: listTotals(sum._count._all, sum._sum),
+        totals: listTotals(sum._count._all, sum._sum, chargesUsd),
         total,
         page,
         limit,
@@ -206,15 +207,17 @@ export class SettlementsService {
     const dollarsAt = canSeeDollars(user) ? s.newSypPerUsd : null;
     const liraLines = s.lines.filter((l) => !l.removedAt && lineCurrency(l) === 'SYP_NEW');
     // Milestone 11 (FIN-0125..FIN-0127): the statement views, reconciling to the same net. D-171: one per currency.
+    const partOf = partOfLine(s.lines);
     const statementOf = (currency: OrderCurrency) =>
-      buildStatement(s.lines.filter((l) => lineCurrency(l) === currency), 'admin', details, currency, dollarsAt);
+      buildStatement(s.lines.filter((l) => partOf(l) === currency), 'admin', details, currency, dollarsAt);
+    const feesUsd = dollarsAt && liraLines.length ? feesInDollarsView(liraLines, dollarsAt) : null;
     return {
       ...view,
       rate: lineCount.SYP_NEW > 0 ? rateView(s, rateNow) : null,
       rateChoice: hasRate && s.status === 'draft' ? rateChoice(s, rateNow) : null,
       parts: view.parts.map((p) => ({
         ...p,
-        ...(dollarsAt && p.currency === 'SYP_NEW' ? { feesUsd: feesInDollarsView(liraLines, dollarsAt) } : {}),
+        ...(feesUsd && p.currency === 'SYP_NEW' ? { feesUsd, chargesUsd: chargesInDollars(feesUsd) } : {}),
         statement: statementOf(p.currency),
       })),
       company: s.company,
@@ -357,9 +360,14 @@ export class SettlementsService {
         where: { status: { in: ['draft', 'issued'] }, ...(companyId ? { companyId } : {}) },
         orderBy: [{ status: 'asc' }, { createdAt: 'desc' }],
         take: 100,
-        include: { company: { select: { id: true, name: true } } },
       });
-      return buildDashboard(cod, open, rows);
+      const sums = await settlementLineSums(tx, rows.map((s) => s.id));
+      return buildDashboard(
+        cod,
+        open,
+        rows.map((s) => ({ ...s, company: { id: s.companyId, name: sums.get(s.id)!.company } })),
+        canSeeDollars(user) ? (id) => sums.get(id)!.chargesUsd.toFixed(2) : undefined,
+      );
     });
   }
 
@@ -505,12 +513,7 @@ export class SettlementsService {
         data: { removedAt: new Date(), removedBy: user.id, removeReason: why },
       });
       await this.event(tx, s, user, SETTLEMENT_ACTIONS.LINE_REMOVED, why, { lineId: line.id, description: line.description }, line.id);
-      const totals = await recomputeSettlementTotals(tx, s.id);
-      // D-175: the rest of this settlement is paid already, and this was the last open line.
-      if (!s.sypPaidAt && !s.usdPaidAt) return;
-      const left = await currenciesOn(tx, s.id);
-      if ([...left].every((currency) => isLinePaid({ currency }, s))) await this.close(tx, s, user, left, totals, new Date());
-    }, { skipTotals: true });
+    });
   }
 
   /** FIN-0096: a custom line (+ = Emdad owes the client, - = the client owes Emdad), always with a reason. */
@@ -901,7 +904,8 @@ export class SettlementsService {
             : `This settlement has no open ${name} lines to pay. / لا توجد في هذه التسوية سطور مفتوحة للدفع بهذه العملة.`,
         );
       }
-      const flagged = await this.reviewSources(tx, s, user, undefined, { currency });
+      // The last payment closes the whole settlement, so a free line of the other currency is looked at too (D-188).
+      const flagged = await this.reviewSources(tx, s, user, undefined, open.length === 1 ? {} : { currency });
       if (flagged > 0) {
         throw new SourcesChangedException(
           `${flagged} line(s) need review before settling (their source changed). Press "Check sources", then "Remove" or "Apply source change" on the marked line. / ${flagged} سطر يحتاج إلى مراجعة قبل الدفع (تغيّر المصدر). اضغط "فحص المصادر"، ثم "إزالة" أو "تطبيق تغيير المصدر" على السطر المعلّم.`,
@@ -914,38 +918,54 @@ export class SettlementsService {
         ? { sypPaymentReference: reference, sypPaidAt: now, sypPaidBy: user.id }
         : { usdPaymentReference: reference, usdPaidAt: now, usdPaidBy: user.id };
       await tx.settlement.update({ where: { id: s.id }, data: paidNow });
-      const codLines = await tx.settlementLine.findMany({
-        where: { settlementId: s.id, currency, removedAt: null, codRecordId: { not: null } },
-        select: { codRecordId: true },
-      });
-      for (const { codRecordId } of codLines) {
-        const rec = await tx.codRecord.update({
-          where: { id: codRecordId! },
-          data: { status: CodRecordStatus.settled, settlementId: s.id, settledAt: now, settledBy: user.id },
-        });
-        await tx.omsOrder.update({ where: { id: rec.omsOrderId }, data: { codStatus: legacyOrderCodStatus(CodRecordStatus.settled) } });
-        await tx.omsOrderEvent.create({
-          data: {
-            omsOrderId: rec.omsOrderId,
-            companyId: rec.companyId,
-            eventType: 'cod.status_changed',
-            createdBy: user.id,
-            payload: { from: 'available', to: 'settled', codRecordId: rec.id, settlementId: s.id, settlementNumber: s.number },
-          },
-        });
-      }
+      const codSettled = await this.settleCods(tx, s, user, currency, now);
       const net = lira ? totals.netSyp.toFixed(0) : totals.net.toFixed(2);
       await notifyClient(tx, s, 'settled', [{ currency, net: lira ? totals.netSyp : totals.net }], reference, all.size > 1);
       if (all.size > 1) {
-        const paid = { currency, paymentReference: reference, net, codSettled: codLines.length };
+        const paid = { currency, paymentReference: reference, net, codSettled };
         await this.event(tx, s, user, SETTLEMENT_ACTIONS.CURRENCY_PAID, null, paid);
         await this.audit(tx, user, FINANCE_AUDIT_ACTIONS.SETTLEMENT_CURRENCY_PAID, s, null, null, paid);
       }
-      if (open.length === 1) await this.close(tx, { ...s, ...paidNow }, user, all, totals, now, all.size > 1 ? {} : { codSettled: codLines.length });
+      if (open.length === 1) await this.close(tx, { ...s, ...paidNow }, user, all, totals, now, all.size > 1 ? {} : { codSettled });
     }, { skipTotals: true });
   }
 
-  /** D-175: every currency on the settlement is paid, so it becomes Settled. */
+  /** FIN-0105: every COD of a currency that was paid becomes `settled`, with the settlement link. Returns how many. */
+  private async settleCods(tx: Tx, s: LockedSettlement, user: AuthPrincipal, currency: OrderCurrency, now: Date): Promise<number> {
+    const lines = await tx.settlementLine.findMany({
+      where: { settlementId: s.id, currency, removedAt: null, codRecordId: { not: null } },
+      select: { codRecordId: true },
+    });
+    for (const { codRecordId } of lines) {
+      const rec = await tx.codRecord.update({
+        where: { id: codRecordId! },
+        data: { status: CodRecordStatus.settled, settlementId: s.id, settledAt: now, settledBy: user.id },
+      });
+      await tx.omsOrder.update({ where: { id: rec.omsOrderId }, data: { codStatus: legacyOrderCodStatus(CodRecordStatus.settled) } });
+      await tx.omsOrderEvent.create({
+        data: {
+          omsOrderId: rec.omsOrderId,
+          companyId: rec.companyId,
+          eventType: 'cod.status_changed',
+          createdBy: user.id,
+          payload: { from: 'available', to: 'settled', codRecordId: rec.id, settlementId: s.id, settlementNumber: s.number },
+        },
+      });
+    }
+    return lines.length;
+  }
+
+  /** D-175, D-188: a line was removed or became free, and everything that is left is paid already. */
+  private async closeWhenPaid(tx: Tx, s: LockedSettlement, user: AuthPrincipal, totals: Pick<Settlement, 'net' | 'netSyp'>): Promise<void> {
+    if (s.status !== 'issued' || (!s.sypPaidAt && !s.usdPaidAt)) return;
+    const left = await currenciesOn(tx, s.id);
+    if ([...left].every((currency) => isLinePaid({ currency }, s))) await this.close(tx, s, user, left, totals, new Date());
+  }
+
+  /**
+   * D-175: every currency on the settlement is paid, so it becomes Settled. D-188: free dollar lines, which nobody pays,
+   * are closed with it under the same reference: the database settles nothing while a currency on it is open.
+   */
   private async close(
     tx: Tx,
     s: LockedSettlement,
@@ -960,10 +980,19 @@ export class SettlementsService {
       { currency: 'USD' as const, payment: payment(s.usdPaymentReference, s.usdPaidAt) },
     ];
     const paymentReference = joinedReference(payments.filter((p) => currencies.has(p.currency)));
+    const freeDollars =
+      !currencies.has('USD') && !s.usdPaidAt && (await tx.settlementLine.count({ where: { settlementId: s.id, removedAt: null, currency: 'USD' } })) > 0;
     await tx.settlement.update({
       where: { id: s.id },
-      data: { status: 'settled', settledAt: now, settledBy: user.id, paymentReference },
+      data: {
+        status: 'settled',
+        settledAt: now,
+        settledBy: user.id,
+        paymentReference,
+        ...(freeDollars ? { usdPaymentReference: paymentReference, usdPaidAt: now, usdPaidBy: user.id } : {}),
+      },
     });
+    if (freeDollars) await this.settleCods(tx, s, user, 'USD', now);
     const details = {
       paymentReference,
       net: totals.net.toFixed(2),
@@ -1030,7 +1059,7 @@ export class SettlementsService {
           );
         }
         await fn(tx, s);
-        if (!opts.skipTotals) await recomputeSettlementTotals(tx, s.id);
+        if (!opts.skipTotals) await this.closeWhenPaid(tx, s, user, await recomputeSettlementTotals(tx, s.id));
         return this.detail(tx, user, s.id);
       });
     } catch (err) {
@@ -1390,9 +1419,10 @@ function assertPartOpen(line: { currency: string }, s: PaidDates): void {
   );
 }
 
+/** The parts of a settlement, each paid on its own. D-188: free dollar lines beside lira are no part. */
 async function currenciesOn(tx: Tx, settlementId: string): Promise<Set<OrderCurrency>> {
-  const rows = await tx.settlementLine.groupBy({ by: ['currency'], where: { settlementId, removedAt: null } });
-  return new Set(rows.map(lineCurrency));
+  const lines = await tx.settlementLine.findMany({ where: { settlementId, removedAt: null }, select: MONEY_OF_LINE });
+  return new Set(lines.map(partOfLine(lines)));
 }
 
 /** D-174: the history names the person who chose a special rate. */
@@ -1466,12 +1496,6 @@ function lineMoney(l: Pick<SettlementLine, 'codAmount' | 'fulfillmentFee' | 'shi
     subscriptionFee: l.subscriptionFee.toFixed(2),
     net: l.net.toFixed(2),
   };
-}
-
-/** D-179: a settlement has a currency when a line that is not removed has it. An empty draft reads as dollars. */
-function withCurrency(currency: 'SYP' | 'USD'): Prisma.SettlementWhereInput {
-  if (currency === 'SYP') return { lines: { some: { removedAt: null, currency: 'SYP_NEW' } } };
-  return { OR: [{ lines: { some: { removedAt: null, currency: 'USD' } } }, { lines: { none: { removedAt: null } } }] };
 }
 
 type MoneyFields = 'net' | 'codTotal' | 'chargesTotal' | 'adjustmentsTotal';
