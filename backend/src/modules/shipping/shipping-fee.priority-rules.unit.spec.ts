@@ -249,7 +249,7 @@ describe('Shipping Fee Rates — Business Decisions & Priority Rules', () => {
   });
 
   describe('3. Client Confidentiality', () => {
-    it('publicOmsOrder serializes carrier as null', () => {
+    it('publicOmsOrder has no carrier field', () => {
       const order = {
         orderNumber: 'ORD-1001',
         status: 'approved',
@@ -259,11 +259,11 @@ describe('Shipping Fee Rates — Business Decisions & Priority Rules', () => {
         lines: [],
       };
       const serialized = publicOmsOrder(order as any);
-      expect(serialized.carrier).toBeNull();
+      expect(serialized).not.toHaveProperty('carrier');
       expect((serialized as any).shippingProviderCode).toBeUndefined();
     });
 
-    it('publicOutboundOrder serializes carrier as null', () => {
+    it('publicOutboundOrder has no carrier field', () => {
       const order = {
         orderNumber: 'OUT-2002',
         status: 'shipped',
@@ -271,7 +271,7 @@ describe('Shipping Fee Rates — Business Decisions & Priority Rules', () => {
         lines: [],
       };
       const serialized = publicOutboundOrder(order as any);
-      expect(serialized.carrier).toBeNull();
+      expect(serialized).not.toHaveProperty('carrier');
     });
 
     it('Export column definitions omit carrier from client exports', () => {

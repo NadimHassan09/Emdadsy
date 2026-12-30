@@ -15,9 +15,12 @@ export function shownCode(stored: string | null | undefined): string {
   return known ? outsideCode(known) : (stored ?? '').trim().toUpperCase();
 }
 
+/** How a report and the assistant name the lira of before the change. */
+export const OLD_LIRA = 'SYP (before the change)';
+
 /** The same for a report that adds rows up: an old row says so, and its amounts never join the new lira (D-184). */
 export const reportCode = (stored: string | null | undefined): string =>
-  (stored ?? '').trim().toUpperCase() === 'SYP' ? 'SYP (before the change)' : shownCode(stored);
+  (stored ?? '').trim().toUpperCase() === 'SYP' ? OLD_LIRA : shownCode(stored);
 
 /** One total per currency, never a sum over two. */
 export function totalsByCurrency(rows: ReadonlyArray<{ currency: string; amount: Prisma.Decimal }>): Array<{ currency: string; amount: string }> {

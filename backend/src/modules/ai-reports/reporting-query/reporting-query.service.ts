@@ -4,6 +4,7 @@ import { Prisma } from '@prisma/client';
 import { CompanyAccessService } from '../../../common/company-access/company-access.service';
 import { readCompanyIdFilter } from '../../../common/auth/company-read-scope';
 import { AuthPrincipal } from '../../../common/auth/current-user.types';
+import { OLD_LIRA } from '../../../common/money/currency-totals';
 import { canSeeDollars, currentOrderCurrency } from '../../../common/money/money-settings';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import { withTenantRls } from '../../../common/prisma/tenant-rls';
@@ -24,7 +25,7 @@ import {
   selectWithExtras,
 } from './live-data';
 import { shownCurrency, shownText } from './reporting-currency';
-import { DOLLAR_ORDERS_NOTE, entityDefForRole, namedFields, refuseFields, withCurrencySplit } from './reporting-money';
+import { COD_STATUS_NOTE, DOLLAR_ORDERS_NOTE, OLD_LIRA_NOTE, entityDefForRole, namedFields, refuseFields, withCurrencySplit, withLiveSplit } from './reporting-money';
 import {
   ReportingEntityDef,
   ReportingQuerySpec,
@@ -97,6 +98,11 @@ function extractValue(record: Record<string, unknown>, fieldKey: string, def: Re
   }
 
   if (cur == null) return null;
+  if (fDef.plusRows) {
+    const [rows, amount] = fDef.plusRows;
+    const added = (record[rows] ?? []) as Array<Record<string, Prisma.Decimal.Value>>;
+    return added.reduce((sum, r) => sum.plus(r[amount]), new Prisma.Decimal(cur as Prisma.Decimal.Value)).toNumber();
+  }
   if (cur instanceof Date) return cur.toISOString();
   if (typeof cur === 'object' && 'toNumber' in cur && typeof (cur as Prisma.Decimal).toNumber === 'function') {
     return (cur as Prisma.Decimal).toNumber();
@@ -172,6 +178,25 @@ function flatRow(rec: Record<string, unknown>, keys: string[], def: ReportingEnt
   dollars.leftOut = true;
   return out;
 }
+
+/** Compares two rows by the fields of an order; empty values come last. */
+const byOrder = (order: Array<{ field: string; dir?: 'asc' | 'desc' }>) => (a: FlatRow, b: FlatRow): number => {
+  for (const { field, dir } of order) {
+    const [av, bv] = [a[field], b[field]];
+    if (av === bv) continue;
+    if (av == null) return 1;
+    if (bv == null) return -1;
+    const cmp = typeof av === 'number' && typeof bv === 'number' ? av - bv : String(av).localeCompare(String(bv));
+    if (cmp !== 0) return dir === 'asc' ? cmp : -cmp;
+  }
+  return 0;
+};
+
+/** The notes that belong to a live answer, in one text. */
+const noteOf = (rows: FlatRow[], notes: Array<string | false>): { note?: string } => {
+  const said = [...notes, rows.some((r) => Object.values(r).includes(OLD_LIRA)) && OLD_LIRA_NOTE].filter(Boolean);
+  return said.length ? { note: said.join(' ') } : {};
+};
 
 const resultUses = (spec: ReportingQuerySpec, columns: ReportingColumn[], fields: string[]): boolean =>
   fields.some((f) => namedFields(spec).includes(f) || columns.some((c) => c.key === f));
@@ -377,21 +402,7 @@ export class ReportingQueryService {
 
     // 6. Apply ordering
     if (spec.orderBy && spec.orderBy.length > 0) {
-      resultRows.sort((a, b) => {
-        for (const ord of spec.orderBy!) {
-          const av = a[ord.field];
-          const bv = b[ord.field];
-          if (av === bv) continue;
-          if (av == null) return 1;
-          if (bv == null) return -1;
-          const cmp =
-            typeof av === 'number' && typeof bv === 'number'
-              ? av - bv
-              : String(av).localeCompare(String(bv));
-          if (cmp !== 0) return ord.dir === 'asc' ? cmp : -cmp;
-        }
-        return 0;
-      });
+      resultRows.sort(byOrder(spec.orderBy));
     }
 
     const rowTruncated = resultRows.length > spec.limit;
@@ -500,7 +511,10 @@ export class ReportingQueryService {
     }
     const validated = validateReportingQuerySpec(forValidation);
     const entityDef = await this.entityFor(user, validated.spec, validated.entityDef);
-    const spec = withCurrencySplit(validated.spec, entityDef);
+    const asked = withCurrencySplit(validated.spec, entityDef);
+    const spec = withLiveSplit(asked, entityDef);
+    // Rows that were added by the split must not push others out.
+    const groupLimit = spec === asked ? limit : LIVE_MAX_ROWS;
     const dollars = hiddenDollars(user, entityDef);
     // A filter or an order over hidden dollars would give them away, so it sees the dollar orders only.
     const probes = [...reqFilters, ...(groupedReq ? [] : reqOrder)].some((x) => dollars.fields.includes(x.field));
@@ -539,7 +553,7 @@ export class ReportingQueryService {
           const cmp = typeof av === 'number' && typeof bv === 'number' ? av - bv : String(av ?? '').localeCompare(String(bv ?? ''));
           return order.dir === 'asc' ? cmp : -cmp;
         });
-        const rows = g.rows.slice(0, limit);
+        const rows = g.rows.slice(0, groupLimit);
         return {
           entity,
           entityLabel: entityDef.label,
@@ -550,7 +564,10 @@ export class ReportingQueryService {
           groups: g.rows.length,
           columns: g.columns.map((c) => ({ key: c.key, label: c.label })),
           rows,
-          ...(probes || (dollars.leftOut && namedFields(spec).some((f) => dollars.fields.includes(f))) ? { note: DOLLAR_ORDERS_NOTE } : {}),
+          ...noteOf(rows, [
+            (probes || (dollars.leftOut && namedFields(spec).some((f) => dollars.fields.includes(f)))) && DOLLAR_ORDERS_NOTE,
+            spec !== asked && COD_STATUS_NOTE,
+          ]),
         };
       }
 
@@ -566,10 +583,19 @@ export class ReportingQueryService {
           ? [orderToPrisma(fields[entityDef.defaultDateField], 'desc')]
           : [];
 
-      const [total, records] = await Promise.all([
+      // The database can only order by the column itself. An amount with added rows is ordered here, before the cut.
+      const orderHere = reqOrder.some((o) => entityDef.fields[o.field]?.plusRows);
+      const orderExtras = orderHere ? reqOrder.map((o) => extras[o.field]).filter(Boolean) : [];
+      const [total, found] = await Promise.all([
         delegate.count({ where }),
-        delegate.findMany({ where, select: selectWithExtras(entityDef.prismaSelect, usedExtras), orderBy, take: limit }),
+        delegate.findMany({ where, select: selectWithExtras(entityDef.prismaSelect, [...usedExtras, ...orderExtras]), orderBy, take: orderHere ? LIVE_MAX_SCAN_ROWS : limit }),
       ]);
+      const orderKeys = (rec: Record<string, unknown>): FlatRow =>
+        Object.fromEntries(reqOrder.map(({ field }) => [field, extras[field] ? readPath(rec, extras[field].path) : (extractValue(rec, field, entityDef) as FlatRow[string])]));
+      const compare = byOrder(reqOrder);
+      const records = orderHere
+        ? found.map((rec) => ({ rec, keys: orderKeys(rec) })).sort((a, b) => compare(a.keys, b.keys)).slice(0, limit).map((r) => r.rec)
+        : found;
       const rows = records.map((rec) => {
         const flat = flatRow(rec, selected.filter((k) => !extras[k]), entityDef, dollars);
         const out: FlatRow = {};
@@ -589,7 +615,7 @@ export class ReportingQueryService {
         grouped: false,
         columns: selected.map((k) => ({ key: k, label: fields[k].label })),
         rows,
-        ...(probes || (dollars.leftOut && selected.some((k) => dollars.fields.includes(k))) ? { note: DOLLAR_ORDERS_NOTE } : {}),
+        ...noteOf(rows, [(probes || (dollars.leftOut && selected.some((k) => dollars.fields.includes(k)))) && DOLLAR_ORDERS_NOTE]),
       };
     });
   }

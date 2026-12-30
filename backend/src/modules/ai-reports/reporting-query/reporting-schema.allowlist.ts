@@ -18,6 +18,8 @@ export interface ReportingFieldDef {
   currency?: CurrencyKind;
   /** The same value on every row; there is no column behind it. */
   constant?: string;
+  /** D-187: the amounts of these rows (relation, field) are added to the column, as the corrections of a COD are. */
+  plusRows?: [string, string];
 }
 
 export interface ReportingEntityDef {
@@ -42,6 +44,8 @@ export interface ReportingEntityDef {
   superAdminFields?: string[];
   /** Prices in dollars that belong to no order: hidden from the others while new orders are in SYP (D-182). */
   priceListFields?: string[];
+  /** D-187: the assistant never adds the amounts of two values of this field, unless the question names it. */
+  liveSplitField?: string;
   /** Rows that never count, whatever is asked. */
   baseWhere?: Record<string, unknown>;
   /** Optional default date field for dateRange filtering. */
@@ -440,16 +444,18 @@ export const REPORTING_ENTITIES: Record<string, ReportingEntityDef> = {
   cod_records: {
     entity: 'cod_records',
     label: 'COD Records',
-    description: 'Cash-on-Delivery collection lifecycle, the original amount in the currency of the order (USD or SYP, never added together), and settlement status. accountAmount is in USD and empty for COD in SYP.',
+    description: 'Cash-on-Delivery collection lifecycle, the amount in the currency of the order (USD or SYP, never added together), and settlement status. codAmount is the amount with its corrections, as on the COD page: use it for every COD figure. originalAmount is the amount before the corrections. accountAmount is in USD and empty for COD in SYP.',
     prismaModel: 'codRecord',
     companyScope: 'direct',
     currencyField: 'currency',
-    perCurrencyFields: ['originalAmount'],
+    perCurrencyFields: ['codAmount', 'originalAmount'],
+    liveSplitField: 'status',
     defaultDateField: 'createdAt',
     prismaSelect: {
       id: true,
       companyId: true,
       originalAmount: true,
+      adjustments: { select: { amount: true } },
       accountAmount: true,
       currency: true,
       status: true,
@@ -468,6 +474,7 @@ export const REPORTING_ENTITIES: Record<string, ReportingEntityDef> = {
       carrier: { key: 'carrier', label: 'Carrier', type: 'string', relationPath: ['omsOrder', 'carrier'], filterable: true, groupable: true },
       status: { key: 'status', label: 'COD Status', type: 'string', filterable: true, groupable: true },
       currency: { key: 'currency', label: 'Currency', type: 'string', filterable: true, groupable: true, currency: 'order' },
+      codAmount: { key: 'codAmount', label: 'COD Amount', type: 'number', relationPath: ['originalAmount'], plusRows: ['adjustments', 'amount'], aggregatable: true },
       originalAmount: { key: 'originalAmount', label: 'Original Amount', type: 'number', aggregatable: true },
       accountAmount: { key: 'accountAmount', label: 'Account Amount (USD)', type: 'number', aggregatable: true },
       createdAt: { key: 'createdAt', label: 'Created At', type: 'date', filterable: true, groupable: true },

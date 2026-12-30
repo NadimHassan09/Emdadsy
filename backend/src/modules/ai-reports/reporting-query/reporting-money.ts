@@ -1,6 +1,7 @@
 import { ForbiddenException } from '@nestjs/common';
 
 import { hidesMoney, isMoneyKey } from '../../../common/auth/fixed-roles';
+import { OLD_LIRA } from '../../../common/money/currency-totals';
 import { canSeeDollars } from '../../../common/money/money-settings';
 import { shownText } from './reporting-currency';
 import { REPORTING_ENTITIES } from './reporting-schema.allowlist';
@@ -25,6 +26,11 @@ export const DOLLARS_REPORT_MESSAGE =
   'Only a super admin sees dollar prices, carrier cost and profit of SYP orders. / أسعار الدولار وتكلفة الناقل والربح لطلبات الليرة السورية يراها مدير النظام فقط.';
 /** Said beside an answer whose dollar figures leave SYP orders out. */
 export const DOLLAR_ORDERS_NOTE = 'The dollar figures cover USD orders only: those of SYP orders are for a super admin.';
+
+/** Said beside COD totals that were split by status. */
+export const COD_STATUS_NOTE = 'COD status: pending = on the way, available = collected, not paid to the client yet, settled = paid to the client. Answer with the status that was asked for.';
+/** Said beside an answer that has old lira in it: the assistant once added it to the new lira. */
+export const OLD_LIRA_NOTE = `"${OLD_LIRA}" is the old lira, another currency than SYP: give it as its own amount, never add it to SYP.`;
 
 /** Every field a query names, wherever it does. */
 export const namedFields = (spec: ReportingQuerySpec): string[] => [
@@ -108,4 +114,15 @@ export function withCurrencySplit(spec: ReportingQuerySpec, entityDef: Reporting
   const groupBy = spec.groupBy ?? [];
   if (groupBy.includes(cur)) return spec;
   return { ...spec, groupBy: [...groupBy, cur] };
+}
+
+/**
+ * D-187: "how much COD is available?" was once answered with every COD, paid and cancelled ones too, because the assistant
+ * left the status out. A sum that names no status gets one row per status, so the answer can only pick, not mix.
+ */
+export function withLiveSplit(spec: ReportingQuerySpec, entityDef: ReportingEntityDef): ReportingQuerySpec {
+  const split = entityDef.liveSplitField;
+  if (!split || !(spec.aggregations ?? []).some((a) => a.fn !== 'count')) return spec;
+  if (spec.groupBy?.includes(split) || spec.filters?.some((f) => f.field === split)) return spec;
+  return { ...spec, groupBy: [split, ...(spec.groupBy ?? [])] };
 }

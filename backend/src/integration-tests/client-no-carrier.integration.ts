@@ -48,10 +48,8 @@ const AWB = `77${Date.now()}`;
 const COURIER_WORDS = 'اتصلت بالزبون وسكر الخط بوجهي';
 const CARRIER_NAMES = /babel|\bsila\b|fatih|\bjoud\b|\bsena\b|olivery|بابل|الفاتح|سينا/i;
 const CARRIER_TEXT = /\bcarrier\b|\bAWB\b|الناقل|شركة الشحن/i;
-/** A field that exists only because a carrier does. Null is allowed: old integrations still read the key. */
-const CARRIER_FIELD = /carrier|awb|babel|provider|^tracking_?number$|^shipping(ServiceId|HubId|Method)$/i;
-/** Neutral-on-screen tags that name no carrier; they are part of the response shape (D-127.5, D-154). */
-const isShapeTag = (key: string, v: string) => (key === 'source' && v === 'carrier') || (key === 'eventType' && v.startsWith('carrier.'));
+/** A field that exists only because a carrier does: not even empty (D-185). */
+const CARRIER_FIELD = /carrier|awb|babel|provider|^shipping(ServiceId|HubId|Method)$/i;
 
 const leaks: string[] = [];
 
@@ -61,13 +59,12 @@ function scan(surface: string, value: unknown, path = '', key = ''): void {
   if (typeof value === 'object' && !(value instanceof Date)) {
     if (typeof (value as { toFixed?: unknown }).toFixed === 'function') return; // Prisma.Decimal
     for (const [k, v] of Object.entries(value)) {
-      if (CARRIER_FIELD.test(k) && v !== null && v !== undefined) leaks.push(`${surface}: field ${path}.${k}`);
+      if ((CARRIER_FIELD.test(k) && v !== undefined) || (/^tracking_?number$/i.test(k) && v !== null && v !== undefined)) leaks.push(`${surface}: field ${path}.${k}`);
       scan(surface, v, `${path}.${k}`, k);
     }
     return;
   }
   const text = String(value);
-  if (isShapeTag(key, text)) return;
   if (text.includes(AWB) || text.includes(COURIER_WORDS) || CARRIER_NAMES.test(text) || CARRIER_TEXT.test(text)) {
     leaks.push(`${surface}: text ${path} = ${text.slice(0, 120)}`);
   }
@@ -302,8 +299,7 @@ async function main() {
   assert.equal(Number(detail.shippingFee), 4, "EMDAD's own fee stays");
   const own = returnsPage.items.find((r) => r.id === ownReturn.id)!;
   assert.deepEqual([own.reason, own.notes], ['The size is wrong', 'The size is wrong'], "the client's own words stay");
-  assert.ok('trackingNumber' in apiOrder && 'carrier' in apiOrder, 'integrations still find the keys');
-  assert.ok('trackingNumber' in apiOutbound && 'carrier' in apiOutbound);
+  assert.ok('trackingNumber' in apiOrder && 'trackingNumber' in apiOutbound, 'integrations still find the key');
   const cancelled = list.items.find((o) => o.id === cancelledId)!;
   assert.equal(cancelled.cancellationReason, 'Customer changed their mind');
 

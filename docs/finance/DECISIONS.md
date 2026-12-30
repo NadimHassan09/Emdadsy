@@ -2580,3 +2580,49 @@ The decisions of the order side (rate, switch, order entry, COD, carriers) come 
 - To know: the shop portal has no assistant; the assistant is for super admins today. The rules hold for the other roles already.
 - Not changed: the shop's dashboard, which has had a COD total per currency since D-181. No migration.
 - Tests: `lira-b14-reports`, `report-figures`, `lira-b14-dashboards`, `ai-assistant`, `assistant-manual`, `test:integration:lira-b` (B14).
+
+## D-185 No trace of a carrier in the data a client receives (owner 2026-12-30)
+- Status: approved by the owner. Completes the rule "for a client, EMDAD is the carrier" (D-127.5, D-154).
+- Problem: no page showed it, but the data behind the pages did: `source: "carrier"` on the latest movement, events named
+  `carrier.*` in the order's history (also in the API), and empty `carrier`, `awb` and `provider...` fields. The guard test allowed them.
+- Decision:
+  1. An event named after a carrier reaches a client as `shipment.update`, without a payload. The last filter of every client answer
+     does it, so the answer after a cancel or an edit is covered too. A change of carrier is not sent at all.
+  2. The latest movement says `source: "step"` or `"status"`. A movement step does not say who recorded it.
+  3. A field about a carrier is not sent, not even empty. The API's order has no `carrier` field any more; it was never in the API
+     guide and always null since 2026-12-27. `trackingNumber` stays, always null.
+- Not changed: what staff receive, and every page of the portal. No migration.
+- Tests: `client-no-carrier`, `no-carrier-fields` (portal), `test:integration:client-no-carrier` (no exceptions any more).
+
+## D-186 The movement card shows the current shipment's journey only (changes D-141, D-145; owner 2026-12-30)
+- Status: approved by the owner, after two reports from Emdad's staff.
+- Problem: after a change of carrier the card kept "The shipment was cancelled" of the old shipment, for staff and for the shop (36 steps
+  on 17 production orders). And a carrier that reported late put "on its way to the delivery city" above "arrived at the delivery city",
+  as if the parcel had gone back (18 orders, staff only).
+- Cause of the first: the replaced shipment is deleted and its steps lose their link. The card took every step without a shipment, as
+  staff steps of manual shipping have none either.
+- Decision:
+  1. A carrier step without a shipment does not belong to the current shipment. It is not on the card, for anyone, nor in the "latest
+     movement" of the lists. The current shipment's own cancellation is shown as before.
+  2. An order with no shipment left keeps such steps, its only history, except those from before the parcel left the warehouse.
+  3. A carrier step from before "out for delivery" that goes back behind a step already reached is not on the card.
+  4. Other steps against the order keep the "Out of order" badge for staff: a second "out for delivery", or a delivery after a return.
+  5. Nothing is deleted. All steps are under "Carrier events" on the order page, for staff.
+- Not changed: order statuses, the rules for adding a step, the follow-up count (they used the current shipment already). No migration.
+- Tests: `d186-current-shipment-movement`, `test:integration:finance` (D-186).
+
+## D-187 A COD total in reports and in the assistant counts the corrections (member B 2026-12-30)
+
+- Problem: the COD Summary and the assistant added up the original COD amounts. A corrected COD made them differ from the COD page
+  and the dashboards ($1,550 against $1,548).
+- Decision:
+  1. COD records have a new report field `codAmount`: the original amount and its corrections, one total per currency, as on the
+     COD page (D-103). The COD Summary, the assistant's list and its totals use it. "The largest COD" is found by that amount.
+  2. `originalAmount` stays, for the amount before the corrections. A saved report that asks for it still shows that amount.
+  3. The column of the COD Summary is now "Cod Amount" (it was "Original Amount").
+  4. A COD total of the assistant that names no status comes per status. Asked for the available COD "in total", it once added
+     paid, returned and cancelled COD too ($2,634.94 against $1,548), because the AI model left the status out. An answer with
+     old lira carries a note that it is another currency: in one Arabic answer the model had added it to the new lira.
+  5. The shipping calculator on the home dashboard shows the server's messages in the language of the page only.
+- No migration.
+- Tests: `test:integration:lira-b` (D-187), `shipping-fee-calculator`.

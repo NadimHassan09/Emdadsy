@@ -66,6 +66,13 @@ describe('OMS dashboard', () => {
     expect(container.textContent).not.toMatch(/3,?045|SYP_NEW/);
   });
 
+  it('the orders being worked on are "Processing", as in the order list', async () => {
+    h.oms.mockResolvedValue(both);
+    show(<OmsDashboardPage />);
+    expect(await screen.findByText('Processing')).toBeInTheDocument();
+    expect(screen.queryByText('Pending')).not.toBeInTheDocument();
+  });
+
   it('the chart over the day of the switch draws one currency at a time', async () => {
     h.oms.mockResolvedValue(both);
     show(<OmsDashboardPage />);

@@ -226,7 +226,7 @@ describe('M2-02a B — latest movement in the client list', () => {
       ),
     );
     expect(item.latestMovement).toEqual({
-      source: 'carrier',
+      source: 'step',
       text: 'محاولة تسليم غير ناجحة',
       textEn: 'Unsuccessful delivery attempt',
       reasonAr: 'رفض العميل الاستلام',
@@ -258,7 +258,7 @@ describe('M2-02a B — latest movement in the client list', () => {
       ),
     );
     expect(item.latestMovement).toEqual({
-      source: 'carrier',
+      source: 'step',
       text: 'خرجت للتسليم مع المندوب',
       textEn: 'Out for delivery with the courier',
       reasonAr: null,
@@ -421,8 +421,7 @@ describe('M2-02a B8 — tracking history uses the same scrubber (PR 2b)', () => 
     };
     const service = new ClientOmsOrdersService({} as never, omsOrders as never, {} as never);
     const res = (await service.getShippingMovement(client, 'o-1')) as Record<string, any>;
-    expect(res.providerName).toBeNull();
-    expect(res.awb).toBeNull();
+    for (const key of ['awb', 'providerName']) expect(res).not.toHaveProperty(key);
     // D-154: a step without an EMDAD label holds only carrier wording, so it is not sent at all.
     expect(res.statusLabel).toBeUndefined();
     expect(res.events).toEqual([]);

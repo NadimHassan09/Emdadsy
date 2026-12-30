@@ -615,9 +615,6 @@ export class ClientOmsOrdersService {
       // These say "الناقل" / "provider": the client gets one neutral sentence instead.
       message: rest.message ? CLIENT_NO_MOVEMENT_TEXT : undefined,
       error: rest.error ? CLIENT_MOVEMENT_ERROR_TEXT : undefined,
-      awb: null,
-      providerName: null,
-      providerCode: null,
     };
   }
 

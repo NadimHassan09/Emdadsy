@@ -430,7 +430,6 @@ function movementHtml(): string {
         labelAr: 'خرجت للتسليم مع المندوب',
         labelEn: 'Out for delivery with the courier',
         color: 'info',
-        source: 'carrier',
         originalDescription: 'RAW CARRIER TEXT',
         notes: 'RAW CARRIER NOTE',
         location: 'فرع بابل - حمص',
@@ -465,7 +464,7 @@ function trackingHtml(): string {
         trackingNumber: 'TRK-1',
         timeline: [
           { id: 'e1', eventType: 'order.failed_attempt', createdAt: '2026-12-04T10:00:00.000Z', payload: { comment: 'STAFF-ONLY-COMMENT' } },
-          { id: 'e2', eventType: 'carrier.tracking.in_transit', createdAt: '2026-12-03T10:00:00.000Z', payload: { text: 'RAW CARRIER TEXT', provider: 'Babel Express' } },
+          { id: 'e2', eventType: 'shipment.update', createdAt: '2026-12-03T10:00:00.000Z', payload: { text: 'RAW CARRIER TEXT', provider: 'Babel Express' } },
           {
             id: 'e3',
             eventType: 'order.movement_entry',

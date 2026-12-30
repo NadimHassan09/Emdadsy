@@ -45,7 +45,7 @@ describe('M2-02a C2 — contents text', () => {
 describe('M2-02a C3 — latest movement text and time', () => {
   it('carrier text is shown as sent (already cleaned by the server)', () => {
     expect(
-      latestMovementText({ source: 'carrier', text: 'وصلت الشحنة إلى مستودع في حلب', code: 'in_transit', at: '2026-11-04T09:30:00Z' }, true),
+      latestMovementText({ source: 'step', text: 'وصلت الشحنة إلى مستودع في حلب', code: 'in_transit', at: '2026-11-04T09:30:00Z' }, true),
     ).toBe('وصلت الشحنة إلى مستودع في حلب');
   });
 
@@ -56,13 +56,13 @@ describe('M2-02a C3 — latest movement text and time', () => {
     ['delivery_failed', 'Delivery failed', 'فشل التسليم'],
     ['returned_to_sender', 'Returned to sender', 'أعيد إلى المرسل'],
   ])('a carrier status code "%s" is translated', (code, en, ar) => {
-    const m = { source: 'carrier' as const, text: null, code, at: '2026-11-04T09:30:00Z' };
+    const m = { source: 'step' as const, text: null, code, at: '2026-11-04T09:30:00Z' };
     expect(latestMovementText(m, false)).toBe(en);
     expect(latestMovementText(m, true)).toBe(ar);
   });
 
   it('an unknown code is never shown raw', () => {
-    const m = { source: 'carrier' as const, text: null, code: 'weird_code', at: null };
+    const m = { source: 'step' as const, text: null, code: 'weird_code', at: null };
     expect(latestMovementText(m, false)).not.toContain('weird_code');
   });
 
@@ -137,7 +137,7 @@ describe('M2-02a C4 — easy to scan at a glance', () => {
   });
 
   it('the dot uses the same colour key as the Status badge', () => {
-    const c = (code: string | null) => latestMovementTone({ source: 'carrier', text: 'x', code, at: null });
+    const c = (code: string | null) => latestMovementTone({ source: 'step', text: 'x', code, at: null });
     expect(c('delivered')).toBe('delivered');
     expect(c('in_transit')).toBe('shipped');
     expect(c('out_for_delivery')).toBe('out for delivery');
