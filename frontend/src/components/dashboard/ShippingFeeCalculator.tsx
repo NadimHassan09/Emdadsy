@@ -11,7 +11,7 @@ import { QK } from '../../constants/query-keys';
 import { listCities, listDistricts, listNeighborhoods } from '../../data/syria-address';
 import { formatMoney } from '../../lib/money';
 import { compareFees, evenParts, volumeFromDimensions } from '../../lib/shipping-calculator';
-import { isArabicUi, tr } from '../../lib/ui-text';
+import { isArabicUi, serverText, tr } from '../../lib/ui-text';
 
 const EMPTY = {
   carrier: '',
@@ -34,7 +34,7 @@ type Submitted = { quote: QuoteShippingRatesInput; connected: boolean; courier: 
 
 function serverMessage(error: unknown): string {
   const message = (error as { response?: { data?: { message?: unknown } } })?.response?.data?.message;
-  if (typeof message === 'string') return message;
+  if (typeof message === 'string') return serverText(message);
   return error instanceof Error ? error.message : tr('Request failed.', 'فشل الطلب.');
 }
 
@@ -229,7 +229,7 @@ export function ShippingFeeCalculator({ companyId, canSeeOurFee }: { companyId: 
               <>
                 {quote.data.errors.map((e) => (
                   <Alert key={`${e.carrierId}-${e.message}`} tone="danger">
-                    {e.message}
+                    {serverText(e.message)}
                   </Alert>
                 ))}
                 {!quotes.length && !quote.data.errors.length ? (
@@ -259,7 +259,7 @@ export function ShippingFeeCalculator({ companyId, canSeeOurFee }: { companyId: 
                               <tr key={`${q.serviceId}-${p.currency}`}>
                                 <td>
                                   {[q.providerName, q.serviceName].filter(Boolean).join(' · ')}
-                                  {q.available === false ? <small className="ed-dash-line">{q.unavailableReason}</small> : null}
+                                  {q.available === false ? <small className="ed-dash-line">{serverText(q.unavailableReason ?? '')}</small> : null}
                                 </td>
                                 <td className="ed-right ed-num">
                                   {priced ? money(p.price, p.currency) : tr('No price', 'لا يوجد سعر')}

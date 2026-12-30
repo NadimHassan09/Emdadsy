@@ -133,11 +133,11 @@ export const BUILTIN_REPORTS: readonly BuiltinReportDefinition[] = [
       groupBy: ['companyName', 'status'],
       aggregations: [
         { fn: 'count', field: '*', as: 'cod_orders' },
-        { fn: 'sum', field: 'originalAmount', as: 'original_amount' },
+        { fn: 'sum', field: 'codAmount', as: 'cod_amount' },
       ],
       orderBy: [
         { field: 'cod_orders', dir: 'desc' },
-        { field: 'original_amount', dir: 'desc' },
+        { field: 'cod_amount', dir: 'desc' },
       ],
       limit: 100,
     },

@@ -142,7 +142,7 @@ export const liraDashboardCases: LiraCase[] = [
         assert.doesNotMatch(JSON.stringify([res.rows, res.summaryStats]), /3045|SYP_NEW/, report.key);
       }
       const cod = await reporting(w).execute(w.admin, BUILTIN_REPORTS.find((r) => r.key === 'cod_summary')!.querySpec, { companyId: shop.id });
-      assert.deepEqual(cod.rows.map((r) => [r.currency, r.original_amount]).sort(), [['SYP', 3000], ['USD', 45]]);
+      assert.deepEqual(cod.rows.map((r) => [r.currency, r.cod_amount]).sort(), [['SYP', 3000], ['USD', 45]]);
 
       const run = async (id: string) => (await new OmsReportsRunner(w.prisma as never, get(w, CompanyAccessService)).run(w.admin, id, { companyId: shop.id, limit: 50, offset: 0 } as never)).items as Array<Record<string, string>>;
       const rows = (list: Array<Record<string, string>>, ...keys: string[]) => list.map((r) => keys.map((k) => r[k])).sort();
@@ -171,6 +171,65 @@ export const liraDashboardCases: LiraCase[] = [
       assert.deepEqual(mine, { number: s.number, codTotal: 45, codTotalSyp: 3000, netSyp: 2480, newSypPerUsd: 140 });
       const lines = await live(w, w.manager, shop.id, { entity: 'settlement_lines', aggregations: [{ fn: 'sum', field: 'shippingFee', as: 'fees' }] });
       assert.deepEqual(lines.rows.map((r) => [r.currency, r.fees]).sort(), [['SYP', 350], ['USD', 2.5]]);
+    }),
+  },
+  {
+    name: 'D-187: a COD total in the COD Summary and in the assistant counts the corrections, like the COD page; the amount before them is still there',
+    run: at('USD', 140, async (w) => {
+      const { shop, lira, dollar } = await bothOrders(w);
+      await createDemoOrder(w.prisma, { ...ORDER, companyId: shop.id, cod: '2800' });
+      const correct = (codRecordId: string, amount: string) => w.prisma.codAdjustment.create({ data: { codRecordId, amount, reason: 'agreed', createdBy: w.admin.id } as never });
+      await correct(lira.codRecordId!, '-700');
+      await correct(lira.codRecordId!, '200');
+      await correct(dollar.codRecordId!, '-0.35');
+      const page = (await get(w, CodRecordsService).statusCounts(w.admin, { companyId: shop.id } as never)).byCurrency.map((c) => Number(c.amount));
+      assert.deepEqual(page, [44.65, 5300]);
+
+      const cod = await reporting(w).execute(w.admin, BUILTIN_REPORTS.find((r) => r.key === 'cod_summary')!.querySpec, { companyId: shop.id });
+      const summary = byCode(cod.rows as Array<{ currency: string } & Record<string, unknown>>);
+      assert.deepEqual([summary.USD.cod_amount, summary.SYP.cod_amount], page);
+      assert.deepEqual(cod.summaryStats.filter((s) => /Cod Amount/.test(s.label)).map((s) => s.value).sort(), [...page].sort());
+
+      const ask = (spec: Record<string, unknown>) => live(w, w.admin, shop.id, { entity: 'cod_records', ...spec });
+      const total = async (field: string) => byCode((await ask({ aggregations: [{ fn: 'sum', field, as: 'total' }] })).rows as Array<{ currency: string; total: number }>);
+      const [now, before] = [await total('codAmount'), await total('originalAmount')];
+      assert.deepEqual([now.USD.total, now.SYP.total], page);
+      assert.deepEqual([before.USD.total, before.SYP.total], [45, 5800]);
+
+      // The list says the same, and "the largest COD" is found by the amount that is left: 2,800, not 3,000 less 500.
+      const list = await ask({ orderBy: [{ field: 'codAmount', dir: 'desc' }] });
+      assert.deepEqual(list.rows.map((r) => [r.codAmount, r.currency]), [[2800, 'SYP'], [2500, 'SYP'], [44.65, 'USD']]);
+      const largest = await ask({ fields: ['orderNumber'], orderBy: [{ field: 'currency', dir: 'asc' }, { field: 'codAmount', dir: 'desc' }], limit: 2 });
+      assert.deepEqual([largest.total, largest.truncated, largest.rows.map((r) => r.orderNumber)], [3, true, list.rows.slice(0, 2).map((r) => r.orderNumber)]);
+    }),
+  },
+  {
+    name: 'D-187: a COD total of the assistant that names no status comes per status, so paid or cancelled COD is never read as available',
+    run: at('USD', 140, async (w) => {
+      const { shop, lira } = await bothOrders(w);
+      await createDemoOrder(w.prisma, { ...ORDER, companyId: shop.id, cod: '2800' });
+      await w.prisma.codRecord.update({ where: { id: lira.codRecordId! }, data: { status: 'invalidated' } });
+      const sum = (spec: Record<string, unknown> = {}) => live(w, w.admin, shop.id, { entity: 'cod_records', aggregations: [{ fn: 'sum', field: 'codAmount', as: 'total' }], limit: 1, ...spec });
+      const rows = async (spec?: Record<string, unknown>) => (await sum(spec)).rows.map((r) => [r.status, r.currency, r.total]).sort();
+      const perStatus = [['available', 'SYP', 2800], ['available', 'USD', 45], ['invalidated', 'SYP', 3000]];
+      assert.deepEqual(await rows(), perStatus);
+      assert.deepEqual(await rows({ groupBy: ['status'], limit: 10 }), perStatus);
+      // A question that names the status, by a filter, keeps its shape.
+      assert.deepEqual(await rows({ filters: [{ field: 'status', op: 'in', value: ['available'] }], limit: 10 }), [[undefined, 'SYP', 2800], [undefined, 'USD', 45]]);
+    }),
+  },
+  {
+    name: 'D-187: an answer of the assistant with old lira says that it is another currency than SYP; one without does not',
+    run: at('USD', 140, async (w) => {
+      const { shop } = await bothOrders(w);
+      const ask = (spec: Record<string, unknown>) => live(w, w.admin, shop.id, { entity: 'cod_records', ...spec });
+      const total = { aggregations: [{ fn: 'sum', field: 'codAmount', as: 'total' }] };
+      const available = { ...total, filters: [{ field: 'status', op: 'eq', value: 'available' }] };
+      const old = /"SYP \(before the change\)" is the old lira/;
+      assert.deepEqual([(await ask({})).note, (await ask(available)).note], [undefined, undefined]);
+      assert.match((await ask(total)).note ?? '', /available = collected, not paid to the client yet/);
+      await createDemoOrder(w.prisma, { ...ORDER, companyId: shop.id, currency: 'SYP', cod: '450000', estimateRate: undefined });
+      for (const spec of [{}, available, total]) assert.match((await ask(spec)).note ?? '', old);
     }),
   },
   {

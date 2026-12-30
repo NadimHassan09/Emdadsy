@@ -2610,3 +2610,19 @@ The decisions of the order side (rate, switch, order entry, COD, carriers) come 
   5. Nothing is deleted. All steps are under "Carrier events" on the order page, for staff.
 - Not changed: order statuses, the rules for adding a step, the follow-up count (they used the current shipment already). No migration.
 - Tests: `d186-current-shipment-movement`, `test:integration:finance` (D-186).
+
+## D-187 A COD total in reports and in the assistant counts the corrections (member B 2026-12-30)
+
+- Problem: the COD Summary and the assistant added up the original COD amounts. A corrected COD made them differ from the COD page
+  and the dashboards ($1,550 against $1,548).
+- Decision:
+  1. COD records have a new report field `codAmount`: the original amount and its corrections, one total per currency, as on the
+     COD page (D-103). The COD Summary, the assistant's list and its totals use it. "The largest COD" is found by that amount.
+  2. `originalAmount` stays, for the amount before the corrections. A saved report that asks for it still shows that amount.
+  3. The column of the COD Summary is now "Cod Amount" (it was "Original Amount").
+  4. A COD total of the assistant that names no status comes per status. Asked for the available COD "in total", it once added
+     paid, returned and cancelled COD too ($2,634.94 against $1,548), because the AI model left the status out. An answer with
+     old lira carries a note that it is another currency: in one Arabic answer the model had added it to the new lira.
+  5. The shipping calculator on the home dashboard shows the server's messages in the language of the page only.
+- No migration.
+- Tests: `test:integration:lira-b` (D-187), `shipping-fee-calculator`.
