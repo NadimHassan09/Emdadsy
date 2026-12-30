@@ -2594,6 +2594,23 @@ The decisions of the order side (rate, switch, order entry, COD, carriers) come 
 - Not changed: what staff receive, and every page of the portal. No migration.
 - Tests: `client-no-carrier`, `no-carrier-fields` (portal), `test:integration:client-no-carrier` (no exceptions any more).
 
+## D-186 The movement card shows the current shipment's journey only (changes D-141, D-145; owner 2026-12-30)
+- Status: approved by the owner, after two reports from Emdad's staff.
+- Problem: after a change of carrier the card kept "The shipment was cancelled" of the old shipment, for staff and for the shop (36 steps
+  on 17 production orders). And a carrier that reported late put "on its way to the delivery city" above "arrived at the delivery city",
+  as if the parcel had gone back (18 orders, staff only).
+- Cause of the first: the replaced shipment is deleted and its steps lose their link. The card took every step without a shipment, as
+  staff steps of manual shipping have none either.
+- Decision:
+  1. A carrier step without a shipment does not belong to the current shipment. It is not on the card, for anyone, nor in the "latest
+     movement" of the lists. The current shipment's own cancellation is shown as before.
+  2. An order with no shipment left keeps such steps, its only history, except those from before the parcel left the warehouse.
+  3. A carrier step from before "out for delivery" that goes back behind a step already reached is not on the card.
+  4. Other steps against the order keep the "Out of order" badge for staff: a second "out for delivery", or a delivery after a return.
+  5. Nothing is deleted. All steps are under "Carrier events" on the order page, for staff.
+- Not changed: order statuses, the rules for adding a step, the follow-up count (they used the current shipment already). No migration.
+- Tests: `d186-current-shipment-movement`, `test:integration:finance` (D-186).
+
 ## D-187 A COD total in reports and in the assistant counts the corrections (member B 2026-12-30)
 
 - Problem: the COD Summary and the assistant added up the original COD amounts. A corrected COD made them differ from the COD page
