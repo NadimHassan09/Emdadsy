@@ -681,7 +681,7 @@ export function CarrierShippingDetailsForm({
             onChange={(collectionCurrency) => onChange(patch(value, { collectionCurrency }))}
             options={[
               { value: 'USD', label: 'USD' },
-              { value: 'SYP', label: isArabic ? 'ل.س' : 'SYP' },
+              { value: 'SYP', label: 'SYP' },
             ]}
           />
           <p className="mt-1 text-[11px] text-text-faint">
@@ -761,7 +761,7 @@ export function CarrierShippingDetailsForm({
               [
                 { value: 'all', label: 'All' },
                 { value: 'USD', label: 'USD' },
-                { value: 'SYP', label: isArabic ? 'ل.س' : 'SYP' },
+                { value: 'SYP', label: 'SYP' },
               ] as const
             ).map((opt) => (
               <button

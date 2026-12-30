@@ -315,7 +315,7 @@ export function SettlementDetailPage() {
               {!hasLira || !lineCurrency
                 ? t('Amount', 'المبلغ')
                 : lineCurrency === 'SYP_NEW'
-                ? t('Amount (SYP)', 'المبلغ (ل.س)')
+                ? t('Amount (SYP)', 'المبلغ (SYP)')
                 : t('Amount (USD)', 'المبلغ (دولار)')}
               <input data-testid="settlement-custom-amount" className={input} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={lineCurrency === 'SYP_NEW' ? '-500' : '-10.00'} />
             </label>
@@ -329,7 +329,7 @@ export function SettlementDetailPage() {
                   onChange={(e) => setCustomCurrency(e.target.value === 'SYP' ? 'SYP_NEW' : e.target.value === 'USD' ? 'USD' : '')}
                 >
                   <option value="">{t('Choose', 'اختر')}</option>
-                  <option value="SYP">{t('SYP', 'ل.س')}</option>
+                  <option value="SYP">SYP</option>
                   <option value="USD">{t('USD', 'دولار')}</option>
                 </select>
               </label>

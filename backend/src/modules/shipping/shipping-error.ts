@@ -43,6 +43,8 @@ export type ShippingFailure = {
 
 export type ShippingErrorContext = {
   providerCode?: string | null;
+  /** The carrier's own error code. Sila says to read it and not the text, which may change and may be Arabic. */
+  carrierErrorCode?: string | null;
   correlationId?: string | null;
   payer?: string | null;
   codAmount?: number | null;
@@ -161,7 +163,9 @@ function classifyByText(raw: string, ctx: ShippingErrorContext): ShippingFailure
     );
   }
 
-  if (/cod currency|currency mismatch|does not match .*quote/i.test(text)) {
+  // Sila takes a COD only in the currency of the courier's fee (400 currency_mismatch).
+  const mismatch = ctx.carrierErrorCode === 'currency_mismatch';
+  if (mismatch || /cod currency|currency mismatch|does not match .*quote/i.test(text)) {
     return failure(
       {
         code: 'SHIPMENT_CURRENCY',
@@ -169,11 +173,11 @@ function classifyByText(raw: string, ctx: ShippingErrorContext): ShippingFailure
         field: 'currency',
         recoverable: true,
         retrySafe: true,
-        message: text,
-        messageAr: text,
+        message: mismatch ? "The carrier refused: the COD and this courier's price are in different currencies." : text,
+        messageAr: mismatch ? 'رفض الناقل الشحنة: مبلغ التحصيل وسعر هذا الناقل بعملتين مختلفتين.' : text,
         currentValue: collectionLabel(ctx, cod),
-        requiredAction: 'Choose a collection currency this service supports. Do not match it to the shipping-fee currency.',
-        requiredActionAr: 'اختر عملة تحصيل تدعمها هذه الخدمة. لا تطابقها مع عملة سعر الشحن.',
+        requiredAction: "Choose a courier whose price is in the COD's currency, or collect the COD in the currency of this courier's price. Save, then send again.",
+        requiredActionAr: 'اختر ناقلاً سعره بعملة التحصيل، أو حصّل المبلغ بعملة سعر هذا الناقل. احفظ، ثم أعد الإرسال.',
       },
       ctx,
     );

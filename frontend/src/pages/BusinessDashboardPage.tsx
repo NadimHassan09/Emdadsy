@@ -18,7 +18,7 @@ import { PERIODS, periodRange, listLink, type DashboardPeriod } from '../lib/bus
 import { isOmsCodReturnsPath, isOmsCodReturnsUiEnabled } from '../lib/oms-cod-returns-ui';
 import { canAccessPath, isFixedReadOnlyRole, isViewerRole } from '../lib/rbac';
 import { isArabicUi, tr } from '../lib/ui-text';
-import { moneyText } from '../../../shared/lib/money-text';
+import { ltrText, moneyText } from '../../../shared/lib/money-text';
 import { ClientFilterSelect } from '../components/ClientFilterSelect';
 
 type Labels = Record<string, [string, string]>;
@@ -430,7 +430,7 @@ function MoneySections({ money, go, companyId }: {
           tone="neutral"
           icon="badge-dollar"
           title={tr("Today's exchange rate", 'سعر الصرف اليوم')}
-          value={fx ? <bdi>{tr(`1 USD = ${rateText(fx.newSypPerUsd)} SYP`, `1 دولار = ${rateText(fx.newSypPerUsd)} ل.س`)}</bdi> : tr('Not set', 'غير محدد')}
+          value={fx ? <bdi>{tr(`1 USD = ${rateText(fx.newSypPerUsd)} SYP`, `1 دولار = ${ltrText(`${rateText(fx.newSypPerUsd)} SYP`)}`)}</bdi> : tr('Not set', 'غير محدد')}
           hint={fx?.updatedAt ? `${tr('Last updated', 'آخر تحديث')} ${formatDate(fx.updatedAt, isArabicUi())}` : undefined}
           onClick={go('/shipping/companies')}
         />

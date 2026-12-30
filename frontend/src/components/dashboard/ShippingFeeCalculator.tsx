@@ -11,6 +11,7 @@ import { QK } from '../../constants/query-keys';
 import { listCities, listDistricts, listNeighborhoods } from '../../data/syria-address';
 import { formatMoney } from '../../lib/money';
 import { compareFees, evenParts, volumeFromDimensions } from '../../lib/shipping-calculator';
+import { ltrText } from '../../../../shared/lib/money-text';
 import { isArabicUi, serverText, tr } from '../../lib/ui-text';
 
 const EMPTY = {
@@ -110,8 +111,10 @@ export function ShippingFeeCalculator({ companyId, canSeeOurFee }: { companyId: 
   });
 
   const rate = fx.data?.usable ? fx.data.activeRate : null;
-  const money = (amount: number | null, currency: string) =>
-    amount == null ? '—' : formatMoney(amount, currency, isArabicUi());
+  const money = (amount: number | null, currency: string) => {
+    if (amount == null) return '—';
+    return isArabicUi() ? ltrText(formatMoney(amount, currency)) : formatMoney(amount, currency);
+  };
   const quotes = (quote.data?.quotes ?? []).filter(
     (q) => !sent?.courier || q.serviceId.toLowerCase().startsWith(`sila_sy:${sent.courier}`),
   );

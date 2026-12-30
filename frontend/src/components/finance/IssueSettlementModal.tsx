@@ -6,6 +6,7 @@ import { rateText } from '../../lib/exchange-rate';
 import { adminOwesText, SPECIAL_RATE_LABEL } from '../../lib/settlements';
 import { Button } from '../Button';
 import { Modal } from '../Modal';
+import { ltrText } from '../../../../shared/lib/money-text';
 
 /**
  * D-173: before a settlement with SYP orders is issued, the person reads the rate and the amount it is issued with.
@@ -48,7 +49,7 @@ export function IssueSettlementModal({
       <div className="space-y-3 text-sm" data-testid="issue-window">
         {changed && <Alert variant="warning">{changed}</Alert>}
         <div>
-          {t(`Exchange rate: ${rateText(rate.newSypPerUsd)} SYP for one dollar`, `سعر الصرف: ${rateText(rate.newSypPerUsd)} ل.س لكل دولار`)}{' '}
+          {t(`Exchange rate: ${rateText(rate.newSypPerUsd)} SYP for one dollar`, `سعر الصرف: ${ltrText(`${rateText(rate.newSypPerUsd)} SYP`)} لكل دولار`)}{' '}
           {rate.from === 'settlement' && <StatusPill tone="info" icon="badge-dollar">{t(SPECIAL_RATE_LABEL.en, SPECIAL_RATE_LABEL.ar)}</StatusPill>}
         </div>
         <div className="font-medium">

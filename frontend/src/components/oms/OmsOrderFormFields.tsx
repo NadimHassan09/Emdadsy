@@ -155,7 +155,7 @@ export function OmsOrderFormFields({
   const linesSum = omsLinesTotal(v.lines);
   // D-159: a prepaid order has no amount, so its products need no price.
   const prepaid = v.paymentMethod === 'PREPAID';
-  const mark = currency ? currencyMark(currency, isArabicUi()) : '';
+  const mark = currency ? currencyMark(currency) : '';
   const withMark = (text: string) => (mark ? `${text} (${mark})` : text);
   const step = currency === 'SYP' ? '1' : '0.01';
   const [savedFee] = useState(v.shippingFee);

@@ -23,7 +23,7 @@ import {
  * | shipping_paid_by merchant/receiver | payer | reseller rejected locally | observed |
  * | receiver + COD rejected | payer + amount | amount forced conceptually to 0 by stop | observed |
  * | province area narrowed to child | address index | stop receiverNeighborhood if no child | observed |
- * | COD currency | verified service capability | fee currency does not decide COD | observed |
+ * | COD currency | order | must equal the courier's fee currency, else 400 currency_mismatch | sila-sy.com/docs/api |
  * | branch-only couriers hidden for home | delivery type | unchanged | observed |
  */
 export type PreflightOk = { ok: true; payload: Record<string, unknown> };

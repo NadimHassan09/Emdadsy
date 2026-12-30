@@ -11,6 +11,7 @@ import { Button } from '../Button';
 import { ConfirmModal } from '../ConfirmModal';
 import { TextField } from '../TextField';
 import { useToast } from '../ToastProvider';
+import { ltrText } from '../../../../shared/lib/money-text';
 
 /** Free, without a key, and it repeats the Central Bank's own numbers (checked 2026-12-28: 138.50 on both). */
 const LIRASCOPE = {
@@ -169,7 +170,7 @@ export function ExchangeRateApiForm({ saved, current, onSaved }: { saved: RateAp
         <Alert variant="success" compact>
           {t([
             `The API says ${rateText(read.newSypPerUsd)} SYP for one dollar${read.date ? `, bulletin of ${read.date}` : ''}.`,
-            `السعر حسب API هو ${rateText(read.newSypPerUsd)} ل.س لكل دولار${read.date ? `، نشرة ${read.date}` : ''}.`,
+            `السعر حسب API هو ${ltrText(`${rateText(read.newSypPerUsd)} SYP`)} لكل دولار${read.date ? `، نشرة ${read.date}` : ''}.`,
           ])}
         </Alert>
       ) : null}

@@ -98,7 +98,7 @@ describe('finance dashboard', () => {
     window.localStorage.setItem('wms-ui-language', 'AR');
     settlementsApi.dashboard.mockResolvedValue(dashboard({ availableUnsettledCod: figure(2, ['SYP_NEW', '3000', 1], ['SYP', '7000.00', 1]) }));
     mount(<FinanceDashboardPage />);
-    expect([...(await card('available')).children].map((x) => x.textContent)).toEqual(['3,000 ل.س', '7,000 ل.س (حُفظ قبل التغيير)']);
+    expect([...(await card('available')).children].map((x) => x.textContent)).toEqual(['\u20663,000 SYP\u2069', '\u20667,000 SYP\u2069 (حُفظ قبل التغيير)']);
   });
 });
 

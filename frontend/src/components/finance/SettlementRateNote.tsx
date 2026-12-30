@@ -4,6 +4,7 @@ import { StatusPill } from '@ds5';
 import type { SettlementRate } from '../../api/settlements';
 import { rateText } from '../../lib/exchange-rate';
 import { SPECIAL_RATE_LABEL } from '../../lib/settlements';
+import { ltrText } from '../../../../shared/lib/money-text';
 
 /**
  * D-172: which exchange rate the lira amounts of a settlement are at. `counted`: the page has just counted the draft
@@ -11,7 +12,7 @@ import { SPECIAL_RATE_LABEL } from '../../lib/settlements';
  */
 export function SettlementRateNote({ rate, open, counted, isArabic }: { rate: SettlementRate; open: boolean; counted: boolean; isArabic: boolean }) {
   const t = (en: string, ar: string) => (isArabic ? ar : en);
-  const at = t(`${rateText(rate.newSypPerUsd)} SYP for one dollar`, `${rateText(rate.newSypPerUsd)} ل.س لكل دولار`);
+  const at = t(`${rateText(rate.newSypPerUsd)} SYP for one dollar`, `${ltrText(`${rateText(rate.newSypPerUsd)} SYP`)} لكل دولار`);
   const note = (variant: 'info' | 'warning', text: string) => (
     <div data-testid="settlement-rate">
       <Alert variant={variant}>{text}</Alert>

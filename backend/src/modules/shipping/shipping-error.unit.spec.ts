@@ -38,6 +38,36 @@ describe('classifyShippingError', () => {
     expect(error.message).not.toContain('quote currency');
   });
 
+  // D-189: Sila takes a COD only in the currency of the courier's fee, and says to read the code, not the text.
+  describe("the COD and the courier's fee are in different currencies", () => {
+    const arabic = 'عملة التحصيل تختلف عن عملة أجرة الشركة';
+
+    it("knows Sila's code when its text is Arabic, and says what happened in both languages", () => {
+      const error = classifyShippingError(arabic, { carrierErrorCode: 'currency_mismatch', codCurrency: 'USD', originalCurrency: 'USD' });
+      expect([error.code, error.field, error.retrySafe]).toEqual(['SHIPMENT_CURRENCY', 'currency', true]);
+      expect(error.message).toMatch(/different currencies/);
+      expect(error.messageAr).toMatch(/عملتين مختلفتين/);
+    });
+
+    it.each([
+      ['by its code', arabic, 'currency_mismatch'],
+      ['by its text', 'COD currency USD does not match carrier quote currency SYP', undefined],
+    ])('a dollar order, %s: another courier, or collect in the currency of the fee', (_name, text, carrierErrorCode) => {
+      const error = classifyShippingError(text, { carrierErrorCode, codCurrency: 'USD', originalCurrency: 'USD' });
+      expect(error.requiredAction).toBe("Choose a courier whose price is in the COD's currency, or collect the COD in the currency of this courier's price. Save, then send again.");
+      expect(error.requiredActionAr).toBe('اختر ناقلاً سعره بعملة التحصيل، أو حصّل المبلغ بعملة سعر هذا الناقل. احفظ، ثم أعد الإرسال.');
+    });
+
+    it('a lira order: only another carrier, because its COD never changes currency', () => {
+      const error = classifyShippingError(arabic, { carrierErrorCode: 'currency_mismatch', codCurrency: 'SYP', originalCurrency: 'SYP_NEW' });
+      expect([error.field, error.requiredAction]).toEqual(['provider', 'Choose another carrier for this lira order, save, then send again.']);
+    });
+
+    it('another code of the carrier changes nothing', () => {
+      expect(classifyShippingError('x', { carrierErrorCode: 'courier_busy' }).code).not.toBe('SHIPMENT_CURRENCY');
+    });
+  });
+
   it('maps a province area to receiverNeighborhood', () => {
     const error = classifyShippingError('recipient.area_id is a whole province', {
       receiverNeighborhood: 'حمص',

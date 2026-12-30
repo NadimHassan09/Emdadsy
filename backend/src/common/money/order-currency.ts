@@ -8,6 +8,7 @@ export type OrderCurrency = 'USD' | 'SYP_NEW';
 const HALF_UP = Prisma.Decimal.ROUND_HALF_UP;
 
 /** What people and files write for the lira. It always means the new lira; the old one is not used. */
+/** What a request or an uploaded file may say. ل.س is only read here, never written (D-189). */
 const LIRA_WORDS = ['SYP', 'SYP_NEW', 'ل.س'];
 
 /** What an entrance (form, Excel, API, carrier) sent. Anything unknown is null, never a silent USD. */
@@ -69,7 +70,7 @@ export function isWholeLira(amount: MoneyInput): boolean {
   return v.isFinite() && v.isInteger();
 }
 
-/** The currency's full name, for paper. Screens and messages use the short form SYP / ل.س. */
+/** The currency's full name, for paper. Screens and messages use the short form SYP (D-189). */
 export function currencyText(currency: string | null | undefined, lang: 'ar' | 'en'): string {
   if (currency === 'SYP_NEW') return lang === 'ar' ? 'ليرة سورية جديدة' : 'new Syrian pounds';
   if (currency === 'SYP') return lang === 'ar' ? 'ليرة سورية' : 'Syrian pounds';

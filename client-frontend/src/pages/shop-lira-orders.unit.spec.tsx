@@ -43,15 +43,15 @@ const NOTHING_FOREIGN = /\$|USD|SYP_NEW|2\.5/;
 describe('one order', () => {
   it.each([
     [false, '300', 'estimate', '300 SYP', 'Estimate. The final amount is set at the settlement'],
-    [true, '300', 'estimate', '300 ل.س', 'تقديري، المبلغ النهائي عند التسوية'],
+    [true, '300', 'estimate', '\u2066300 SYP\u2069', 'تقديري، المبلغ النهائي عند التسوية'],
     [false, '350', 'final', '350 SYP', 'Final'],
-    [true, '350', 'final', '350 ل.س', 'نهائي'],
+    [true, '350', 'final', '\u2066350 SYP\u2069', 'نهائي'],
   ])('Arabic %s: %s %s', async (ar, shippingFee, shippingFeeState, amount, words) => {
     openOrder({ shippingFee, shippingFeeState }, ar);
     const cell = await screen.findByTestId('client-order-shipping-fee');
     expect(cell).toHaveTextContent(amount);
     expect(cell).toHaveTextContent(words);
-    expect(screen.getAllByText(ar ? '3,000 ل.س' : '3,000 SYP').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(ar ? '\u20663,000 SYP\u2069' : '3,000 SYP').length).toBeGreaterThan(0);
     expect(document.body.textContent).not.toMatch(NOTHING_FOREIGN);
   });
   it.each([[false, 'Calculated at the settlement'], [true, 'يُحسب عند التسوية']])('no estimate is possible: said in words, never 0 (Arabic %s)', async (ar, words) => {
@@ -72,7 +72,7 @@ describe('one order', () => {
 });
 
 describe('the list', () => {
-  it.each([[false, '3,000 SYP'], [true, '3,000 ل.س']])('the COD of each order in its own currency (Arabic %s)', async (ar, lira) => {
+  it.each([[false, '3,000 SYP'], [true, '\u20663,000 SYP\u2069']])('the COD of each order in its own currency (Arabic %s)', async (ar, lira) => {
     open(<EcommerceOrdersPage />, (url) => (/\/oms\/orders$/.test(url) ? { ...EMPTY, total: 2, items: [order({}), order({ id: 'o2', orderNumber: 'OMS-2', currency: 'USD', codAmount: '30' })] } : undefined), ar);
     const cells = await screen.findAllByTestId('client-order-cod');
     expect(cells.map((c) => c.textContent)).toEqual([lira, '30.00 USD']);

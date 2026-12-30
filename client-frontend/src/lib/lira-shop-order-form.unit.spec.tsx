@@ -82,11 +82,11 @@ describe('(A4) the shop makes an order', () => {
     expect(vi.mocked(orders.createClientOmsOrder).mock.calls[0][0]).toMatchObject({ currency, lines: [{ productId: 'p1', requestedQuantity: 2, unitPrice: sent }] });
   });
 
-  it('in Arabic the lira is written ل.س, never a code of ours', async () => {
+  it('in Arabic the lira is written SYP too, never a code of ours', async () => {
     live = 'SYP';
     ui.arabic = true;
     inApp(<CreateEcommerceOrderPage />);
-    expect(await screen.findByLabelText(/^السعر \(ل\.س\)/)).toBeInTheDocument();
+    expect(await screen.findByLabelText(/^السعر \(SYP\)/)).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/SYP_NEW/);
   });
 

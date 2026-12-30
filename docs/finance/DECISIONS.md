@@ -2647,3 +2647,20 @@ The decisions of the order side (rate, switch, order entry, COD, carriers) come 
 - Not changed: a settlement in dollars alone, what a shop owes or gets, and a lira part of 0 beside dollar orders with money.
 - No migration.
 - Tests: `d188-free-dollars-and-own-fees`, `d188-own-fees-in-dollars`, `test:integration:lira-b` (D188).
+
+## D-189 The lira sign is SYP in both languages, and a currency refusal says what to do (changes D-160; user 2026-12-30)
+
+- Status: approved by the user (member A).
+- Decision:
+  1. The sign of the lira is `SYP` in Arabic too, on both sites, in messages, PDFs and files, as the dollar is `$` in both. It was
+     `ل.س` in Arabic. In Arabic text the amount carries two invisible direction marks (`ltrText`), or the browser draws "SYP 2,480-"
+     for -2,480. The words "ليرة سورية" stay in sentences and on paper.
+  2. A request or an uploaded file may still say `ل.س`; it is read as before.
+  3. The shipping calculator writes its amounts with the digits of every other screen (3,000).
+  4. Sila takes a COD only in the currency of the chosen courier's fee, else it refuses with the code `currency_mismatch`. The code is
+     read, not the text, which may be Arabic. Staff read that the two currencies differ, and to choose another courier; for a dollar
+     order, also that the COD can be collected in the currency of the courier's price. The old text advised the opposite.
+- Checked on 2026-12-30 with real shipments of 3,000 SYP from staging, all cancelled: Babel (`isNewSYP: true`) and Sila accept a COD in
+  new lira, and Sila's SYP is the new lira. Joud's direct API has no currency field, so a lira COD is still refused there (D-161).
+- No migration. No amount changes.
+- Tests: `d189-lira-sign`, `shipping-error`, `test:integration:lira-a` (D189).

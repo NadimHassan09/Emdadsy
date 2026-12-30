@@ -1,4 +1,4 @@
-import { moneyText, SHIPPING_FEE_STATE } from '../../../shared/lib/money-text';
+import { ltrText, moneyText, SHIPPING_FEE_STATE } from '../../../shared/lib/money-text';
 import { CURRENCY_LABEL, normalizeCurrency } from './money';
 
 /**
@@ -67,5 +67,6 @@ export function carrierFeeCell(
     return { text: `${amount} · ${isArabic ? 'العملة غير معروفة' : 'currency unknown'}`, unknown: true };
   }
   const label = CURRENCY_LABEL[normalizeCurrency(original.currency)].short[isArabic ? 'ar' : 'en'];
-  return { text: `${amount} ${label}`, unknown: false };
+  const text = `${amount} ${label}`;
+  return { text: isArabic ? ltrText(text) : text, unknown: false };
 }

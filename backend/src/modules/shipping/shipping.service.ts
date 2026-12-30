@@ -43,6 +43,7 @@ import {
   serviceIdBelongsToProvider,
 } from './shipping-carrier-resolver';
 import { mergeShipmentRawMeta } from './providers/sila-sy/sila-meta.util';
+import { SilaSyApiError } from './providers/sila-sy/sila-sy.http-client';
 import { assertCarrierShippingReady, type ShippingConfigFields } from './shipping-config.util';
 import {
   classifyShippingError,
@@ -1816,6 +1817,7 @@ export class ShippingService implements OnModuleInit {
       const raw = safeErrorMessage(err);
       const failure = err instanceof CodRefusedError ? codRefusalFailure(err.refusal, { correlationId: reference }) : classifyShippingError(raw, {
         providerCode: provider.code,
+        carrierErrorCode: err instanceof SilaSyApiError ? err.code : null,
         correlationId: reference,
         payer: order.shippingPayer,
         codAmount,

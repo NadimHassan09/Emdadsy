@@ -62,7 +62,7 @@ function ShippingProfit({ profit, isArabic }: { profit: SettlementProfit; isArab
 /** The heading of a currency, where a settlement has lira. */
 export function partTitle(currency: string, isArabic: boolean): string {
   if (currency === 'USD') return isArabic ? 'طلبات الدولار (USD)' : 'Dollar orders (USD)';
-  return isArabic ? 'طلبات الليرة السورية (ل.س)' : 'Syrian pound orders (SYP)';
+  return isArabic ? 'طلبات الليرة السورية (SYP)' : 'Syrian pound orders (SYP)';
 }
 
 /**

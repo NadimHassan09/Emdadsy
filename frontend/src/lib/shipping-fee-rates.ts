@@ -4,6 +4,8 @@
  * defaults; the calculator says which values are missing.
  * FIN-0023: a group with a custom weight policy sends its thresholds; the global policy sends none.
  */
+
+import { ltrText } from '../../../shared/lib/money-text';
 export type FeeSettingsFromServer = {
   currency: string;
   baseWeightKg: string | null;
@@ -116,9 +118,9 @@ export type CarrierCostView = {
   estimated?: boolean;
 };
 
-/** D-183: both codes of a carrier mean the same lira; people read SYP. */
-export const carrierCurrencyText = (code: string | null | undefined, lang: Lang): string =>
-  code === 'SYP' || code === 'SYP_NEW' ? (lang === 'ar' ? 'ل.س' : 'SYP') : (code ?? '');
+/** D-183: both codes of a carrier mean the same lira; people read SYP, in both languages (D-189). */
+export const carrierCurrencyText = (code: string | null | undefined): string =>
+  code === 'SYP_NEW' ? 'SYP' : (code ?? '');
 
 export function carrierCostLine(c: CarrierCostView | null | undefined, lang: Lang): string {
   const ar = lang === 'ar';
@@ -130,7 +132,8 @@ export function carrierCostLine(c: CarrierCostView | null | undefined, lang: Lan
   // Owner rule 2026-12-12 (all carriers): the fee in the currency the carrier charges; the USD value is
   // only added when a rate is known (the margin needs it, the fee does not).
   if (c.originalCurrency && c.originalCurrency !== 'USD') {
-    const own = `${c.originalAmount} ${carrierCurrencyText(c.originalCurrency, lang)} · ${source}`;
+    const fee = `${c.originalAmount} ${carrierCurrencyText(c.originalCurrency)}`;
+    const own = `${ar ? ltrText(fee) : fee} · ${source}`;
     if (c.usd == null) return own;
     const estimate = c.estimated ? (ar ? 'تقديري: ' : 'estimate: ') : '';
     const date = c.fxRateDate ? `, ${c.fxRateDate}` : '';

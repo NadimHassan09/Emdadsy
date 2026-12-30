@@ -12,6 +12,7 @@ import { Button } from '../Button';
 import { ConfirmModal } from '../ConfirmModal';
 import { TextField } from '../TextField';
 import { SettlementRateNote } from './SettlementRateNote';
+import { ltrText } from '../../../../shared/lib/money-text';
 
 type RefusedError = Error & { code?: string; fields?: Record<string, string> };
 type Choice = 'global' | 'special';
@@ -139,8 +140,8 @@ export function SettlementRateBox({
                 <div className="w-60">
                   <TextField
                     id="settlement-special-rate"
-                    label={t(['SYP for one dollar', 'ل.س لكل دولار'])}
-                    aria-label={t(['SYP for one dollar', 'ل.س لكل دولار'])}
+                    label={t(['SYP for one dollar', 'SYP لكل دولار'])}
+                    aria-label={t(['SYP for one dollar', 'SYP لكل دولار'])}
                     value={typed}
                     placeholder={rateText(special ?? global ?? '138.5')}
                     inputMode="decimal"
@@ -190,7 +191,7 @@ export function SettlementRateBox({
         {question
           ? t([
               `${rateText(question.next)} SYP for one dollar, while the global rate is ${rateText(question.current)}. That is more than 25% away.`,
-              `${rateText(question.next)} ل.س لكل دولار، بينما السعر العام ${rateText(question.current)}، أي بفارق أكثر من 25%.`,
+              `${ltrText(`${rateText(question.next)} SYP`)} لكل دولار، بينما السعر العام ${rateText(question.current)}، أي بفارق أكثر من 25%.`,
             ])
           : null}
       </ConfirmModal>

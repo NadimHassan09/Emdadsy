@@ -29,7 +29,7 @@ function open(totals: object[], ar = false) {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); window.localStorage.clear(); document.documentElement.dir = 'ltr'; });
 
 describe("(A7) the shop's COD page", () => {
-  it.each([[false, '3,000 SYP'], [true, '3,000 ل.س']])('two totals, each with its currency (Arabic: %s)', async (ar, lira) => {
+  it.each([[false, '3,000 SYP'], [true, '\u20663,000 SYP\u2069']])('two totals, each with its currency (Arabic: %s)', async (ar, lira) => {
     open([{ currency: 'USD', amount: '45.50' }, { currency: 'SYP', amount: '3000' }], ar);
     const total = await screen.findByTestId('cod-total');
     expect(await screen.findAllByText(lira)).toHaveLength(2); // the total and the row
