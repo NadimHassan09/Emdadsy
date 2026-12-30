@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { expect, type APIRequestContext, type Browser, type Page } from '@playwright/test';
 
-import { CLIENT_PASSWORD, call, createWorld, type Order, type World } from '../flows/helpers/m16';
+import { CLIENT_PASSWORD, call, createWorld, test16Screenshot, type Order, type World } from '../flows/helpers/m16';
 import { CLIENT_URL, loginClient } from '../flows/helpers/ui';
 import { xlsxText } from './xlsx-text';
 
@@ -138,4 +138,16 @@ export async function expectShopSettlement(shop: Page, id: string, number: strin
   await shop.goto('/notifications');
   await expect(shop.locator('main')).toContainText(number);
   await expect(shop.locator('main')).toContainText(`${net} SYP`);
+}
+
+/** J6: the page on a phone. It is read by scrolling down only: nothing pushes it wider than the screen. */
+export async function expectFitsPhone(page: Page, path: string, name: string) {
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(path);
+  await expect(page.locator('main')).toContainText(/SYP|lira/);
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  await test16Screenshot(page, `phone-${name}`);
+  expect(wide, `${path} is ${wide} px wider than the phone`).toBeLessThanOrEqual(0);
+  await page.setViewportSize(size);
 }
