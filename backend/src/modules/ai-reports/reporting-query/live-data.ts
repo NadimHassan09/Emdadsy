@@ -68,7 +68,7 @@ export const LIVE_DEFAULT_FIELDS: Record<string, string[]> = {
   inventory_ledger: ['productSku', 'productName', 'companyName', 'movementType', 'referenceType', 'quantity', 'createdAt'],
   return_orders: ['orderNumber', 'companyName', 'warehouseCode', 'status', 'createdAt', 'completedAt'],
   oms_returns: ['orderNumber', 'companyName', 'status', 'carrierReturnStage', 'createdAt'],
-  cod_records: ['orderNumber', 'companyName', 'status', 'city', 'carrier', 'originalAmount', 'currency', 'createdAt'],
+  cod_records: ['orderNumber', 'companyName', 'status', 'city', 'carrier', 'codAmount', 'currency', 'createdAt'],
   invoices: ['invoiceNumber', 'companyName', 'status', 'grandTotal', 'settledAmount', 'issuedAt', 'dueDate'],
   settlements: ['number', 'companyName', 'status', 'codTotal', 'chargesTotal', 'net', 'codTotalSyp', 'chargesTotalSyp', 'netSyp', 'settledAt', 'createdAt'],
   settlement_lines: ['settlementNumber', 'companyName', 'lineType', 'codAmount', 'codFee', 'shippingFee', 'fulfillmentFee', 'subscriptionFee', 'net', 'currency'],
