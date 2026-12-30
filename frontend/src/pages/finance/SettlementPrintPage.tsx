@@ -6,7 +6,7 @@ import { PrintDocument } from '@ds5';
 import { SettlementsApi } from '../../api/settlements';
 import { Button } from '../../components/Button';
 import { SettlementClientPdf } from '../../components/finance/SettlementClientPdf';
-import { SettlementStatementView } from '../../components/finance/SettlementStatementView';
+import { partDollars, SettlementStatementView } from '../../components/finance/SettlementStatementView';
 import { partTitle } from '../../components/finance/SettlementTotals';
 import { adminOwesText, settlementPaymentText, settlementStatusText } from '../../lib/settlements';
 
@@ -77,7 +77,7 @@ export function SettlementPrintPage() {
           s.parts.map((p) => (
             <section key={p.currency}>
               <h2 className="font-semibold">{partTitle(p.currency, isArabic)}</h2>
-              <SettlementStatementView statement={p.statement} currency={p.currency} isArabic={isArabic} printAll />
+              <SettlementStatementView statement={p.statement} currency={p.currency} dollars={partDollars(s, p)} isArabic={isArabic} printAll />
             </section>
           ))
         )}

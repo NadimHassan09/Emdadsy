@@ -31,10 +31,49 @@ export function lineCurrency(line: { currency: string }): OrderCurrency {
   return currency;
 }
 
-export function countLines(lines: Pick<SettlementLine, 'currency' | 'removedAt'>[]): LineCount {
+const MONEY = ['codAmount', 'fulfillmentFee', 'shippingFee', 'codFee', 'subscriptionFee', 'adjustment', 'net'] as const;
+export type MoneyLine = Pick<SettlementLine, (typeof MONEY)[number]> & { currency?: string; removedAt: Date | null };
+
+const own = (l: Pick<MoneyLine, 'currency'>) => lineCurrency({ currency: l.currency ?? 'USD' });
+const hasMoney = (l: MoneyLine) => MONEY.some((f) => !l[f].isZero());
+
+/** Only what `partOfLine` needs of a line, to ask the database for. */
+export const MONEY_OF_LINE = {
+  currency: true, removedAt: true, codAmount: true, fulfillmentFee: true, shippingFee: true, codFee: true, subscriptionFee: true, adjustment: true, net: true,
+} satisfies Prisma.SettlementLineSelect;
+
+/** `hasMoney` for a database question. */
+const WITH_MONEY = { OR: MONEY.map((f) => ({ [f]: { not: 0 } })) } satisfies Prisma.SettlementLineWhereInput;
+
+/**
+ * D-188: which part each line of a settlement is read in. A dollar line without any money (a stock delivery that was free
+ * before the switch) is not worth a dollar part: with lira on the settlement, and no dollar line that has money, it
+ * stands with the lira as 0. In the database it stays a dollar line. Never by the total: +5 and -5 are money.
+ */
+export function partOfLine(lines: MoneyLine[]): (line: MoneyLine) => OrderCurrency {
+  const active = lines.filter((l) => !l.removedAt);
+  const dollars = active.some((l) => own(l) === 'USD' && hasMoney(l));
+  if (dollars || !active.some((l) => own(l) === 'SYP_NEW')) return own;
+  return (l) => (hasMoney(l) ? own(l) : 'SYP_NEW');
+}
+
+export function countLines(lines: MoneyLine[]): LineCount {
+  const part = partOfLine(lines);
   const count: LineCount = { USD: 0, SYP_NEW: 0 };
-  for (const l of lines) if (!l.removedAt) count[lineCurrency(l)] += 1;
+  for (const l of lines) if (!l.removedAt) count[part(l)] += 1;
   return count;
+}
+
+/** `countLines` for lines that the database counted. */
+export function withoutFreeDollars(count: LineCount, dollarsHaveMoney: boolean): LineCount {
+  return dollarsHaveMoney || !count.SYP_NEW ? count : { SYP_NEW: count.SYP_NEW + count.USD, USD: 0 };
+}
+
+/** D-179: which settlements have a part in this currency. An empty draft reads as dollars. */
+export function withCurrency(currency: 'SYP' | 'USD'): Prisma.SettlementWhereInput {
+  const lira = { removedAt: null, currency: 'SYP_NEW' };
+  if (currency === 'SYP') return { lines: { some: lira } };
+  return { OR: [{ lines: { some: { removedAt: null, currency: 'USD', ...WITH_MONEY } } }, { lines: { none: lira } }] };
 }
 
 export type PaidDates = Pick<Settlement, 'status' | 'sypPaidAt' | 'usdPaidAt'>;
@@ -77,7 +116,7 @@ export function settlementTotalsByCurrency(lines: SettlementLine[]): Pick<Settle
 
 export const payment = (reference: string | null, paidAt: Date | null) => (reference && paidAt ? { reference, paidAt } : null);
 
-/** Lira first, then dollars. A part exists when it has at least one line that is not removed. */
+/** Lira first, then dollars. A part exists when `lineCount` (D-188: `countLines`) has a line for it. */
 export function settlementParts(s: Pick<Settlement, DollarTotals | LiraTotals | Payments>, lineCount: LineCount): SettlementPart[] {
   const parts: SettlementPart[] = [
     {

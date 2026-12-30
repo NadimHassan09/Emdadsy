@@ -11,7 +11,8 @@ import { totalText } from '../../common/money/currency-totals';
 import { outsideCode, type OrderCurrency } from '../../common/money/order-currency';
 import { buildSettlementExport } from './settlement-export';
 import { loadLineDetails } from './settlement-line-details';
-import { countLines, lineCurrency, type LineCount } from './settlement-parts';
+import { settlementLineSums } from './settlement-line-sums';
+import { countLines, lineCurrency, partOfLine, type LineCount } from './settlement-parts';
 import { emptyCurrency, type PaperSettlement, partPayment, statementParts } from './settlement-statement';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { withTenantRls } from '../../common/prisma/tenant-rls';
@@ -101,8 +102,8 @@ function partView(s: Parameters<typeof clientSettlementView>[0], currency: Order
 /** Settlement history entries the client never sees (carrier data is internal, I-03; so is the exchange rate, D-172). */
 export const INTERNAL_EVENT_ACTIONS = new Set<string>(['carrier_cost_edited', 'rate_changed', 'special_rate_changed']);
 
-export function clientLineView(l: SettlementLine) {
-  const currency = lineCurrency(l);
+/** `currency`: of the part it is read in (D-188). */
+export function clientLineView(l: SettlementLine, currency: OrderCurrency = lineCurrency(l)) {
   const money = (d: Prisma.Decimal) => totalText(d, currency);
   return {
     id: l.id,
@@ -145,14 +146,8 @@ export class ClientSettlementsController {
         orderBy: [{ issuedAt: 'desc' }, { id: 'desc' }],
         take: 200,
       });
-      const counted = await tx.settlementLine.groupBy({
-        by: ['settlementId', 'currency'],
-        where: { settlementId: { in: rows.map((s) => s.id) }, removedAt: null },
-        _count: { _all: true },
-      });
-      const lineCounts = new Map<string, LineCount>(rows.map((s) => [s.id, { USD: 0, SYP_NEW: 0 }]));
-      for (const c of counted) lineCounts.get(c.settlementId)![lineCurrency(c)] += c._count._all;
-      return { items: rows.map((s) => clientSettlementView(s, lineCounts.get(s.id))) };
+      const sums = await settlementLineSums(tx, rows.map((s) => s.id));
+      return { items: rows.map((s) => clientSettlementView(s, sums.get(s.id)!.count)) };
     });
   }
 
@@ -216,12 +211,13 @@ export class ClientSettlementsController {
       const issuedAt = s.issuedAt ?? new Date(8.64e15);
       const view = clientSettlementView(s, countLines(s.lines));
       // FIN-0142: the same statement as the admin, client sign, no carrier cost or margin. Both lists have SYP first.
+      const part = partOfLine(s.lines);
       const statements = statementParts(s, s.lines, 'client', await loadLineDetails(tx, s.lines));
       return {
         ...view,
         parts: view.parts.map((p, i) => ({ ...p, statement: statements[i].statement })),
         statement: view.net === null ? null : statements[0].statement,
-        lines: s.lines.filter((l) => !l.removedAt || l.removedAt >= issuedAt).map(clientLineView),
+        lines: s.lines.filter((l) => !l.removedAt || l.removedAt >= issuedAt).map((l) => clientLineView(l, part(l))),
         events: s.events
           .filter((e) => e.createdAt >= issuedAt || e.action === 'issued')
           // D-143 (I-03): a carrier-cost-only change is internal.

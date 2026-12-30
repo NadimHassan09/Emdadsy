@@ -5,7 +5,7 @@ import { IssueSettlementModal } from '../../components/finance/IssueSettlementMo
 import { LineAmountsModal } from '../../components/finance/LineAmountsModal';
 import { SettlementRateBox } from '../../components/finance/SettlementRateBox';
 import { SettlementRateNote } from '../../components/finance/SettlementRateNote';
-import { SettlementStatementView } from '../../components/finance/SettlementStatementView';
+import { partDollars, SettlementStatementView } from '../../components/finance/SettlementStatementView';
 import { SettlementTotals } from '../../components/finance/SettlementTotals';
 import { Link, useParams } from 'react-router-dom';
 
@@ -241,7 +241,7 @@ export function SettlementDetailPage() {
           <SettlementStatementView
             statement={statement}
             currency={part?.currency}
-            dollars={part?.feesUsd && { total: part.feesUsd, ofLine: (lineId) => lineById.get(lineId)?.feesUsd }}
+            dollars={partDollars(s, part)}
             isArabic={isArabic}
             lineActions={write && !part?.payment ? lineActions : undefined}
           />

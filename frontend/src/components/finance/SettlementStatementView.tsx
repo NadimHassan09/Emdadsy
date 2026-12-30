@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from 'react';
 
 import { moneyText } from '../../../../shared/lib/money-text';
-import type { FeesUsd, SettlementCurrency, Statement, StatementRow } from '../../api/settlements';
+import type { FeesUsd, SettlementCurrency, SettlementDetail, Statement, StatementRow } from '../../api/settlements';
 import { COLUMN_LABEL, FLAG_LABEL, netCaption, statementStatusLabel, TABLE_LABEL, TEXT_COLUMNS } from '../../lib/settlements';
 
 type Tab = 'overview' | 'cod' | 'fees' | 'summary';
@@ -10,14 +10,21 @@ const cell = 'px-2 py-1 text-end tabular-nums';
 const textCell = 'px-2 py-1 text-start';
 
 /** D-172: the dollars behind the lira fees, for the people who may read them. */
-export type StatementDollars = { total?: FeesUsd; ofLine: (id: string) => FeesUsd | undefined };
+export type StatementDollars = { total?: FeesUsd; charges?: string; ofLine: (id: string) => FeesUsd | undefined };
+/** The dollars of one part of a settlement. None in an answer to somebody who may not read them (D-182). */
+export function partDollars(s: Pick<SettlementDetail, 'lines'>, part?: SettlementDetail['parts'][number]): StatementDollars | undefined {
+  if (!part?.feesUsd) return undefined;
+  const byLine = new Map(s.lines.map((l) => [l.id, l.feesUsd]));
+  return { total: part.feesUsd, charges: part.chargesUsd, ofLine: (id) => byLine.get(id) };
+}
 const FEE_OF_COLUMN: Record<string, keyof FeesUsd> = { fulfillmentFee: 'packing', shippingFee: 'shipping', codFee: 'codFee', subscriptionFee: 'subscription' };
 
 /** Dollars read as they always did in this view; lira says that it is lira. */
 const amountText = (v: string, currency: SettlementCurrency, isArabic: boolean) =>
   currency === 'USD' ? v : moneyText(v, currency, isArabic ? 'ar' : 'en');
 
-function InDollars({ amount }: { amount: string | undefined }) {
+/** The dollars under an amount in lira. */
+export function InDollars({ amount }: { amount: string | undefined }) {
   return amount === undefined ? null : <div className="text-xs text-text-muted">{moneyText(amount, 'USD', 'en')}</div>;
 }
 
@@ -167,7 +174,10 @@ export function SettlementStatementView({
               ))}
               <tr className="border-t border-border-subtle font-semibold">
                 <td className="px-2 py-1">{t('Emdad charges', 'رسوم إمداد')}</td>
-                <td className={cell} data-testid="statement-fees-total">{money(statement.fees.total)}</td>
+                <td className={cell} data-testid="statement-fees-total">
+                  {money(statement.fees.total)}
+                  <InDollars amount={dollars?.charges} />
+                </td>
               </tr>
             </tbody>
           </table>
@@ -185,7 +195,10 @@ export function SettlementStatementView({
               </tr>
               <tr>
                 <td className="px-2 py-1">{t('− Emdad charges', '− رسوم إمداد')}</td>
-                <td className={cell}>{money(statement.summary.charges)}</td>
+                <td className={cell} data-testid="statement-summary-charges">
+                  {money(statement.summary.charges)}
+                  <InDollars amount={dollars?.charges} />
+                </td>
               </tr>
               <tr>
                 <td className="px-2 py-1">{t('+ Adjustments', '+ التعديلات')}</td>
