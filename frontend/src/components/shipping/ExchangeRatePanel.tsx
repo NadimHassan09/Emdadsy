@@ -14,6 +14,7 @@ import { TextField } from '../TextField';
 import { useToast } from '../ToastProvider';
 import { ExchangeRateApiForm } from './ExchangeRateApiForm';
 import { formatTimestamp } from './format-timestamp';
+import { ltrText } from '../../../../shared/lib/money-text';
 
 type RefusedError = Error & { code?: string; fields?: Record<string, string> };
 
@@ -33,7 +34,7 @@ export function ExchangeRatePanel({ canEdit }: { canEdit: boolean }) {
   const history = useQuery({ queryKey: MONEY_QK.history, queryFn: MoneyApi.history });
 
   const columns: Column<RateHistoryRow>[] = [
-    { header: t(['SYP for one dollar', 'ل.س لكل دولار']), accessor: (r) => <span className="tabular-nums">{rateText(r.newSypPerUsd)}</span> },
+    { header: t(['SYP for one dollar', 'SYP لكل دولار']), accessor: (r) => <span className="tabular-nums">{rateText(r.newSypPerUsd)}</span> },
     {
       header: t(['Source', 'المصدر']),
       accessor: (r) => (
@@ -100,7 +101,7 @@ function CurrentRate({ rate }: { rate: RateView | null }) {
   return (
     <div className="space-y-1">
       <p className="text-xl font-semibold tabular-nums text-text-strong">
-        {t([`${number} SYP for one dollar`, `${number} ل.س لكل دولار`])}
+        {t([`${number} SYP for one dollar`, `${ltrText(`${number} SYP`)} لكل دولار`])}
       </p>
       <p className="text-sm text-text-muted">
         {t(from)}, {formatTimestamp(rate.since)}
@@ -273,8 +274,8 @@ function ManualRateForm({ readsApi, number, onSaved }: { readsApi: boolean; numb
         <div className="w-60">
           <TextField
             id="exchange-rate"
-            label={t(['SYP for one dollar', 'ل.س لكل دولار'])}
-            aria-label={t(['SYP for one dollar', 'ل.س لكل دولار'])}
+            label={t(['SYP for one dollar', 'SYP لكل دولار'])}
+            aria-label={t(['SYP for one dollar', 'SYP لكل دولار'])}
             value={typed}
             placeholder={number ?? '138.50'}
             inputMode="decimal"
@@ -304,7 +305,7 @@ function ManualRateForm({ readsApi, number, onSaved }: { readsApi: boolean; numb
         {question
           ? t([
               `The rate would move from ${rateText(question.current)} to ${rateText(question.next)} SYP for one dollar. That is more than 25%.`,
-              `سيتغير السعر من ${rateText(question.current)} إلى ${rateText(question.next)} ل.س لكل دولار، أي أكثر من 25%.`,
+              `سيتغير السعر من ${rateText(question.current)} إلى ${ltrText(`${rateText(question.next)} SYP`)} لكل دولار، أي أكثر من 25%.`,
             ])
           : null}
       </ConfirmModal>

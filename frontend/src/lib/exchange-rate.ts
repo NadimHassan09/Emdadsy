@@ -13,7 +13,7 @@ export function isRateTyped(text: string): boolean {
   return /^\d{1,4}(\.\d{1,4})?$/.test(typed) && Number(typed) >= 20 && Number(typed) <= 2_000;
 }
 
-export const RATE_RANGE_TEXT: LocalizedMessage = ['Between 20 and 2,000 SYP for one dollar', 'بين 20 و 2,000 ل.س لكل دولار'];
+export const RATE_RANGE_TEXT: LocalizedMessage = ['Between 20 and 2,000 SYP for one dollar', 'بين 20 و \u20662,000 SYP\u2069 لكل دولار'];
 
 /** Where the global rate comes from. */
 export function rateSourceText(rate: { source: RateSource; sourceName: string | null }): LocalizedMessage {
@@ -34,7 +34,7 @@ const API_REASON: Record<string, LocalizedMessage> = {
   not_json: ['The answer is not JSON, so no number can be read from it.', 'الرد ليس بصيغة JSON، فلا يمكن قراءة رقم منه.'],
   no_value: ['There is no number at this place in the answer.', 'لا يوجد رقم في هذا المكان من الرد.'],
   not_a_number: ['At this place there is a text, not a number.', 'يوجد نص في هذا المكان وليس رقمًا.'],
-  out_of_range: ['The number is not a rate between 20 and 2,000 SYP for one dollar.', 'الرقم ليس سعرًا بين 20 و 2,000 ل.س لكل دولار.'],
+  out_of_range: ['The number is not a rate between 20 and 2,000 SYP for one dollar.', 'الرقم ليس سعرًا بين 20 و \u20662,000 SYP\u2069 لكل دولار.'],
   old_lira: ['This service still counts in old lira.', 'هذه الخدمة ما زالت تحسب بالليرة القديمة.'],
   page_changed: ['The Central Bank page looks different, so its rate was not read.', 'تغيّر شكل صفحة المصرف المركزي، لذلك لم يُقرأ السعر.'],
 };

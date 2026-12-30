@@ -362,7 +362,7 @@ function ReviewStep(props: {
                 : 'border-border-subtle text-text-muted'
             }`}
           >
-            {value === 'all' ? tr('All', 'الكل') : value === 'SYP' ? tr('SYP', 'ل.س') : value}
+            {value === 'all' ? tr('All', 'الكل') : value}
           </button>
         ))}
       </div>

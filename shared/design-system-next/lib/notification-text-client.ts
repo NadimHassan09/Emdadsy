@@ -10,6 +10,7 @@
  * notification-text.ts (CI: client-frontend/scripts/check-no-carrier-text.mjs).
  */
 
+import { ltrText } from '../../lib/money-text';
 export type NotificationTextInput = {
   type: string;
   title: string;
@@ -79,7 +80,7 @@ const resultByCurrencyAr = (r: string): string =>
     .split('. ')
     .map((sentence) => {
       const words = RESULT_WORDS_AR.find(([en]) => en.test(sentence));
-      return (words ? sentence.replace(words[0], words[1]) : sentence).replace(/ SYP\b/g, ' ل.س').replace(' and ', ' و ');
+      return (words ? sentence.replace(words[0], words[1]) : sentence).replace(/[\d,]+ SYP\b/g, ltrText).replace(' and ', ' و ');
     })
     .join('. ');
 

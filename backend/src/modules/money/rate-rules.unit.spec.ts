@@ -28,7 +28,7 @@ describe('(A1) a typed rate', () => {
       parseTypedRate('13850');
     } catch (err) {
       expect((err as Error).message).toContain('Between 20 and 2,000 SYP for one dollar');
-      expect((err as Error).message).toContain('بين 20 و 2,000 ل.س');
+      expect((err as Error).message).toContain('بين 20 و \u20662,000 SYP\u2069');
     }
   });
 

@@ -92,8 +92,8 @@ describe('one settlement', () => {
     api.arabic = true;
     api.get.mockResolvedValue(lira(syp));
     mount('/settlements/s1');
-    expect(await screen.findByTestId('client-settlement-owes')).toHaveTextContent('إمداد تدين لك بـ 2,480 ل.س');
-    expect(document.body.textContent).not.toMatch(/\$|USD|دولار|SYP/);
+    expect(await screen.findByTestId('client-settlement-owes')).toHaveTextContent('إمداد تدين لك بـ \u20662,480 SYP\u2069');
+    expect(document.body.textContent).not.toMatch(/\$|USD|دولار|SYP_NEW/);
   });
 
   it('dollars alone: one block, the amounts as before', async () => {

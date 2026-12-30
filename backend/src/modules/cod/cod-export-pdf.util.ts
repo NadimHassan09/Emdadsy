@@ -149,7 +149,6 @@ export function buildCodReportHtml(params: {
 
   // D-165: with lira on the paper every currency has its full name; a report without it stays as it was.
   const named = hasLira(view.records);
-  const unit = (currency: string) => (currency === 'SYP_NEW' && lang === 'ar' ? 'ل.س' : shownCode(currency));
   // One block per currency: amounts of different currencies are never added.
   const totals = (view.summary.byCurrency.length ? view.summary.byCurrency : [empty])
     .map((c) => {
@@ -169,7 +168,7 @@ export function buildCodReportHtml(params: {
   const groupAmount = (list: CodExportRecord[]) => {
     const amounts = summarizeCodRecords(list)
       .byCurrency.map((c) => ({ currency: c.currency, value: group === 'status' ? c.collected + c.uncollected + c.returned : c.collected }))
-      .map((c) => `${money(c.value, c.currency)} <small>${esc(unit(c.currency))}</small>`)
+      .map((c) => `${money(c.value, c.currency)} <small>${esc(shownCode(c.currency))}</small>`)
       .join(' + ');
     return group === 'status' ? amounts : `${esc(t.groupCollected)} ${amounts}`;
   };
@@ -189,9 +188,9 @@ export function buildCodReportHtml(params: {
     { label: t.city, width: 10, cell: (r) => `<bdi>${esc(r.city?.trim() || '—')}</bdi>` },
     {
       label: t.amount,
-      width: fitWidth(12, view.records.map((r) => `${amountText(parseCodAmount(r.currentAmount))}${unit(r.currency)}`)),
+      width: fitWidth(12, view.records.map((r) => `${amountText(parseCodAmount(r.currentAmount))}${shownCode(r.currency)}`)),
       kind: 'number',
-      cell: (r) => `<b>${money(parseCodAmount(r.currentAmount), r.currency)}</b> <small>${esc(unit(r.currency))}</small>`,
+      cell: (r) => `<b>${money(parseCodAmount(r.currentAmount), r.currency)}</b> <small>${esc(shownCode(r.currency))}</small>`,
     },
     {
       label: t.collection,

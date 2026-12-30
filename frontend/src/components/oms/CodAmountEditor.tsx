@@ -40,7 +40,7 @@ export function CodAmountFields({
 }) {
   const next = nextCodAmount(current, lines, draft);
   const lira = formCurrency(currency) === 'SYP';
-  const mark = currencyMark(formCurrency(currency), isArabicUi());
+  const mark = currencyMark(formCurrency(currency));
   const setMode = (mode: CodEditMode) => onChange({ ...draft, mode });
   const tab = (mode: CodEditMode, label: string) => (
     <button

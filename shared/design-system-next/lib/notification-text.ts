@@ -16,6 +16,7 @@ import {
   type NotificationTextInput,
   type Rule,
 } from './notification-text-client';
+import { ltrText } from '../../lib/money-text';
 
 export type { NotificationText, NotificationTextInput } from './notification-text-client';
 
@@ -206,7 +207,7 @@ const RULES: Record<string, Rule> = {
   admin_rate_waiting: {
     title: fixed('New exchange rate waiting', 'سعر صرف جديد بانتظار قرارك'),
     pattern: /^The exchange rate would move from ([\d.]+) to ([\d.]+) SYP\. It waits for your approval\.$/,
-    body: (m) => ({ en: m.input ?? '', ar: `سيتغير سعر الصرف من ${m[1]} إلى ${m[2]} ل.س. هو بانتظار موافقتك.` }),
+    body: (m) => ({ en: m.input ?? '', ar: `سيتغير سعر الصرف من ${m[1]} إلى ${ltrText(`${m[2]} SYP`)}. هو بانتظار موافقتك.` }),
     fallback: fixed('A new exchange rate waits for your approval.', 'سعر صرف جديد بانتظار موافقتك.'),
   },
   admin_rate_silent: {

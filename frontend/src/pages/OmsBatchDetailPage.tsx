@@ -596,7 +596,7 @@ export function OmsBatchDetailPage() {
                       <div className="mt-1 text-[11px] text-text-muted space-y-0.5">
                         {card.syp > 0 ? (
                           <div>
-                            {card.syp.toLocaleString()} SYP
+                            <bdi>{card.syp.toLocaleString()} SYP</bdi>
                           </div>
                         ) : null}
                         {card.usd > 0 ? <div>${card.usd.toFixed(2)} USD</div> : null}
@@ -634,7 +634,7 @@ export function OmsBatchDetailPage() {
                   <div className="rounded-lg bg-surface-sunken px-3 py-2">
                     <div className="text-text-muted">{isArabic ? 'مجموع الليرة' : 'SYP quotes'}</div>
                     <div className="mt-0.5 font-bold tabular-nums">
-                      {shippingAnalysis.sypTotal.toLocaleString()} SYP
+                      <bdi>{shippingAnalysis.sypTotal.toLocaleString()} SYP</bdi>
                     </div>
                   </div>
                   <div className="rounded-lg bg-surface-sunken px-3 py-2">
@@ -652,7 +652,7 @@ export function OmsBatchDetailPage() {
                   <div className="rounded-lg bg-surface-sunken px-3 py-2">
                     <div className="text-text-muted">{isArabic ? 'الإجمالي (SYP)' : 'Total (SYP)'}</div>
                     <div className="mt-0.5 font-bold tabular-nums">
-                      {shippingAnalysis.totals.syp === null ? noRate : `${Math.round(shippingAnalysis.totals.syp).toLocaleString()} SYP`}
+                      {shippingAnalysis.totals.syp === null ? noRate : <bdi>{Math.round(shippingAnalysis.totals.syp).toLocaleString()} SYP</bdi>}
                     </div>
                   </div>
                 </div>
@@ -662,7 +662,7 @@ export function OmsBatchDetailPage() {
                     <div className="mt-0.5">{noRate}</div>
                   ) : (
                     <>
-                      <div className="mt-0.5">
+                      <div className="mt-0.5" dir="ltr">
                         1 USD = {shippingAnalysis.totals.newSypPerUsd.toLocaleString()} SYP · 1 SYP ={' '}
                         {(1 / shippingAnalysis.totals.newSypPerUsd).toFixed(8)} USD
                       </div>

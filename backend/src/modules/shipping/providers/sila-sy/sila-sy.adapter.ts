@@ -1089,13 +1089,13 @@ export class SilaSyAdapter implements ShippingProvider {
 
     const quoteCurrency = (quotedCourier?.currency ?? '').trim().toUpperCase();
 
-    // Sila payload fields are observed (no checked-in OpenAPI). Do not change them from a guess.
+    // Sila payload fields: https://sila-sy.com/docs/api and what its live API accepted. Do not change them from a guess.
     // shipping_paid_by accepts merchant | receiver only, so reseller cannot be encoded.
     // Live create 10 Nov: shipping_paid_by=receiver requires pay_on_delivery.amount 0/omitted.
     // So COD + recipient-pays-shipping → fold carrier fee into COD and use merchant for shipping_paid_by
     // (recipient total = merchandise COD + shipping, matching Sila guidance point 5).
     // Province area_id is narrowed with Sila's own area API.
-    // Fee currency and COD currency are independent. Do not block when they differ.
+    // A COD above 0 must be in the currency of the courier's fee, else 400 currency_mismatch (sila-sy.com/docs/api, 2026-12-30).
     // District prefers city over neighbourhood. Branch-only couriers stay hidden for home delivery.
     if (input.payer === 'reseller') {
       throw new BadRequestException(

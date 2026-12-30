@@ -128,11 +128,11 @@ describe('carrier prices on the screens (A12)', () => {
     expect(document.body.textContent).toMatch(/\$3\.50.*≈ 490 SYP/);
     expect(screen.queryByTestId('quotes-not-compared')).toBeNull();
   });
-  it('in Arabic the lira reads 480 ل.س', () => {
+  it('in Arabic the lira reads 480 SYP', () => {
     document.documentElement.dir = 'rtl';
     document.documentElement.lang = 'ar';
     vi.spyOn(ShippingApi, 'getFx').mockResolvedValue({ usable: false, activeRate: null } as never);
-    expect(cards().container.textContent).toContain('480 ل.س');
+    expect(cards().container.textContent).toContain('480 SYP');
   });
   it('the bulk estimate is one line per currency', async () => {
     const line = (outboundOrderId: string, q: ReturnType<typeof quote>) => ({

@@ -88,7 +88,7 @@ export function OmsSheet({ isArabic }: { isArabic: boolean }) {
     reload: live.refetch,
   });
   const { currency } = money;
-  const mark = currency ? currencyMark(currency, isArabic) : '';
+  const mark = currency ? currencyMark(currency) : '';
   const cities = useMemo(() => listCities(), []);
 
   const load = useCallback(async () => {

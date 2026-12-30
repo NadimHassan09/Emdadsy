@@ -252,7 +252,7 @@ export function SettlementsPage() {
   const currencyFilter = (
     <Select data-testid="settlements-currency-filter" aria-label={t('Currency', 'العملة')} value={currency} onChange={(e) => setCurrency(e.target.value)}>
       <option value="">{t('All currencies', 'كل العملات')}</option>
-      <option value="SYP">{t('Syrian lira (SYP)', 'ليرة سورية (ل.س)')}</option>
+      <option value="SYP">{t('Syrian lira (SYP)', 'ليرة سورية (SYP)')}</option>
       <option value="USD">{t('US dollars (USD)', 'دولار أمريكي (USD)')}</option>
     </Select>
   );

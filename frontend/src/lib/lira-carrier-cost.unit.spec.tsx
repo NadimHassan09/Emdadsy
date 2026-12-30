@@ -21,7 +21,7 @@ const profit = { margin: '0.50', loss: false };
 describe('the carrier cost of an order', () => {
   it('at today\'s rate it is an estimate; at the rate of the settlement it is not', () => {
     expect(carrierCostLine(cost, 'en')).toBe('280.00 SYP · carrier (estimate: $2.00 at 140 per USD)');
-    expect(carrierCostLine(cost, 'ar')).toBe('280.00 ل.س · الناقل (تقديري: $2.00 بسعر 140 للدولار)');
+    expect(carrierCostLine(cost, 'ar')).toBe('\u2066280.00 SYP\u2069 · الناقل (تقديري: $2.00 بسعر 140 للدولار)');
     expect(carrierCostLine({ ...cost, estimated: false }, 'en')).toBe('280.00 SYP · carrier ($2.00 at 140 per USD)');
     expect([marginLine(profit, cost, 'en'), marginLine(profit, { ...cost, estimated: false }, 'en')]).toEqual(['$0.50 · estimate', '$0.50']);
   });

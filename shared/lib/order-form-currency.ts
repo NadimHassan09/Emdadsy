@@ -9,12 +9,11 @@ export type FormCurrency = 'USD' | 'SYP';
 export const formCurrency = (code: string | null | undefined): FormCurrency =>
   code === 'SYP_NEW' || code === 'SYP' ? 'SYP' : 'USD';
 
-/** The short form next to an amount or in a label. */
-export const currencyMark = (currency: FormCurrency, isArabic: boolean): string =>
-  currency === 'SYP' && isArabic ? 'ل.س' : currency;
+/** The short form next to an amount or in a label. D-189: the same in both languages. */
+export const currencyMark = (currency: FormCurrency): string => currency;
 
 const CURRENCY_NAME = {
-  SYP: { en: 'Syrian lira (SYP)', ar: 'بالليرة السورية (ل.س)' },
+  SYP: { en: 'Syrian lira (SYP)', ar: 'بالليرة السورية (SYP)' },
   USD: { en: 'US dollars (USD)', ar: 'بالدولار (USD)' },
 } as const;
 

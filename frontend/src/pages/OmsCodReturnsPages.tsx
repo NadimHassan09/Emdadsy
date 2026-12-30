@@ -453,7 +453,7 @@ export function OmsCodPage() {
       </Field>
       <Field label={t('Currency of the amount', 'عملة المبلغ')} htmlFor="cod-filter-currency">
         <Select id="cod-filter-currency" value={draftFilters.amountCurrency || currentCurrency} onChange={(e) => setDraft({ amountCurrency: e.target.value })}>
-          <option value="SYP">{t('Syrian lira (SYP)', 'ليرة سورية (ل.س)')}</option>
+          <option value="SYP">{t('Syrian lira (SYP)', 'ليرة سورية (SYP)')}</option>
           <option value="USD">{t('US dollars (USD)', 'دولار أمريكي (USD)')}</option>
         </Select>
       </Field>

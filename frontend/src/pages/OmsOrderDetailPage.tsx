@@ -969,7 +969,7 @@ export function OmsOrderDetailPage() {
                   {carrierCostQuery.data?.shipments.map((shipment) => (
                     <div key={shipment.id} className="rounded-lg border border-border-subtle p-3 text-sm">
                       <div className="text-text-body">
-                        {shipment.providerCode}: {shipment.actualCost ? `${shipment.actualCost} ${carrierCurrencyText(shipment.actualCostCurrency, isArabicUi() ? 'ar' : 'en')}` : tr('Pending', 'قيد الانتظار')}
+                        {shipment.providerCode}: {shipment.actualCost ? `${shipment.actualCost} ${carrierCurrencyText(shipment.actualCostCurrency)}` : tr('Pending', 'قيد الانتظار')}
                       </div>
                       {shipment.history.length === 0 ? (
                         <p className="mt-1 text-text-muted">{tr('No verified cost changes yet.', 'لا توجد تغييرات تكلفة موثقة بعد.')}</p>
@@ -977,8 +977,8 @@ export function OmsOrderDetailPage() {
                         <ul className="mt-2 space-y-1 text-text-muted">
                           {shipment.history.map((change) => (
                             <li key={change.id}>
-                              {change.previousAmount ?? '—'} {carrierCurrencyText(change.previousCurrency, isArabicUi() ? 'ar' : 'en')} → {change.amount}{' '}
-                              {carrierCurrencyText(change.currency, isArabicUi() ? 'ar' : 'en')} · {change.source}
+                              {change.previousAmount ?? '—'} {carrierCurrencyText(change.previousCurrency)} → {change.amount}{' '}
+                              {carrierCurrencyText(change.currency)} · {change.source}
                               {change.eventAt ? ` · ${new Date(change.eventAt).toLocaleString()}` : ''}
                             </li>
                           ))}

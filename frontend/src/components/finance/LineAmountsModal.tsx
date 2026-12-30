@@ -127,7 +127,7 @@ export function LineAmountsModal({
     setValues((v) => ({ ...v, [f]: '' }));
     setCalculated((c) => [...c.filter((x) => x !== f), f]);
   };
-  const unit = (f: LineAmountField) => (!lira ? '' : inLira(line, f) ? t(' (SYP)', ' (ل.س)') : t(' (USD)', ' (دولار)'));
+  const unit = (f: LineAmountField) => (!lira ? '' : inLira(line, f) ? t(' (SYP)', ' (SYP)') : t(' (USD)', ' (دولار)'));
 
   const input = 'w-full rounded-md border bg-surface px-2 py-1 tabular-nums';
   return (

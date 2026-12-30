@@ -18,7 +18,7 @@ export function parseTypedRate(typed: unknown): Prisma.Decimal {
   }
   throw new BadRequestException({
     code: 'RATE_RANGE',
-    message: 'Between 20 and 2,000 SYP for one dollar. / بين 20 و 2,000 ل.س لكل دولار.',
+    message: 'Between 20 and 2,000 SYP for one dollar. / بين 20 و \u20662,000 SYP\u2069 لكل دولار.',
   });
 }
 
