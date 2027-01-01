@@ -37,9 +37,11 @@ import { clientMediaSrc } from '../lib/client-media';
 import { clientNavForRole, type ClientNavItem } from '../lib/rbac';
 import { resolveClientPageTitle } from '../lib/page-titles';
 import { clientNotificationHref } from '../services/clientNotificationsService';
+import { markWhatsNewSeen } from '../services/authService';
 import { fetchClientFinanceFeatures } from '../services/clientSettlementsService';
 import { BillingRestrictionBanner } from './BillingRestrictionBanner';
 import { ClientRoleAccessBanner } from './ClientRoleAccessBanner';
+import { ShopGuideModal } from './ShopGuideModal';
 
 const NAV_ICONS: Record<string, IconName> = {
   '/dashboard': 'dashboard',
@@ -61,7 +63,7 @@ const NAV_ICONS: Record<string, IconName> = {
 };
 
 export function PortalLayout(): ReactElement {
-  const { logout, user } = useAuth();
+  const { logout, user, refreshUser } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { pathname } = useLocation();
@@ -484,6 +486,7 @@ export function PortalLayout(): ReactElement {
   );
 
   return (
+    <>
     <div id="client-portal-root" key={language}>
       <AppShell.SkipNav />
       <Shell
@@ -597,5 +600,8 @@ export function PortalLayout(): ReactElement {
         </button>
       </Popover>
     </div>
+    {/* Outside the frame: a language change rebuilds the frame, and the guide would start again. */}
+    <ShopGuideModal user={user} isArabic={isArabic} onSeen={(id) => markWhatsNewSeen(id).then(refreshUser)} />
+    </>
   );
 }

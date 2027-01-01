@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { AuthApi } from '../api/auth';
 import { WHATS_NEW, shouldShowWhatsNew, type WhatsNewNote } from '../data/whats-new';
+import { canAccessPath } from '../lib/rbac';
 import { Button } from './Button';
 
 /** The bottom of the printed label: its COD cell folds away and "prepaid" takes the whole row. */
@@ -34,13 +35,13 @@ function PrepaidLabelArt() {
 const ART: Record<string, () => ReactNode> = { '2026-12-26-prepaid': PrepaidLabelArt };
 
 interface Props {
-  user: { id: string; whatsNewSeen?: string | null } | null;
+  user: { id: string; role: string; whatsNewSeen?: string | null } | null;
   isArabic: boolean;
   note?: WhatsNewNote | null;
   now?: Date;
 }
 
-/** Shown once per note to the accounts in WHATS_NEW_READER_IDS; closing it is saved on the account (data/whats-new.ts). */
+/** Shown once per note to every account; closing it is saved on the account (data/whats-new.ts). */
 export function WhatsNewModal({ user, isArabic, note = WHATS_NEW, now }: Props) {
   const navigate = useNavigate();
   const [closed, setClosed] = useState(false);
@@ -64,7 +65,7 @@ export function WhatsNewModal({ user, isArabic, note = WHATS_NEW, now }: Props) 
       description={new Intl.DateTimeFormat(isArabic ? 'ar-SY-u-nu-latn' : 'en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(note.date))}
       footer={
         <>
-          {note.action && (
+          {note.action && canAccessPath(user?.role, note.action.to) && (
             <Button
               variant="secondary"
               onClick={() => {

@@ -59,6 +59,7 @@ export class ClientAuthService {
         companyId: true,
         fullName: true,
         avatarPath: true,
+        whatsNewSeen: true,
       },
     });
 
@@ -143,11 +144,12 @@ export class ClientAuthService {
         companyId: user.companyId,
         companyName: company?.name ?? null,
         avatarUrl: toAvatarPublicUrl(user.avatarPath),
+        whatsNewSeen: user.whatsNewSeen ?? null,
       },
     };
   }
 
-  async getMe(user: ClientPrincipal): Promise<ClientPrincipal & { avatarUrl: string | null; googleLinked: boolean; googleEmail: string | null }> {
+  async getMe(user: ClientPrincipal): Promise<ClientPrincipal & { avatarUrl: string | null; googleLinked: boolean; googleEmail: string | null; whatsNewSeen: string | null }> {
     const row = await this.prisma.user.findUnique({
       where: { id: user.id },
       select: {
@@ -159,6 +161,7 @@ export class ClientAuthService {
         avatarPath: true,
         googleSub: true,
         googleEmail: true,
+        whatsNewSeen: true,
         company: { select: { name: true } },
       },
     });
@@ -175,7 +178,13 @@ export class ClientAuthService {
       avatarUrl: toAvatarPublicUrl(row.avatarPath),
       googleLinked: Boolean(row.googleSub),
       googleEmail: row.googleEmail ?? null,
+      whatsNewSeen: row.whatsNewSeen ?? null,
     };
+  }
+
+  /** D-190: the account closed this guide (client-frontend/src/data/shop-guide.ts), so it is not shown to it again on any device. */
+  async markWhatsNewSeen(user: ClientPrincipal, guideId: string): Promise<void> {
+    await this.prisma.user.update({ where: { id: user.id }, data: { whatsNewSeen: guideId }, select: { id: true } });
   }
 
   async uploadAvatar(user: ClientPrincipal, file: Express.Multer.File) {

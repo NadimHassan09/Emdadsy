@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * "What's new" (client request 2026-12-26): after an update Emdad's owner sees once what changed.
- * Nobody else sees it, other super admins included (user 2026-12-26: "only for Mr. Yusuf"), closing it is saved on the account, and old news is not shown to anyone.
+ * "What's new" (client request 2026-12-26): after an update everyone at Emdad sees once what changed.
+ * It was for the owner alone until 2027-01-01 (user: "show it for everyone, not only Mr. Yusuf"). Closing it is saved on the account, and old news is not shown to anyone.
  */
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const markSeen = vi.hoisted(() => vi.fn());
 vi.mock('../api/auth', () => ({ AuthApi: { markWhatsNewSeen: markSeen } }));
 
-import { WHATS_NEW, WHATS_NEW_DAYS, WHATS_NEW_READER_IDS, shouldShowWhatsNew, type WhatsNewNote } from '../data/whats-new';
+import { WHATS_NEW, WHATS_NEW_DAYS, shouldShowWhatsNew, type WhatsNewNote } from '../data/whats-new';
 import { WhatsNewModal } from './WhatsNewModal';
 
 const NOTE: WhatsNewNote = {
@@ -25,9 +25,9 @@ const NOTE: WhatsNewNote = {
   action: { label: { ar: 'افتح', en: 'Open it' }, to: '/orders/oms/new' },
 };
 const NOW = new Date('2026-12-27T09:00:00Z');
-const OWNER = { id: WHATS_NEW_READER_IDS[0], whatsNewSeen: null };
+const OWNER = { id: 'owner', role: 'super_admin', whatsNewSeen: null };
 
-function show(user: { id: string; whatsNewSeen?: string | null } | null, isArabic = false, note: WhatsNewNote | null = NOTE) {
+function show(user: { id: string; role: string; whatsNewSeen?: string | null } | null, isArabic = false, note: WhatsNewNote | null = NOTE) {
   const ui = (ar: boolean) => (
     <MemoryRouter initialEntries={['/orders/oms']}>
       <WhatsNewModal user={user} isArabic={ar} note={note} now={NOW} />
@@ -47,14 +47,19 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('who sees it', () => {
-  it('the owner, when he has not seen this note', () => {
-    show(OWNER);
+  it.each(['super_admin', 'wh_manager', 'wh_operator', 'finance', 'viewer'])('every account that has not seen it (%s)', (role) => {
+    show({ id: 'anyone', role, whatsNewSeen: null });
     expect(screen.getByRole('dialog', { name: "What's new" })).toHaveTextContent('Headline');
   });
 
-  it('no other account, not even another super admin', () => {
-    show({ id: 'a30aced0-0000-4000-8000-000000000000', role: 'super_admin', whatsNewSeen: null } as never);
-    expect(screen.queryByRole('dialog')).toBeNull();
+  it('the button to a page is only for those who can open that page', () => {
+    const note = { ...NOTE, action: { label: NOTE.action!.label, to: '/settings/order-currency' } };
+    show({ ...OWNER, role: 'wh_operator' }, false, note);
+    expect(screen.queryByRole('button', { name: 'Open it' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Got it' })).toBeInTheDocument();
+    cleanup();
+    show(OWNER, false, note);
+    expect(screen.getByRole('button', { name: 'Open it' })).toBeInTheDocument();
   });
 
   it('nobody before the account is loaded, and nobody when the update has no note', () => {
@@ -123,6 +128,11 @@ describe('closing it', () => {
 });
 
 describe('what it says', () => {
+  it('the note of this release speaks to all staff, not to the owner alone', () => {
+    const text = WHATS_NEW ? [WHATS_NEW.text, ...WHATS_NEW.more.map((m) => m.text)].map((t) => `${t.ar} ${t.en}`).join(' ') : '';
+    expect(text).not.toMatch(/you decide|أنت من يحدد/i);
+  });
+
   it('Arabic', () => {
     show(OWNER, true);
     const dialog = screen.getByRole('dialog', { name: 'الجديد في النظام' });
