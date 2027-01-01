@@ -8,6 +8,8 @@ import { carrierFormToSavePayload, type CarrierShippingFormValue } from './carri
 const SRC = join(__dirname, '../..');
 /** Where the name stays: how an old shipment reads, and how its payer is shown. */
 const HISTORY = ['lib/timeline-actor.ts', 'lib/shipping-payer.ts'];
+/** The whole name, with or without a joined و/ف/ب/ل/ك; not the same letters inside a word such as تحسينات. */
+const SENA = /\bsena(_|\b)|(?<!\p{L})[وفبلك]?سينا(?!\p{L})/iu;
 
 const sources = (dir = ''): string[] =>
   readdirSync(join(SRC, dir), { withFileTypes: true }).flatMap((e) => {
@@ -17,10 +19,15 @@ const sources = (dir = ''): string[] =>
   });
 
 describe('D-169 Sena is offered nowhere', () => {
+  it('knows the name from a word that only contains its letters', () => {
+    for (const text of ['سينا', 'شحن مع سينا.', 'وسينا', 'لسينا', "'SENA_X'", 'Sena']) expect(SENA.test(text), text).toBe(true);
+    for (const text of ['تحسينات', 'تحسينا', 'Kasena']) expect(SENA.test(text), text).toBe(false);
+  });
+
   it('no source names it, apart from the labels of old shipments', () => {
     const files = sources();
     expect(files.length).toBeGreaterThan(200);
-    const named = files.filter((f) => /\bsena(_|\b)|سينا/i.test(readFileSync(join(SRC, f), 'utf8')));
+    const named = files.filter((f) => SENA.test(readFileSync(join(SRC, f), 'utf8')));
     expect(named.filter((f) => !HISTORY.includes(f))).toEqual([]);
   });
 
