@@ -811,6 +811,7 @@ export class InventoryService {
               lot: head.lot,
               operator: head.operator,
               movementType: head.movementType,
+              returnReference: null,
               referenceType: head.referenceType,
               referenceId: head.referenceId,
               quantity: qty,
