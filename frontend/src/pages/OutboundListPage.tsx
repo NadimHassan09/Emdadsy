@@ -37,9 +37,9 @@ import { SectionSubNavCard } from '../components/SectionSubNavCard';
 import { useClaimSectionNav } from '../components/section-nav-ownership';
 import { useToast } from '../components/ToastProvider';
 import { QK } from '../constants/query-keys';
-import { useDefaultWarehouseId } from '../hooks/useDefaultWarehouse';
 import { useFilters } from '../hooks/useFilters';
 import { useUrlFilters } from '../hooks/useUrlFilters';
+import { useWarehouseFilter } from '../hooks/useWarehouseFilter';
 import {
   CHUNK_SIZE_STANDARD,
   useChunkedServerPagination,
@@ -49,6 +49,7 @@ import { invalidateWorkflowTasksInventory } from '../lib/invalidate-wms-queries'
 import { canAccessInternalTransfer, canSeeMoney, isReadOnlyRole, isViewerRole } from '../lib/rbac';
 import { OutboundOrderEditWindow } from '../components/orders/WarehouseOrderEditWindow';
 import { ClientFilterSelect } from '../components/ClientFilterSelect';
+import { WarehouseFilterSelect } from '../components/WarehouseFilterSelect';
 
 type OutListDraft = {
   orderSearch: string;
@@ -56,6 +57,8 @@ type OutListDraft = {
   createdFrom: string;
   createdTo: string;
   companyId: string;
+  /** '' = every warehouse. */
+  warehouseId: string;
 };
 
 function outboundLabel(label: string, isArabic: boolean): string {
@@ -64,6 +67,8 @@ function outboundLabel(label: string, isArabic: boolean): string {
     'Outbound orders': 'طلبات الصادر',
     'New outbound': 'صادر جديد',
     'All clients': 'كل العملاء',
+    Warehouse: 'المستودع',
+    'All warehouses': 'كل المستودعات',
     'More filters': 'فلاتر أخرى',
     'Reset all': 'إعادة تعيين الكل',
     Done: 'تم',
@@ -73,7 +78,6 @@ function outboundLabel(label: string, isArabic: boolean): string {
     'Remove a filter or reset them all.': 'أزل فلتراً أو أعد تعيين الكل.',
     'No outbound orders match the filters.': 'لا توجد طلبات صادر مطابقة للفلاتر.',
     'No outbound orders yet': 'لا توجد طلبات صادر بعد',
-    'Warehouse not resolved yet.': 'لم يتم تحديد المستودع بعد.',
     Allocated: 'محجوز',
     Retry: 'إعادة المحاولة',
     Import: 'استيراد',
@@ -161,7 +165,7 @@ export function OutboundListPage() {
   const openCreate = () => {
     navigate('/orders/outbound/new');
   };
-  const { warehouseId: wid } = useDefaultWarehouseId();
+  const warehouses = useWarehouseFilter(t('All warehouses'));
 
   const initialList = useMemo<OutListDraft>(
     () => ({
@@ -170,6 +174,7 @@ export function OutboundListPage() {
       createdFrom: '',
       createdTo: '',
       companyId: '',
+      warehouseId: '',
     }),
     [],
   );
@@ -187,9 +192,10 @@ export function OutboundListPage() {
 
   useUrlFilters(initialList, applyPatch);
 
+  const warehouseId = warehouses.idOf(appliedFilters.warehouseId);
   const listParams = useMemo(
-    () => buildOutboundListParams(appliedFilters, wid),
-    [appliedFilters, wid],
+    () => buildOutboundListParams(appliedFilters, warehouseId),
+    [appliedFilters, warehouseId],
   );
 
   const pagination = useChunkedServerPagination<OutboundOrder>({
@@ -198,17 +204,17 @@ export function OutboundListPage() {
     fetchChunk: (offset, limit) => OutboundApi.list({ ...listParams, offset, limit }),
     rtQueryKeyPrefix: QK.outboundOrders,
     chunkQueryKeyPrefix: 'outbound-orders-chunk',
-    enabled: !!wid,
+    enabled: warehouses.ready,
   });
 
   const summaryParams = useMemo(
-    () => buildOutboundListParams({ ...appliedFilters, status: '' }, wid),
-    [appliedFilters, wid],
+    () => buildOutboundListParams({ ...appliedFilters, status: '' }, warehouseId),
+    [appliedFilters, warehouseId],
   );
   const summaryQuery = useQuery({ placeholderData: keepPreviousData,
     queryKey: [...QK.outboundOrders, 'status-summary', summaryParams],
     queryFn: () => OutboundApi.list({ ...summaryParams, limit: 1 }),
-    enabled: !!wid,
+    enabled: warehouses.ready,
   });
   const statusCounts = summaryQuery.data?.statusCounts ?? {};
 
@@ -439,6 +445,8 @@ export function OutboundListPage() {
     });
   if (appliedFilters.companyId)
     filterChips.push({ key: 'client', label: t('Client'), value: clientName ?? appliedFilters.companyId, onRemove: clear({ companyId: '' }) });
+  if (warehouseId)
+    filterChips.push({ key: 'warehouse', label: t('Warehouse'), value: warehouses.labelOf(warehouseId), onRemove: clear({ warehouseId: '' }) });
   if (appliedFilters.createdFrom.trim() || appliedFilters.createdTo.trim())
     filterChips.push({
       key: 'dates',
@@ -515,6 +523,14 @@ export function OutboundListPage() {
     </>
   );
 
+  const warehouseFilter = (
+    <WarehouseFilterSelect
+      label={t('Warehouse')}
+      options={warehouses.options}
+      value={warehouses.idOf(draftFilters.warehouseId)}
+      onChange={(id) => setDraft({ warehouseId: id })}
+    />
+  );
   const statusFilter = (
     <Field label={t('Status')} htmlFor="outbound-filter-status">
       <Select
@@ -556,13 +572,6 @@ export function OutboundListPage() {
       <PageHead title={t('Outbound orders')} actions={pageActions} />
       <SectionSubNavCard isArabic={isArabic} />
 
-      {!wid && (
-        <Alert tone="warning" title="Warehouse not configured">
-          No default warehouse is set. Contact your administrator to configure warehouse settings before creating
-          outbound orders.
-        </Alert>
-      )}
-
       {pagination.isError && (
         <Alert tone="danger" title="Failed to load outbound orders">
           There was a problem retrieving your orders. Check your connection and try again.{' '}
@@ -587,13 +596,16 @@ export function OutboundListPage() {
           label: t('Search'),
         }}
         quick={
-          <ClientFilterSelect
-            label={t('Client')}
-            allLabel={t('All clients')}
-            clients={companiesQuery.data}
-            value={draftFilters.companyId}
-            onChange={(companyId) => setDraft({ companyId })}
-          />
+          <>
+            {warehouseFilter}
+            <ClientFilterSelect
+              label={t('Client')}
+              allLabel={t('All clients')}
+              clients={companiesQuery.data}
+              value={draftFilters.companyId}
+              onChange={(companyId) => setDraft({ companyId })}
+            />
+          </>
         }
         moreLabel={t('More filters')}
         moreCount={moreCount || undefined}
@@ -614,6 +626,7 @@ export function OutboundListPage() {
             }}
           />
         ),
+          warehouse: () => warehouseFilter,
           dates: () => datesFilter,
         }}
         resetLabel={t('Reset all')}
@@ -640,13 +653,11 @@ export function OutboundListPage() {
         rowMenu={rowActions}
         rowMenuLabel={t('Open actions')}
         pager={pagination.serverPagination}
-        loading={pagination.isInitialLoading || !wid}
+        loading={pagination.isInitialLoading || !warehouses.ready}
         onRowClick={(o) => navigate(`/orders/outbound/${o.id}`)}
         labels={tableLabels}
         empty={
-          !wid ? (
-            t('Warehouse not resolved yet.')
-          ) : hasActiveFilters ? (
+          hasActiveFilters ? (
             <EmptyState
               icon="outbound"
               title={t('No outbound orders match the filters.')}

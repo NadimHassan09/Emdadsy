@@ -37,9 +37,9 @@ import { SectionSubNavCard } from '../components/SectionSubNavCard';
 import { useClaimSectionNav } from '../components/section-nav-ownership';
 import { useToast } from '../components/ToastProvider';
 import { QK } from '../constants/query-keys';
-import { useDefaultWarehouseId } from '../hooks/useDefaultWarehouse';
 import { useFilters } from '../hooks/useFilters';
 import { useUrlFilters } from '../hooks/useUrlFilters';
+import { useWarehouseFilter } from '../hooks/useWarehouseFilter';
 import {
   CHUNK_SIZE_STANDARD,
   useChunkedServerPagination,
@@ -50,6 +50,7 @@ import { invalidateWorkflowTasksInventory } from '../lib/invalidate-wms-queries'
 import { canAccessInternalTransfer, isReadOnlyRole, isViewerRole } from '../lib/rbac';
 import { InboundOrderEditWindow } from '../components/orders/WarehouseOrderEditWindow';
 import { ClientFilterSelect } from '../components/ClientFilterSelect';
+import { WarehouseFilterSelect } from '../components/WarehouseFilterSelect';
 
 type ListDraft = {
   orderSearch: string;
@@ -57,6 +58,8 @@ type ListDraft = {
   createdFrom: string;
   createdTo: string;
   companyId: string;
+  /** '' = every warehouse. */
+  warehouseId: string;
 };
 
 function inboundLabel(label: string, isArabic: boolean): string {
@@ -65,6 +68,8 @@ function inboundLabel(label: string, isArabic: boolean): string {
     'Inbound orders': 'طلبات الوارد',
     'New inbound': 'وارد جديد',
     'All clients': 'كل العملاء',
+    Warehouse: 'المستودع',
+    'All warehouses': 'كل المستودعات',
     'More filters': 'فلاتر أخرى',
     'Reset all': 'إعادة تعيين الكل',
     Done: 'تم',
@@ -87,7 +92,6 @@ function inboundLabel(label: string, isArabic: boolean): string {
     'No inbound orders yet': 'لا توجد طلبات وارد بعد',
     'Create your first inbound order to start receiving stock.':
       'أنشئ أول طلب وارد لبدء استلام المخزون.',
-    'Warehouse not resolved yet.': 'لم يتم تحديد المستودع بعد.',
     'Order #': 'رقم الطلب #',
     Status: 'الحالة',
     'Expected arrival': 'تاريخ الوصول المتوقع',
@@ -148,7 +152,7 @@ export function InboundListPage() {
   const openCreate = () => {
     navigate('/orders/inbound/new');
   };
-  const { warehouseId: wid } = useDefaultWarehouseId();
+  const warehouses = useWarehouseFilter(t('All warehouses'));
 
   const initialList = useMemo<ListDraft>(
     () => ({
@@ -157,6 +161,7 @@ export function InboundListPage() {
       createdFrom: '',
       createdTo: '',
       companyId: '',
+      warehouseId: '',
     }),
     [],
   );
@@ -174,9 +179,10 @@ export function InboundListPage() {
 
   useUrlFilters(initialList, applyPatch);
 
+  const warehouseId = warehouses.idOf(appliedFilters.warehouseId);
   const listParams = useMemo(
-    () => buildInboundListParams(appliedFilters, wid),
-    [appliedFilters, wid],
+    () => buildInboundListParams(appliedFilters, warehouseId),
+    [appliedFilters, warehouseId],
   );
 
   const pagination = useChunkedServerPagination<InboundOrder>({
@@ -185,17 +191,17 @@ export function InboundListPage() {
     fetchChunk: (offset, limit) => InboundApi.list({ ...listParams, offset, limit }),
     rtQueryKeyPrefix: QK.inboundOrders,
     chunkQueryKeyPrefix: 'inbound-orders-chunk',
-    enabled: !!wid,
+    enabled: warehouses.ready,
   });
 
   const summaryParams = useMemo(
-    () => buildInboundListParams({ ...appliedFilters, status: '' }, wid),
-    [appliedFilters, wid],
+    () => buildInboundListParams({ ...appliedFilters, status: '' }, warehouseId),
+    [appliedFilters, warehouseId],
   );
   const summaryQuery = useQuery({ placeholderData: keepPreviousData,
     queryKey: [...QK.inboundOrders, 'status-summary', summaryParams],
     queryFn: () => InboundApi.list({ ...summaryParams, limit: 1 }),
-    enabled: !!wid,
+    enabled: warehouses.ready,
   });
   const statusCounts = summaryQuery.data?.statusCounts ?? {};
 
@@ -387,6 +393,8 @@ export function InboundListPage() {
     });
   if (appliedFilters.companyId)
     filterChips.push({ key: 'client', label: t('Client'), value: clientName ?? appliedFilters.companyId, onRemove: clear({ companyId: '' }) });
+  if (warehouseId)
+    filterChips.push({ key: 'warehouse', label: t('Warehouse'), value: warehouses.labelOf(warehouseId), onRemove: clear({ warehouseId: '' }) });
   if (appliedFilters.createdFrom.trim() || appliedFilters.createdTo.trim())
     filterChips.push({
       key: 'dates',
@@ -402,9 +410,7 @@ export function InboundListPage() {
 
   const hasActiveFilters = filterChips.length > 0 || Boolean(appliedFilters.status.trim());
 
-  const emptyContent = !wid ? (
-    t('Warehouse not resolved yet.')
-  ) : hasActiveFilters ? (
+  const emptyContent = hasActiveFilters ? (
     <EmptyState
       icon="inbound"
       title={t('No inbound orders match the filters.')}
@@ -448,6 +454,14 @@ export function InboundListPage() {
     </>
   );
 
+  const warehouseFilter = (
+    <WarehouseFilterSelect
+      label={t('Warehouse')}
+      options={warehouses.options}
+      value={warehouses.idOf(draftFilters.warehouseId)}
+      onChange={(id) => setDraft({ warehouseId: id })}
+    />
+  );
   const statusFilter = (
     <Field label={t('Status')} htmlFor="inbound-filter-status">
       <Select
@@ -489,12 +503,6 @@ export function InboundListPage() {
       <PageHead title={t('Inbound orders')} actions={pageActions} />
       <SectionSubNavCard isArabic={isArabic} />
 
-      {!wid && (
-        <Alert tone="warning" title="Warehouse not configured">
-          The active warehouse could not be resolved. Contact your administrator.
-        </Alert>
-      )}
-
       {pagination.isError && (
         <Alert tone="danger" title="Could not load inbound orders">
           Check your connection and try refreshing the page.{' '}
@@ -519,13 +527,16 @@ export function InboundListPage() {
           label: t('Search'),
         }}
         quick={
-          <ClientFilterSelect
-            label={t('Client')}
-            allLabel={t('All clients')}
-            clients={companiesQuery.data}
-            value={draftFilters.companyId}
-            onChange={(companyId) => setDraft({ companyId })}
-          />
+          <>
+            {warehouseFilter}
+            <ClientFilterSelect
+              label={t('Client')}
+              allLabel={t('All clients')}
+              clients={companiesQuery.data}
+              value={draftFilters.companyId}
+              onChange={(companyId) => setDraft({ companyId })}
+            />
+          </>
         }
         moreLabel={t('More filters')}
         moreCount={moreCount || undefined}
@@ -546,6 +557,7 @@ export function InboundListPage() {
             }}
           />
         ),
+          warehouse: () => warehouseFilter,
           dates: () => datesFilter,
         }}
         resetLabel={t('Reset all')}
@@ -567,7 +579,7 @@ export function InboundListPage() {
         rowMenu={rowActions}
         rowMenuLabel={t('Open actions')}
         onRowClick={(o) => navigate(`/orders/inbound/${o.id}`)}
-        loading={pagination.isInitialLoading || !wid}
+        loading={pagination.isInitialLoading || !warehouses.ready}
         empty={emptyContent}
         pager={pagination.serverPagination}
         labels={tableLabels}

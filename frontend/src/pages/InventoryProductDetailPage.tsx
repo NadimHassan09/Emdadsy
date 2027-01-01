@@ -28,13 +28,14 @@ import {
 
 import { InventoryApi, type LedgerRow, type StockRow } from '../api/inventory';
 import { ProductsApi, type ProductUom } from '../api/products';
+import { WarehouseFilterSelect } from '../components/WarehouseFilterSelect';
 import { QK } from '../constants/query-keys';
-import { useDefaultWarehouseId } from '../hooks/useDefaultWarehouse';
 import {
   CHUNK_SIZE_STANDARD,
   useChunkedServerPagination,
 } from '../hooks/useChunkedServerPagination';
 import { useFilters } from '../hooks/useFilters';
+import { useWarehouseFilter } from '../hooks/useWarehouseFilter';
 import {
   fmtSignedDelta,
   ledgerEntryDetailPath,
@@ -196,17 +197,19 @@ type MovementDraft = {
   operatorSearch: string;
   lotNumber: string;
   locationId: string;
+  /** '' = every warehouse. */
+  warehouseId: string;
 };
 
 export function InventoryProductDetailPage() {
   const { productId = '' } = useParams<{ productId: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { warehouseId: wid } = useDefaultWarehouseId();
   const isArabic =
     typeof window !== 'undefined' &&
     (window.localStorage.getItem('wms-ui-language') === 'AR' || document.documentElement.dir === 'rtl');
   const t = (en: string, ar: string) => (isArabic ? ar : en);
+  const warehouses = useWarehouseFilter(t('All warehouses', 'كل المستودعات'));
 
   const rawTabParam = searchParams.get('tab');
   const normalizedTabParam =
@@ -226,27 +229,23 @@ export function InventoryProductDetailPage() {
     enabled: !!productId,
   });
 
-  const stockFilterKey = useMemo(
-    () => ({ productId, warehouseId: wid || '' }),
-    [productId, wid],
-  );
+  const stockFilterKey = useMemo(() => ({ productId }), [productId]);
 
   const fetchStockChunk = useCallback(
     (offset: number, limit: number) =>
       InventoryApi.stock({
         productId,
-        warehouseId: wid || undefined,
         offset,
         limit,
       }),
-    [productId, wid],
+    [productId],
   );
 
   const stockTotals = useQuery({
-    queryKey: [...QK.inventoryStock, 'totals', productId, wid || ''],
+    queryKey: [...QK.inventoryStock, 'totals', productId],
     queryFn: () =>
-      InventoryApi.stock({ productId, warehouseId: wid || undefined, limit: 1, offset: 0 }),
-    enabled: !!productId && !!wid,
+      InventoryApi.stock({ productId, limit: 1, offset: 0 }),
+    enabled: !!productId,
     select: (res) => res.totals,
   });
 
@@ -256,7 +255,7 @@ export function InventoryProductDetailPage() {
     fetchChunk: fetchStockChunk,
     rtQueryKeyPrefix: QK.inventoryStock,
     chunkQueryKeyPrefix: 'inventory-stock-chunk',
-    enabled: !!productId && !!wid,
+    enabled: !!productId,
   });
 
   const stockRows = useMemo(() => {
@@ -323,18 +322,16 @@ export function InventoryProductDetailPage() {
       'inventory',
       'balance-history',
       productId,
-      wid || '',
       chartRange.from,
       chartRange.to,
     ],
     queryFn: () =>
       InventoryApi.balanceHistory({
         productId,
-        warehouseId: wid || undefined,
         from: chartRange.from,
         to: chartRange.to,
       }),
-    enabled: !!productId && !!wid && activeTab === 'stock-movement',
+    enabled: !!productId && activeTab === 'stock-movement',
   });
 
   const movementInitial = useMemo<MovementDraft>(
@@ -346,6 +343,7 @@ export function InventoryProductDetailPage() {
       operatorSearch: '',
       lotNumber: '',
       locationId: '',
+      warehouseId: '',
     }),
     [],
   );
@@ -374,10 +372,11 @@ export function InventoryProductDetailPage() {
     { value: 'adjustment', label: t('Adjustment', 'تعديل') },
   ];
 
+  const mvWarehouseId = warehouses.idOf(mvApplied.warehouseId);
   const movementParams = useMemo(
     () => ({
       productId,
-      warehouseId: wid || undefined,
+      warehouseId: mvWarehouseId || undefined,
       movementType: mvApplied.movementType || undefined,
       createdFrom: mvApplied.createdFrom.trim() || undefined,
       createdTo: mvApplied.createdTo.trim() || undefined,
@@ -386,7 +385,7 @@ export function InventoryProductDetailPage() {
       lotNumber: mvApplied.lotNumber.trim() || undefined,
       locationId: mvApplied.locationId.trim() || undefined,
     }),
-    [productId, wid, mvApplied],
+    [productId, mvWarehouseId, mvApplied],
   );
 
   const movementPagination = useChunkedServerPagination<LedgerRow>({
@@ -395,7 +394,7 @@ export function InventoryProductDetailPage() {
     fetchChunk: (offset, limit) => InventoryApi.ledger({ ...movementParams, offset, limit }),
     rtQueryKeyPrefix: ['inventory', 'ledger', productId],
     chunkQueryKeyPrefix: 'inventory-product-ledger-chunk',
-    enabled: !!productId && !!wid && activeTab === 'stock-movement',
+    enabled: !!productId && warehouses.ready && activeTab === 'stock-movement',
   });
 
   const locationColumns: DataColumn<StockRow>[] = [
@@ -409,6 +408,7 @@ export function InventoryProductDetailPage() {
         </span>
       ),
     },
+    { key: 'warehouse', label: t('Warehouse', 'المستودع'), render: (r) => r.warehouse.name },
     { key: 'lot', label: t('Lot', 'الدفعة'), render: (r) => <span className="ed-mono">{r.lot?.lotNumber ?? '—'}</span> },
     { key: 'onhand', label: t('On hand', 'المتوفر'), align: 'right', render: (r) => <b>{fmtQty(r.quantityOnHand)}</b> },
     {
@@ -470,15 +470,6 @@ export function InventoryProductDetailPage() {
   const totalAvailable = fmtQty(stockTotals.data?.quantityAvailable ?? '0');
 
   if (!productId) return null;
-  if (!wid) {
-    return (
-      <Page>
-        <Alert tone="warning" title={t('Warehouse not configured', 'المستودع غير محدد')}>
-          {t('Resolve warehouse configuration…', 'يلزم تهيئة المستودع…')}
-        </Alert>
-      </Page>
-    );
-  }
   if (product.isLoading || stockPagination.isInitialLoading) {
     return (
       <Page>
@@ -512,6 +503,13 @@ export function InventoryProductDetailPage() {
       label: t('Movement type', 'نوع الحركة'),
       value: movementTypeOptions.find((o) => o.value === mvApplied.movementType)?.label ?? mvApplied.movementType,
       onRemove: () => setMvDraft({ movementType: '' }),
+    });
+  if (mvWarehouseId)
+    mvChips.push({
+      key: 'warehouse',
+      label: t('Warehouse', 'المستودع'),
+      value: warehouses.labelOf(mvWarehouseId),
+      onRemove: () => setMvDraft({ warehouseId: '' }),
     });
   const mvTextChip = (key: keyof MovementDraft, label: string) => {
     const v = String(mvApplied[key] ?? '').trim();
@@ -593,6 +591,15 @@ export function InventoryProductDetailPage() {
         </option>
       ))}
     </Select>
+  );
+
+  const warehouseFilter = (
+    <WarehouseFilterSelect
+      label={t('Warehouse', 'المستودع')}
+      options={warehouses.options}
+      value={warehouses.idOf(mvDraft.warehouseId)}
+      onChange={(id) => setMvDraft({ warehouseId: id })}
+    />
   );
 
   return (
@@ -763,7 +770,10 @@ export function InventoryProductDetailPage() {
 
           <FilterBar
             quick={
-              typeFilter
+              <>
+                {typeFilter}
+                {warehouseFilter}
+              </>
             }
             moreLabel={t('More filters', 'فلاتر أخرى')}
             moreCount={mvMoreCount}
@@ -771,6 +781,7 @@ export function InventoryProductDetailPage() {
             chips={mvChips}
             chipEditors={{
               type: () => typeFilter,
+              warehouse: () => warehouseFilter,
               createdFrom: () => mvFields.createdFrom,
               createdTo: () => mvFields.createdTo,
               referenceSearch: () => mvFields.referenceSearch,
