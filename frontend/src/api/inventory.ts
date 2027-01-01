@@ -20,6 +20,8 @@ export interface StockQuery {
   companyId?: string;
   /** Owner report (2026-12-07): the stock cards filter the whole list on the server. */
   stockLevel?: StockLevel;
+  /** Also list products whose stock reached zero. */
+  includeZero?: boolean;
   limit?: number;
   offset?: number;
 }
@@ -88,6 +90,14 @@ export interface AvailabilityResult {
   availableForOrder?: string;
 }
 
+/** What a return movement points to: an online-order return or a warehouse return. */
+export interface ReturnReference {
+  source: 'oms' | 'warehouse';
+  number: string;
+  omsOrderId: string | null;
+  omsOrderNumber: string | null;
+}
+
 export interface LedgerRow {
   id: string;
   productId: string;
@@ -103,6 +113,8 @@ export interface LedgerRow {
   isOms?: boolean;
   omsOrderId?: string | null;
   omsOrderNumber?: string | null;
+  /** Only on return movements. */
+  returnReference?: ReturnReference | null;
   quantity: string;
   quantityChange: string;
   quantityBefore: string | null;

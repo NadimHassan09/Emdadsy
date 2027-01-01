@@ -63,6 +63,8 @@ function ledgerReferenceIdLabel(
       return t('Order #', 'رقم الطلب');
     case 'adjustment':
       return t('Adjustment ID', 'معرف التعديل');
+    case 'return_order':
+      return t('Return #', 'رقم المرتجع');
     default:
       return t('Reference ID', 'معرف المرجع');
   }
@@ -72,15 +74,18 @@ function LedgerMovementSummaryCard({
   headLine,
   referenceLabel,
   referenceTo,
+  isArabic,
   t,
 }: {
   headLine: LedgerRow;
   referenceLabel: string;
   referenceTo: string | null;
+  isArabic: boolean;
   t: (en: string, ar: string) => string;
 }) {
   const category = ledgerMovementCategory(headLine.movementType, headLine.isOms);
-  const movementLabel = ledgerMovementLabel(category);
+  const movementLabel = ledgerMovementLabel(category, isArabic);
+  const returned = headLine.returnReference;
   const refIdValue =
     referenceTo != null ? (
       <Link to={referenceTo} className="ed-link ed-mono">
@@ -106,6 +111,16 @@ function LedgerMovementSummaryCard({
             value={<span className="ed-mono">{headLine.product.sku}</span>}
           />
           <LedgerDetailField label={ledgerReferenceIdLabel(headLine.referenceType, t)} value={refIdValue} />
+          {returned?.omsOrderId && returned.omsOrderNumber ? (
+            <LedgerDetailField
+              label={t('Order #', 'رقم الطلب')}
+              value={
+                <Link to={`/orders/oms/${returned.omsOrderId}`} className="ed-link ed-mono">
+                  {returned.omsOrderNumber}
+                </Link>
+              }
+            />
+          ) : null}
           <LedgerDetailField label={t('Product', 'المنتج')} value={headLine.product.name} />
           <LedgerDetailField label={t('Client', 'العميل')} value={headLine.company.name} />
           <LedgerDetailField label={t('When', 'الوقت')} value={new Date(headLine.createdAt).toLocaleString()} />
@@ -163,8 +178,8 @@ export function InventoryLedgerEntryPage() {
     ],
     queryFn: async () => {
       if (!headLine?.referenceId) return { label: '—', to: null as string | null };
-      const { referenceType, referenceId, omsOrderId, omsOrderNumber } = headLine;
-      const to = ledgerReferenceAdminPath(referenceType, referenceId, omsOrderId);
+      const { referenceType, referenceId, omsOrderId, omsOrderNumber, returnReference } = headLine;
+      const to = ledgerReferenceAdminPath(referenceType, referenceId, omsOrderId, returnReference);
       switch (referenceType) {
         case 'inbound_order': {
           const order = await InboundApi.get(referenceId);
@@ -181,6 +196,8 @@ export function InventoryLedgerEntryPage() {
           const adj = await AdjustmentsApi.get(referenceId);
           return { label: adj.id, to };
         }
+        case 'return_order':
+          return { label: returnReference?.number || referenceId, to };
         default:
           return { label: referenceId, to };
       }
@@ -231,11 +248,12 @@ export function InventoryLedgerEntryPage() {
       {headLine ? (
         <LedgerMovementSummaryCard
           headLine={headLine}
-          referenceLabel={referenceMeta.data?.label ?? headLine.omsOrderNumber ?? headLine.referenceId}
+          referenceLabel={referenceMeta.data?.label ?? headLine.omsOrderNumber ?? headLine.returnReference?.number ?? headLine.referenceId}
           referenceTo={
             referenceMeta.data?.to ??
-            ledgerReferenceAdminPath(headLine.referenceType, headLine.referenceId, headLine.omsOrderId)
+            ledgerReferenceAdminPath(headLine.referenceType, headLine.referenceId, headLine.omsOrderId, headLine.returnReference)
           }
+          isArabic={isArabic}
           t={t}
         />
       ) : null}

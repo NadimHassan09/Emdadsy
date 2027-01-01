@@ -100,13 +100,13 @@ describe('M2-01 B — what the page sends', () => {
   });
 
   it('B1: a chosen warehouse is sent as warehouseId', () => {
-    expect(buildInventoryStockParams(applied, 'w-aleppo')).toEqual({ warehouseId: 'w-aleppo' });
+    expect(buildInventoryStockParams(applied, 'w-aleppo')).toEqual({ includeZero: true, warehouseId: 'w-aleppo' });
   });
 
   it('B2: "All" sends no warehouseId at all (not "", not "all", not null)', () => {
     const params = buildInventoryStockParams(applied, '');
     expect('warehouseId' in params).toBe(false);
-    expect(params).toEqual({});
+    expect(params).toEqual({ includeZero: true });
   });
 
   it('B3: the warehouse is combined with the client and the search', () => {
@@ -114,17 +114,17 @@ describe('M2-01 B — what the page sends', () => {
       { ...applied, companyId: ' c-1 ', searchCategory: 'sku', searchQuery: ' SKU-9 ' },
       'w-dam',
     );
-    expect(params).toEqual({ warehouseId: 'w-dam', companyId: 'c-1', sku: 'SKU-9' });
+    expect(params).toEqual({ includeZero: true, warehouseId: 'w-dam', companyId: 'c-1', sku: 'SKU-9' });
   });
 
   it('B3: every search category still maps to its own parameter', () => {
     const p = (searchCategory: typeof applied.searchCategory) =>
       buildInventoryStockParams({ ...applied, searchCategory, searchQuery: 'q' }, '');
-    expect(p('name')).toEqual({ productName: 'q' });
-    expect(p('sku')).toEqual({ sku: 'q' });
-    expect(p('barcode')).toEqual({ productBarcode: 'q' });
-    expect(p('lotNumber')).toEqual({ lotNumber: 'q' });
-    expect(p('inboundOrderNumber')).toEqual({ inboundOrderNumber: 'q' });
+    expect(p('name')).toEqual({ includeZero: true, productName: 'q' });
+    expect(p('sku')).toEqual({ includeZero: true, sku: 'q' });
+    expect(p('barcode')).toEqual({ includeZero: true, productBarcode: 'q' });
+    expect(p('lotNumber')).toEqual({ includeZero: true, lotNumber: 'q' });
+    expect(p('inboundOrderNumber')).toEqual({ includeZero: true, inboundOrderNumber: 'q' });
   });
 
   it('B5: a remembered warehouse that is no longer offered falls back to "All"', () => {
