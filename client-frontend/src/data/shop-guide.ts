@@ -1,4 +1,5 @@
-import type { FormCurrency } from '../../../shared/lib/order-form-currency';
+import { formCurrency } from '../../../shared/lib/order-form-currency';
+import type { LiveCurrencyCode } from '../services/clientMoneyService';
 
 /**
  * D-190: what every shop user reads once, as soon as new orders are in new Syrian pounds. The first screen says that
@@ -26,9 +27,9 @@ export const SHOP_GUIDE = { id: '2027-01-01-lira-guide' };
 export const notSeenYet = (user: { whatsNewSeen?: string | null } | null): boolean =>
   !!user && user.whatsNewSeen !== undefined && user.whatsNewSeen !== SHOP_GUIDE.id;
 
-/** `currency`: what new orders are in now; undefined while it is not known. */
-export const shouldShowShopGuide = (user: { whatsNewSeen?: string | null } | null, currency: FormCurrency | undefined): boolean =>
-  notSeenYet(user) && currency === 'SYP';
+/** `live`: what the server says new orders are in now; undefined while it is not known. */
+export const shouldShowShopGuide = (user: { whatsNewSeen?: string | null } | null, live: LiveCurrencyCode | undefined): boolean =>
+  notSeenYet(user) && formCurrency(live) === 'SYP';
 
 export const SHOP_GUIDE_STEPS: GuideStep[] = [
   {

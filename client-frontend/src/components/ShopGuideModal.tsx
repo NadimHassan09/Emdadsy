@@ -80,13 +80,13 @@ export function ShopGuideModal({ user, isArabic, onSeen }: Props): ReactElement 
   const [index, setIndex] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
   const moved = useRef(false);
-  const { data: currency } = useQuery({ ...ORDER_CURRENCY_QUERY, enabled: !closed && notSeenYet(user) });
+  const { data: live } = useQuery({ ...ORDER_CURRENCY_QUERY, enabled: !closed && notSeenYet(user) });
 
   useEffect(() => {
     if (moved.current) heading.current?.focus();
   }, [index]);
 
-  if (closed || !shouldShowShopGuide(user, currency)) return null;
+  if (closed || !shouldShowShopGuide(user, live)) return null;
 
   const lang = isArabic ? 'ar' : 'en';
   const step = SHOP_GUIDE_STEPS[index];

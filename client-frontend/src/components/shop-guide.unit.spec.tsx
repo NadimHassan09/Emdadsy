@@ -16,7 +16,6 @@ const currency = vi.hoisted(() => vi.fn());
 const get = vi.hoisted(() => vi.fn());
 const post = vi.hoisted(() => vi.fn());
 vi.mock('../services/apiClient', () => ({ apiClient: { get, post }, setUnauthorizedHandler: vi.fn() }));
-vi.mock('../services/clientMoneyService', () => ({ ORDER_CURRENCY_QUERY: { queryKey: ['client', 'order-currency'], queryFn: currency, retry: false } }));
 
 import { SHOP_GUIDE, SHOP_GUIDE_STEPS, shopApiPrompt, shouldShowShopGuide } from '../data/shop-guide';
 import { fetchCurrentUser, login } from '../services/authService';
@@ -29,7 +28,7 @@ function show(user: User, isArabic = false) {
   const ui = (ar: boolean) => (
     <QueryClientProvider client={client}><ShopGuideModal user={user} isArabic={ar} onSeen={markSeen} /></QueryClientProvider>
   );
-  const client = new QueryClient();
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const view = render(ui(isArabic));
   return { switchLanguage: (ar: boolean) => view.rerender(ui(ar)) };
 }
@@ -38,18 +37,25 @@ const settle = () => new Promise((r) => setTimeout(r, 20));
 
 beforeEach(() => {
   markSeen.mockReset().mockResolvedValue(undefined);
-  currency.mockReset().mockResolvedValue('SYP');
+  // What the server really sends: the code of the database, not the 'SYP' that people read.
+  currency.mockReset().mockResolvedValue('SYP_NEW');
+  get.mockReset().mockImplementation(async (url: string) => {
+    if (url !== '/money/order-currency') throw new Error(`unexpected ${url}`);
+    return { data: { currency: await currency() } };
+  });
 });
 afterEach(cleanup);
 
 describe('who sees it, and when', () => {
   it('every user who has not seen it; not again once seen, and not before the account is known', () => {
-    expect(shouldShowShopGuide(USER, 'SYP')).toBe(true);
-    expect(shouldShowShopGuide({ whatsNewSeen: 'older' }, 'SYP')).toBe(true);
-    expect(shouldShowShopGuide({ whatsNewSeen: SHOP_GUIDE.id }, 'SYP')).toBe(false);
-    expect(shouldShowShopGuide(null, 'SYP')).toBe(false);
+    expect(shouldShowShopGuide(USER, 'SYP_NEW')).toBe(true);
+    expect(shouldShowShopGuide({ whatsNewSeen: 'older' }, 'SYP_NEW')).toBe(true);
+    expect(shouldShowShopGuide({ whatsNewSeen: SHOP_GUIDE.id }, 'SYP_NEW')).toBe(false);
+    expect(shouldShowShopGuide(null, 'SYP_NEW')).toBe(false);
+    expect(shouldShowShopGuide(USER, 'USD')).toBe(false);
+    expect(shouldShowShopGuide(USER, undefined)).toBe(false);
     // An answer that does not say what was seen must not bring the guide back.
-    expect(shouldShowShopGuide({}, 'SYP')).toBe(false);
+    expect(shouldShowShopGuide({}, 'SYP_NEW')).toBe(false);
   });
 
   it('not while new orders are still in dollars, and it stays unread for the day they change', async () => {

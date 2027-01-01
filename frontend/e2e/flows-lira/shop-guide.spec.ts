@@ -38,9 +38,10 @@ test('The shop guide shows once per account', async ({ browser }) => {
 
     await ctx.clearCookies();
     await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+    const loaded = page.waitForResponse((r) => r.url().includes('/api/client/oms/returns') && r.ok());
     await signIn();
+    await loaded; // the last list of the dashboard: a guide that comes back would be open by now
     await expect(page.locator('#client-portal-root')).toBeVisible();
-    await page.waitForLoadState('networkidle');
     await expect(dialog).toHaveCount(0);
   } finally {
     await ctx.close();
