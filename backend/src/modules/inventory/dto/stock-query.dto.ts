@@ -58,6 +58,15 @@ export class StockQueryDto extends PaginationDto {
   @IsIn(['in_stock', 'low_stock', 'out_of_stock'])
   stockLevel?: 'in_stock' | 'low_stock' | 'out_of_stock';
 
+  /**
+   * Client report (2027-01-01): also list products whose stock reached zero (the admin Stock page).
+   * Off by default: the dashboard and the shops' stock figures count only products in the warehouse.
+   */
+  @QueryBoolOptional()
+  @IsOptional()
+  @IsBoolean()
+  includeZero?: boolean;
+
   /** Matches product name or SKU (case-insensitive substring). */
   @EmptyToUndefined()
   @IsOptional()

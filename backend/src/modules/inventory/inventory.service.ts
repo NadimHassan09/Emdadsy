@@ -48,6 +48,7 @@ import {
   type LedgerEntrySiblingRow,
   type LedgerGroupPageRow,
 } from './ledger-list.query';
+import { loadReturnReferences, type ReturnReference } from './return-reference.query';
 
 export interface AvailabilityResult {
   productId: string;
@@ -555,7 +556,14 @@ export class InventoryService {
       ]);
 
       const total = countRows[0]?.total ?? 0;
-      const items = pageRows.map((row) => this.mapLedgerGroupPageRow(row));
+      const returns = await loadReturnReferences(
+        tx,
+        pageRows.map((r) => ({ referenceType: r.reference_type, referenceId: r.reference_id })),
+      );
+      const items = pageRows.map((row) => ({
+        ...this.mapLedgerGroupPageRow(row),
+        returnReference: returns.get(row.reference_id) ?? null,
+      }));
 
       return { items, total, limit: query.limit, offset: query.offset };
     });
@@ -828,8 +836,13 @@ export class InventoryService {
           })
         : null;
 
+    const returns = await loadReturnReferences(this.prisma, [head]);
+    const returnReference = returns.get(head.referenceId) ?? null;
+
     const locMap = await this.buildLedgerLocationMap(scopedRows);
-    return { lines: scopedRows.map((row) => this.formatLedgerRow(row, locMap, omsOrder)) };
+    return {
+      lines: scopedRows.map((row) => this.formatLedgerRow(row, locMap, omsOrder, returnReference)),
+    };
   }
 
   private async buildLedgerLocationMap(
@@ -852,6 +865,7 @@ export class InventoryService {
     row: LedgerRowWithRelations,
     locMap: Map<string, LocationForLabel>,
     omsOrder?: { id: string; orderNumber: string } | null,
+    returnReference: ReturnReference | null = null,
   ) {
     // Prefer destination bin when available (e.g. putaway should show stored location).
     const locationId = row.toLocationId ?? row.fromLocationId;
@@ -875,6 +889,7 @@ export class InventoryService {
       isOms,
       omsOrderId: omsOrder?.id ?? null,
       omsOrderNumber: omsOrder?.orderNumber ?? null,
+      returnReference,
       referenceType: row.referenceType,
       referenceId: row.referenceId,
       quantity: row.quantity.toString(),

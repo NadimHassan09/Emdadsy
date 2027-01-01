@@ -51,6 +51,8 @@ export function effectiveInventoryWarehouseId(
 }
 
 export type InventoryStockParams = {
+  /** Client report (2027-01-01): a product that ran out stays on the page, so its history can be opened. */
+  includeZero: true;
   warehouseId?: string;
   companyId?: string;
   productName?: string;
@@ -61,7 +63,7 @@ export type InventoryStockParams = {
   stockLevel?: 'in_stock' | 'low_stock' | 'out_of_stock';
 };
 
-const SEARCH_PARAM: Record<InventorySearchCategory, Exclude<keyof InventoryStockParams, 'stockLevel'>> = {
+const SEARCH_PARAM: Record<InventorySearchCategory, Exclude<keyof InventoryStockParams, 'stockLevel' | 'includeZero'>> = {
   name: 'productName',
   sku: 'sku',
   barcode: 'productBarcode',
@@ -76,7 +78,7 @@ export function buildInventoryStockParams(
   /** Owner report (2026-12-07): the selected stock card, filtered on the server ('' = all). */
   stockLevel = '',
 ): InventoryStockParams {
-  const params: InventoryStockParams = {};
+  const params: InventoryStockParams = { includeZero: true };
   if (stockLevel === 'in_stock' || stockLevel === 'low_stock' || stockLevel === 'out_of_stock') {
     params.stockLevel = stockLevel;
   }

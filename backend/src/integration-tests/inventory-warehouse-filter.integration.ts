@@ -41,6 +41,8 @@ const ids = {
   locB: '',
   productA: '',
   productB: '',
+  productSoldOut: '',
+  productArchived: '',
 };
 
 const globalAdmin = (): AuthPrincipal => ({
@@ -123,10 +125,27 @@ async function setUp() {
   await addStock(ids.companyA, ids.productA, ids.locA, ids.whA, 7, 2);
   await addStock(ids.companyA, ids.productA, ids.locB, ids.whB, 5, 1);
   await addStock(ids.companyB, ids.productB, ids.locB, ids.whB, 4, 0);
+
+  // Sold out: client A had it in warehouse A and every piece left. An archived one must stay hidden.
+  const soldOut = await raw.product.create({
+    data: { companyId: ids.companyA, name: `M2-01 sold out ${tag}`, sku: `M201-SOLD-${tag}` },
+  });
+  const archived = await raw.product.create({
+    data: {
+      companyId: ids.companyA,
+      name: `M2-01 archived ${tag}`,
+      sku: `M201-ARCH-${tag}`,
+      status: 'archived',
+    },
+  });
+  ids.productSoldOut = soldOut.id;
+  ids.productArchived = archived.id;
+  await addStock(ids.companyA, ids.productSoldOut, ids.locA, ids.whA, 0, 0);
+  await addStock(ids.companyA, ids.productArchived, ids.locA, ids.whA, 0, 0);
 }
 
 async function tearDown() {
-  const productIds = [ids.productA, ids.productB].filter(Boolean);
+  const productIds = [ids.productA, ids.productB, ids.productSoldOut, ids.productArchived].filter(Boolean);
   if (productIds.length) {
     await raw.currentStock.deleteMany({ where: { productId: { in: productIds } } });
     await raw.product.deleteMany({ where: { id: { in: productIds } } });
@@ -250,6 +269,38 @@ const tests: TestCase[] = [
       const page1 = await service.stockByProductSummary(globalAdmin(), query({ limit: 1, offset: 0 }));
       assert.equal(page1.items.length, 1);
       assert.deepEqual(page1.levelCounts, all.levelCounts);
+    },
+  },
+  {
+    // Client report (2027-01-01): a product disappeared from the Stock page when its stock reached zero.
+    name: 'C7: includeZero keeps sold-out products in the list, the cards, the page and the export',
+    run: async () => {
+      const without = await service.stockByProductSummary(globalAdmin(), query());
+      assert.equal(without.total, 2, 'the default is unchanged: the dashboard and the shops count products in stock');
+
+      const all = await service.stockByProductSummary(globalAdmin(), query({ includeZero: true }));
+      assert.equal(all.total, 3, 'A, B and the sold-out one; never the archived one');
+      assert.deepEqual(all.levelCounts, { all: 3, inStock: 1, lowStock: 1, outOfStock: 1 });
+      const sold = rowFor(all.items, ids.productSoldOut);
+      assert.deepEqual([num(sold.onHand), num(sold.reserved), num(sold.available)], [0, 0, 0]);
+      assert.equal(num(rowFor(all.items, ids.productA).onHand), 12, 'the other totals do not change');
+
+      const out = await service.stockByProductSummary(
+        globalAdmin(),
+        query({ includeZero: true, stockLevel: 'out_of_stock' }),
+      );
+      assert.deepEqual(out.items.map((r: { productId: string }) => r.productId), [ids.productSoldOut]);
+      assert.equal(out.total, 1);
+
+      const whB = await service.stockByProductSummary(
+        globalAdmin(),
+        query({ includeZero: true, warehouseId: ids.whB }),
+      );
+      assert.equal(whB.total, 2, 'a warehouse that never held it does not list it');
+
+      const exp = await service.exportStockByProduct(globalAdmin(), query({ includeZero: true }), 'csv');
+      assert.equal(exp.rowCount, all.total, 'the export has the same rows as the screen');
+      assert.ok(String(exp.body).includes(`M201-SOLD-${tag}`));
     },
   },
 ];
