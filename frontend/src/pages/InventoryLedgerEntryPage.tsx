@@ -21,7 +21,6 @@ import { InboundApi } from '../api/inbound';
 import { InventoryApi, type LedgerRow } from '../api/inventory';
 import { OutboundApi } from '../api/outbound';
 import { QK } from '../constants/query-keys';
-import { useDefaultWarehouseId } from '../hooks/useDefaultWarehouse';
 import {
   fmtSignedDelta,
   ledgerMovementCategory,
@@ -145,20 +144,12 @@ export function InventoryLedgerEntryPage() {
     }
   }, [createdAtParam]);
 
-  const { warehouseId: wid } = useDefaultWarehouseId();
-
   const query = useQuery({
-    queryKey: wid
-      ? [...QK.ledgerEntry(wid, ledgerId, createdAt), companyIdOverride ?? 'default-company']
-      : ['inventory', 'ledger', 'entry', 'pending'],
-    queryFn: () =>
-      InventoryApi.ledgerEntry({
-        ledgerId,
-        createdAt,
-        warehouseId: wid || undefined,
-        companyIdOverride,
-      }),
-    enabled: !!wid && !!ledgerId && !!createdAt,
+    queryKey: [...QK.ledgerEntry('', ledgerId, createdAt), companyIdOverride ?? 'default-company'],
+    // No warehouse: the movement is found wherever it happened, and a receipt shows what came in
+    // (with a warehouse the server answers with what is left of it today).
+    queryFn: () => InventoryApi.ledgerEntry({ ledgerId, createdAt, companyIdOverride }),
+    enabled: !!ledgerId && !!createdAt,
   });
 
   const headLine = query.data?.lines?.[0];
@@ -235,8 +226,6 @@ export function InventoryLedgerEntryPage() {
           </Link>
         }
       />
-      {!wid ? <p className="ed-card-sub">Resolve warehouse configuration…</p> : null}
-
       {query.isError ? <p className="ed-text-danger">Could not load this movement.</p> : null}
 
       {headLine ? (
@@ -256,15 +245,11 @@ export function InventoryLedgerEntryPage() {
         columns={columns}
         rows={mergedRows}
         rowKey={(r) => r.key}
-        loading={query.isLoading || !wid}
+        loading={query.isLoading}
         empty={
           <EmptyState
             icon="list-checks"
-            title={
-              wid
-                ? t('No lot/location lines for this movement.', 'لا توجد بنود دفعة/موقع لهذه الحركة.')
-                : t('Warehouse not resolved yet.', 'لم يُحدد المستودع بعد.')
-            }
+            title={t('No lot/location lines for this movement.', 'لا توجد بنود دفعة/موقع لهذه الحركة.')}
           />
         }
         labels={isArabic ? DATA_TABLE_LABELS_AR : DATA_TABLE_LABELS_EN}
