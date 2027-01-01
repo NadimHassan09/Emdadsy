@@ -40,6 +40,7 @@ import {
   ledgerEntryDetailPath,
   ledgerMovementCategory,
   ledgerMovementLabel,
+  ledgerOrderLabel,
   ledgerSignedChange,
 } from '../lib/ledger-display';
 
@@ -459,7 +460,7 @@ export function InventoryProductDetailPage() {
     {
       key: 'order',
       label: t('Order', 'الطلب'),
-      render: (r) => <span className="ed-mono">{r.omsOrderNumber ?? `${r.referenceId.slice(0, 8)}…`}</span>,
+      render: (r) => <span className="ed-mono">{ledgerOrderLabel(r)}</span>,
     },
     { key: 'client', label: t('Client', 'العميل'), render: (r) => r.company.name },
   ];

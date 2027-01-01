@@ -1,4 +1,4 @@
-import type { LedgerRow } from '../api/inventory';
+import type { LedgerRow, ReturnReference } from '../api/inventory';
 
 export const fmtLedgerQty = (s: string | null | undefined): string => {
   if (s == null || s === '') return '—';
@@ -143,11 +143,24 @@ export function ledgerEntryDetailPath(ledgerId: string, createdAt: string, compa
   return companyId ? `${base}?companyId=${encodeURIComponent(companyId)}` : base;
 }
 
+/** "Order" column: the order number, or the return's own number; the short id only when there is neither. */
+export function ledgerOrderLabel(
+  row: Pick<LedgerRow, 'omsOrderNumber' | 'returnReference' | 'referenceId'>,
+): string {
+  return (
+    row.omsOrderNumber ||
+    row.returnReference?.omsOrderNumber ||
+    row.returnReference?.number ||
+    `${row.referenceId.slice(0, 8)}…`
+  );
+}
+
 /** Admin UI path for the ledger row's source document (order, OMS order, cycle count, or adjustment). */
 export function ledgerReferenceAdminPath(
   referenceType: string,
   referenceId: string,
   omsOrderId?: string | null,
+  returnReference?: ReturnReference | null,
 ): string | null {
   switch (referenceType) {
     case 'inbound_order':
@@ -155,7 +168,7 @@ export function ledgerReferenceAdminPath(
     case 'outbound_order':
       return omsOrderId ? `/orders/oms/${omsOrderId}` : `/orders/outbound/${referenceId}`;
     case 'return_order':
-      return `/returns/${referenceId}`;
+      return returnReference?.source === 'oms' ? `/oms/returns/${referenceId}` : `/returns/${referenceId}`;
     case 'cycle_count':
       return `/cycle-count/${referenceId}`;
     case 'adjustment':
