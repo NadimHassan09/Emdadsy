@@ -17,12 +17,12 @@ function ApiPrompt({ isArabic }: { isArabic: boolean }): ReactElement {
   return (
     <div className={BOX}>
       {/* The height cuts a line in half, so it is clear that there is more. */}
-      <pre tabIndex={0} dir="ltr" lang="en" className="m-0 max-h-[150px] overflow-y-auto whitespace-pre-wrap break-words pe-3 text-start font-sans text-xs leading-5 text-text-body">
+      <pre tabIndex={0} dir="ltr" lang="en" className="m-0 max-h-[122px] overflow-y-auto sm:max-h-[200px] whitespace-pre-wrap break-words pe-3 text-start font-sans text-sm leading-5 text-text-body sm:text-base sm:leading-6">
         {text}
       </pre>
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <Button variant="secondary" size="sm" onClick={() => void copy()}>{isArabic ? 'نسخ النص' : 'Copy the text'}</Button>
-        <span role="status" className="text-xs text-text-body">
+        <span role="status" className="text-sm text-text-body">
           {state === 'copied' && (isArabic ? 'تم النسخ. أعطه الآن للمبرمج أو لوكيل البرمجة.' : 'Copied. Now give it to your developer or programming agent.')}
           {state === 'failed' && (isArabic ? 'لم يتم النسخ. حدّد النص وانسخه بنفسك.' : 'Not copied. Select the text and copy it yourself.')}
         </span>
@@ -38,12 +38,12 @@ function Sample({ step, isArabic }: { step: GuideStep['key']; isArabic: boolean 
     return (
       <div aria-hidden="true" className={`${BOX} flex items-center justify-center gap-4 text-center`}>
         <span>
-          <span className="block text-xs text-text-muted">{isArabic ? 'قديمة' : 'Old'}</span>
+          <span className="block text-sm text-text-muted">{isArabic ? 'قديمة' : 'Old'}</span>
           <span className="tabular-nums">150,000</span>
         </span>
         <span>=</span>
         <span>
-          <span className="block text-xs text-text-muted">{isArabic ? 'جديدة' : 'New'}</span>
+          <span className="block text-sm text-text-muted">{isArabic ? 'جديدة' : 'New'}</span>
           <strong dir="ltr" className="tabular-nums text-text-strong">1,500 SYP</strong>
         </span>
       </div>
@@ -51,7 +51,7 @@ function Sample({ step, isArabic }: { step: GuideStep['key']; isArabic: boolean 
   return (
     <div aria-hidden="true" className={BOX}>
       {step === 'excel' ? (
-        <span className="mx-auto block w-56 overflow-hidden rounded border border-border text-center text-xs">
+        <span className="mx-auto block w-64 overflow-hidden rounded border border-border text-center text-sm">
           <span className="block bg-brand-800 px-2 py-1.5 font-semibold leading-5 text-white">
             <span dir="ltr" className="block">Unit Price (SYP)</span>
             <span dir="rtl" className="block">سعر القطعة بالليرة السورية الجديدة</span>
@@ -60,7 +60,7 @@ function Sample({ step, isArabic }: { step: GuideStep['key']; isArabic: boolean 
         </span>
       ) : (
         <span className="mx-auto block w-56 text-start">
-          <span className="mb-1 block text-xs font-medium text-text-body">{isArabic ? 'السعر (SYP)' : 'Price (SYP)'}</span>
+          <span className="mb-1 block text-sm font-medium text-text-body">{isArabic ? 'السعر (SYP)' : 'Price (SYP)'}</span>
           <span className="block rounded-lg border border-border-strong bg-surface-panel px-3 py-2 tabular-nums text-text-strong">1500</span>
         </span>
       )}
@@ -107,9 +107,9 @@ export function ShopGuideModal({ user, isArabic, onSeen }: Props): ReactElement 
       open
       onClose={close}
       dismissOnOverlay={false}
-      widthClass="max-w-md"
+      widthClass="max-w-lg"
       title={isArabic ? 'الجديد في حسابك' : "What's new in your account"}
-      description={isArabic ? `${index + 1} من ${SHOP_GUIDE_STEPS.length}` : `Page ${index + 1} of ${SHOP_GUIDE_STEPS.length}`}
+      description={<span className="text-sm">{isArabic ? `${index + 1} من ${SHOP_GUIDE_STEPS.length}` : `Page ${index + 1} of ${SHOP_GUIDE_STEPS.length}`}</span>}
       footer={
         <>
           {index > 0 && (
@@ -123,6 +123,8 @@ export function ShopGuideModal({ user, isArabic, onSeen }: Props): ReactElement 
         </>
       }
     >
+      {/* `text-base` is the normal text of the pages; the windows are one size smaller, too small for something to read. */}
+      <div className="text-base">
       <h3 ref={heading} tabIndex={-1} className="m-0 text-lg font-semibold leading-7 text-text-strong outline-none focus-visible:!shadow-none focus-visible:!outline-none">
         {step.title[lang]}
       </h3>
@@ -133,6 +135,7 @@ export function ShopGuideModal({ user, isArabic, onSeen }: Props): ReactElement 
           <li key={point.en}>{point[lang]}</li>
         ))}
       </List>
+      </div>
     </Modal>
   );
 }

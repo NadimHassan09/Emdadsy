@@ -62,7 +62,11 @@ export function WhatsNewModal({ user, isArabic, note = WHATS_NEW, now }: Props) 
       dismissOnOverlay={false}
       widthClass="max-w-md"
       title={isArabic ? 'الجديد في النظام' : "What's new"}
-      description={new Intl.DateTimeFormat(isArabic ? 'ar-SY-u-nu-latn' : 'en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(note.date))}
+      description={
+        <span className="text-sm">
+          {new Intl.DateTimeFormat(isArabic ? 'ar-SY-u-nu-latn' : 'en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(note.date))}
+        </span>
+      }
       footer={
         <>
           {note.action && canAccessPath(user?.role, note.action.to) && (
@@ -85,6 +89,8 @@ export function WhatsNewModal({ user, isArabic, note = WHATS_NEW, now }: Props) 
           <Art />
         </div>
       )}
+      {/* `text-base` is the normal text of the pages; the windows are one size smaller, too small for something to read. */}
+      <div className="text-base">
       <h3 className="m-0 text-lg font-semibold leading-7 text-text-strong">{note.title[lang]}</h3>
       <p className="mb-0 mt-1 leading-6">{note.text[lang]}</p>
       <ul className="m-0 mt-4 list-none p-0">
@@ -95,6 +101,7 @@ export function WhatsNewModal({ user, isArabic, note = WHATS_NEW, now }: Props) 
           </li>
         ))}
       </ul>
+      </div>
     </Modal>
   );
 }
