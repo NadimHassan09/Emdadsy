@@ -123,7 +123,7 @@ export function ShopGuideModal({ user, isArabic, onSeen }: Props): ReactElement 
         </>
       }
     >
-      <h3 ref={heading} tabIndex={-1} className="m-0 text-lg font-semibold leading-7 text-text-strong outline-none">
+      <h3 ref={heading} tabIndex={-1} className="m-0 text-lg font-semibold leading-7 text-text-strong outline-none focus-visible:!shadow-none focus-visible:!outline-none">
         {step.title[lang]}
       </h3>
       <p className="mb-0 mt-1 leading-6">{step.lead[lang]}</p>

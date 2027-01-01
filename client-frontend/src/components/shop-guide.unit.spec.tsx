@@ -160,23 +160,31 @@ describe('the text for the AI tool', () => {
     click('Next');
     click('Copy the text');
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Select the text'));
-    expect(screen.getByRole('dialog')).toHaveTextContent('In which currency are the prices in my store now?');
+    expect(screen.getByRole('dialog')).toHaveTextContent('In which currency are the prices in my store');
     vi.unstubAllGlobals();
   });
 
-  it.each(['en', 'ar'] as const)('follows the rules of the API and protects the prices (%s)', (lang) => {
+  it.each(['en', 'ar'] as const)('looks first, asks, changes, tests without sending, then sends one order (%s)', (lang) => {
     const text = SHOP_API_PROMPT[lang];
-    const docs = readFileSync(resolve(__dirname, '../../../backend/src/modules/client-portal/external-api/canonical-api-docs.ts'), 'utf8');
-    const order = body(text);
-    expect(order.currency).toBe('SYP');
-    expect(Number.isInteger(order.lines[0].unitPrice * order.lines[0].quantity)).toBe(true);
-    for (const field of [...Object.keys(order), ...Object.keys(order.lines[0])]) expect(docs).toContain(`"${field}"`);
-    expect(docs).toContain('/oms/orders');
-    for (const must of ['POST .../oms/orders', 'externalOrderId', 'Prepaid', '100', 'USD', '"fields"']) expect(text).toContain(must);
-    // The question about the store's own prices comes before any change.
-    expect(text.search(/FIRST, ASK ME|اسألني أولاً/)).toBeLessThan(text.search(/THEN CHANGE THE CODE|ثم عدّل الكود/));
-    // No rate: Emdad never gives one to a shop.
-    expect(text).not.toMatch(/\b1[2-5]\d(\.\d+)?\b(?! old)/);
+    expect(body(text)).toMatchObject({ currency: 'SYP', paymentMethod: 'COD', lines: [{ quantity: 2, unitPrice: 1500 }] });
+    const at = [1, 2, 3, 4, 5].map((n) => text.indexOf(`${lang === 'en' ? 'STEP' : 'الخطوة'} ${n}`));
+    expect(at.every((n) => n > 0)).toBe(true);
+    expect([...at].sort((x, y) => x - y)).toEqual(at);
+  });
+
+  it.each(['en', 'ar'] as const)('protects the money and the secret (%s)', (lang) => {
+    const text = SHOP_API_PROMPT[lang];
+    const rules = lang === 'en'
+      ? [/Change nothing yet/, /wait for my answer/, /Never choose a rate yourself/, /45 dollars must not become 45 pounds/, /do not send the order/, /Ask me first, send only one/, /added some by hand/, /Never show the API secret/, /how to undo it/]
+      : [/لا تغيّر شيئاً بعد/, /انتظر جوابي/, /لا تختر سعر صرف بنفسك/, /45 دولاراً لا تصبح 45 ليرة/, /فلا ترسل الطلب/, /اسألني أولاً، وأرسل طلباً واحداً فقط/, /أضفت بعضها بيدي/, /لا تعرض سر API/, /كيف نتراجع عنه/];
+    for (const rule of rules) expect(text).toMatch(rule);
+    // Emdad never gives a shop an exchange rate.
+    expect(text).not.toMatch(/(1|one) (USD|dollar) ?=|دولار ?= ?\d/i);
+  });
+
+  it('says the same in both languages', () => {
+    const shape = (t: string) => ({ steps: t.match(/^(STEP|الخطوة) \d/gm)?.length, lines: t.split('\n').length, cases: t.match(/^\d\. /gm)?.length });
+    expect(shape(SHOP_API_PROMPT.ar)).toEqual(shape(SHOP_API_PROMPT.en));
   });
 });
 
