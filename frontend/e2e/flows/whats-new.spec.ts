@@ -4,7 +4,7 @@ import { WHATS_NEW, WHATS_NEW_DAYS } from '../../src/data/whats-new';
 import { api } from './helpers/setup';
 import { ADMIN_URL, loginAdmin } from './helpers/ui';
 
-/** "What's new": the owner sees the note of an update once, and closing it is kept on the account. */
+/** "What's new": every account sees the note of an update once, and closing it is kept on the account. */
 test("What's new shows once and stays closed after a reload", async ({ page, request }) => {
   test.skip(
     !WHATS_NEW || Date.now() - Date.parse(`${WHATS_NEW.date}T00:00:00Z`) > WHATS_NEW_DAYS * 86_400_000,

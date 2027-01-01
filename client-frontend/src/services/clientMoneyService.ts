@@ -1,9 +1,11 @@
-import type { FormCurrency } from '../../../shared/lib/order-form-currency';
 import { apiClient } from './apiClient';
 
+/** What the server sends: the code of the database. Read it with `formCurrency`; a page never compares or shows it. */
+export type LiveCurrencyCode = 'USD' | 'SYP_NEW';
+
 /** D-162: the currency new orders are in now. Nothing else about money is asked here: no rate, no date. */
-export async function fetchOrderCurrency(): Promise<FormCurrency> {
-  const { data } = await apiClient.get<{ currency: FormCurrency }>('/money/order-currency');
+export async function fetchOrderCurrency(): Promise<LiveCurrencyCode> {
+  const { data } = await apiClient.get<{ currency: LiveCurrencyCode }>('/money/order-currency');
   return data.currency;
 }
 

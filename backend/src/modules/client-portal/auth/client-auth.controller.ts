@@ -23,6 +23,7 @@ import type { Request, Response } from 'express';
 import { Public } from '../../../common/auth/public.decorator';
 import { ClientPrincipal } from '../../../common/auth/client-principal.types';
 import { PasswordResetService } from '../../../common/password-reset/password-reset.service';
+import { WhatsNewSeenDto } from '../../auth/dto/whats-new-seen.dto';
 import { ClientUser } from './client-user.decorator';
 import { ClientAuthService } from './client-auth.service';
 import { ClientGoogleSignInService } from './client-google-sign-in.service';
@@ -78,6 +79,14 @@ export class ClientAuthController {
   @UseGuards(JwtClientAuthGuard)
   me(@ClientUser() user: ClientPrincipal) {
     return this.auth.getMe(user);
+  }
+
+  @Public()
+  @Post('whats-new-seen')
+  @HttpCode(204)
+  @UseGuards(JwtClientAuthGuard)
+  markWhatsNewSeen(@ClientUser() user: ClientPrincipal, @Body() dto: WhatsNewSeenDto) {
+    return this.auth.markWhatsNewSeen(user, dto.id);
   }
 
   @Public()

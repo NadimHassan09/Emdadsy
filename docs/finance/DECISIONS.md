@@ -2664,3 +2664,20 @@ The decisions of the order side (rate, switch, order entry, COD, carriers) come 
   new lira, and Sila's SYP is the new lira. Joud's direct API has no currency field, so a lira COD is still refused there (D-161).
 - No migration. No amount changes.
 - Tests: `d189-lira-sign`, `shipping-error`, `test:integration:lira-a` (D189).
+
+## D-190 Every shop user reads a short guide once when orders are in lira; the "What's new" note is for all staff (user 2027-01-01)
+
+- Status: approved by the user (member A).
+- Decision:
+  1. Client portal: a window of four pages, shown once per account: what changed (nothing is needed for what the shop has), the API,
+     the Excel file, adding an order by hand. Closing it is saved on the account (`users.whats_new_seen`), so it does not return on
+     another device. Sign-in and `/auth/me` both say what was seen.
+  2. It opens when new orders are in SYP, not at the release: until the switch an order or a file in SYP is refused, so a shop that
+     followed the guide earlier would be refused.
+  3. The API page has a text for the shop's developer or for an AI programming agent that can open its code. No product is named. It is in English and asks for answers in the owner's language. It first asks in which currency the store's
+     prices are, so that a dollar price is never sent as lira, and it never gives an exchange rate.
+  4. The guide never says who delivers, an exchange rate, or how Emdad sets its prices. Technical words stay on the API page.
+  5. Admin "What's new": every account sees it, not the owner alone (changes the rule of 2026-12-26). The button to a page shows only to
+     those who can open that page. The text holds no dollar price or cost of Emdad.
+- No migration. No amount changes.
+- Tests: `shop-guide`, `client-guide-seen`, `whats-new`, browser flow `flows-lira/shop-guide`.

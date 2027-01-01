@@ -10,6 +10,8 @@ export interface ClientUser {
   avatarUrl?: string | null;
   googleLinked?: boolean;
   googleEmail?: string | null;
+  /** The last guide this account closed (data/shop-guide.ts). Undefined: the server did not say. */
+  whatsNewSeen?: string | null;
 }
 
 export interface ClientLoginPayload {
@@ -24,5 +26,6 @@ export interface ClientLoginPayload {
     companyId: string;
     companyName: string | null;
     avatarUrl?: string | null;
+    whatsNewSeen?: string | null;
   };
 }

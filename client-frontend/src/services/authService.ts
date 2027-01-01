@@ -14,6 +14,7 @@ function mapUser(row: ClientLoginPayload['user'] | ClientUser): ClientUser {
     avatarUrl: 'avatarUrl' in row ? row.avatarUrl ?? null : null,
     googleLinked: 'googleLinked' in row ? row.googleLinked : undefined,
     googleEmail: 'googleEmail' in row ? row.googleEmail ?? null : undefined,
+    whatsNewSeen: row.whatsNewSeen,
   };
 }
 
@@ -38,6 +39,11 @@ export async function login(
 export async function fetchCurrentUser(): Promise<ClientUser> {
   const { data } = await apiClient.get<ClientUser>('/auth/me');
   return mapUser(data);
+}
+
+/** The account closed this guide, so it is not shown to it again on any device. */
+export async function markWhatsNewSeen(id: string): Promise<void> {
+  await apiClient.post('/auth/whats-new-seen', { id });
 }
 
 export async function logout(): Promise<void> {
