@@ -3,15 +3,20 @@
  * every problem of the order at once (2026-12-18: a client's order was refused with only
  * "Please enter a valid phone number for Syria.", and nothing in the logs said why).
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
 import { BadRequestException } from '@nestjs/common';
 import { OmsOrderStatus } from '@prisma/client';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 
 import { ClientPrincipal } from '../../../common/auth/client-principal.types';
 import { ShippingGeoService } from '../../shipping/shipping-geo.service';
 import { ClientOmsOrdersService } from '../oms/client-oms-orders.service';
 import { explainRecipientPhoneRefusal } from './api-phone-explain';
 import { canonicalApiDocs } from './canonical-api-docs';
-import { ExternalCreateOmsOrderDto } from './dto/external-create-oms-order.dto';
+import { ExternalCreateOmsOrderDto, ExternalOmsAddressDto } from './dto/external-create-oms-order.dto';
 import { ExternalOmsService } from './external-oms.service';
 
 const client: ClientPrincipal = {
@@ -299,5 +304,25 @@ describe('D-167 an API order names its currency', () => {
       expect(all).not.toMatch(/SYP_NEW|always USD/);
       if (now === 'SYP_NEW') expect(all).not.toMatch(/USD|dollar/i);
     }
+  });
+});
+
+describe('the API documentation (PDF) says which address parts are required', () => {
+  // Page 1 called the neighborhood optional while the API refused every order without it.
+  it('page 1 of the API documentation agrees with the field table and with the API', async () => {
+    const template = readFileSync(resolve(__dirname, '../../../pdf/templates/api-docs.html'), 'utf8');
+    const paragraph = /<p>Address:[^]*?<\/p>/.exec(template)?.[0] ?? '';
+    expect(paragraph).toMatch(/Governorate, City\/Area and Neighborhood are required/);
+    expect(paragraph).toMatch(/Street is optional/);
+    expect(paragraph).not.toMatch(/Neighborhood[^.]*optional/i);
+
+    const field = canonicalApiDocs('oms' as never).fields.find((f) => f.name === 'address.*');
+    expect(field?.required).toMatch(/governorate, city, neighborhood\); street is optional/);
+
+    const address = { governorate: 'دمشق', city: 'المزة', neighborhood: 'المزة فيلات شرقية' };
+    const refused = async (value: object) =>
+      (await validate(plainToInstance(ExternalOmsAddressDto, value))).map((e) => e.property);
+    expect(await refused(address)).toEqual([]);
+    expect(await refused({ ...address, neighborhood: '' })).toEqual(['neighborhood']);
   });
 });
