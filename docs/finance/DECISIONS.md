@@ -2674,7 +2674,7 @@ The decisions of the order side (rate, switch, order entry, COD, carriers) come 
      another device. Sign-in and `/auth/me` both say what was seen.
   2. It opens when new orders are in SYP, not at the release: until the switch an order or a file in SYP is refused, so a shop that
      followed the guide earlier would be refused.
-  3. The API page has a text to copy into the shop's AI tool or to send to its developer. It first asks in which currency the store's
+  3. The API page has a text for the shop's developer or for an AI programming agent that can open its code. No product is named. It is in English and asks for answers in the owner's language. It first asks in which currency the store's
      prices are, so that a dollar price is never sent as lira, and it never gives an exchange rate.
   4. The guide never says who delivers, an exchange rate, or how Emdad sets its prices. Technical words stay on the API page.
   5. Admin "What's new": every account sees it, not the owner alone (changes the rule of 2026-12-26). The button to a page shows only to

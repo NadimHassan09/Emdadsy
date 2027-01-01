@@ -3,7 +3,7 @@ import type { FormCurrency } from '../../../shared/lib/order-form-currency';
 /**
  * D-190: what every shop user reads once, as soon as new orders are in new Syrian pounds. The first screen says that
  * nothing is needed for what they already have; each of the others is for one way of adding orders. It is written for
- * people who are not technical; the only technical part is the text they give to an AI tool or to their developer.
+ * people who are not technical; the only technical part is the text they give to their developer or to an AI programming agent.
  *
  * It is not shown while new orders are in dollars: a shop that follows it then is refused.
  * Never write who delivers the orders, an exchange rate, or how Emdad sets its prices.
@@ -56,12 +56,15 @@ export const SHOP_GUIDE_STEPS: GuideStep[] = [
     },
     ordered: true,
     points: [
-      { ar: 'اضغط «نسخ النص». لا تحتاج إلى قراءته كاملاً.', en: 'Press “Copy the text”. You don’t need to read all of it.' },
       {
-        ar: 'الصقه في أداة الذكاء الاصطناعي التي تعدّل بها موقعك، مثل ChatGPT أو Claude، أو أرسله إلى المبرمج.',
-        en: 'Paste it into the AI tool you use for your website, such as ChatGPT or Claude, or send it to your developer.',
+        ar: 'اضغط «نسخ النص». النص بالإنجليزية لأنه للمبرمج، وفيه طلب بأن يكون الرد عليك بالعربية.',
+        en: 'Press “Copy the text”. You don’t need to read all of it.',
       },
-      { ar: 'أجب عن أسئلته. سيطلب منك تجربة طلب واحد قبل البقية.', en: 'Answer its questions. It will ask you to try one order before the rest.' },
+      {
+        ar: 'أعطه للمبرمج، أو لوكيل برمجة بالذكاء الاصطناعي يستطيع فتح كود موقعك.',
+        en: 'Give it to your developer, or to an AI programming agent that can open your website’s code.',
+      },
+      { ar: 'أجب عن الأسئلة التي تصلك، ثم جرّب طلباً واحداً قبل البقية.', en: 'Answer the questions you get, then try one order before the rest.' },
       {
         ar: 'حتى يتم ذلك، تُرفض الطلبات التي يرسلها موقعك، ويمكنك إضافتها بنفسك من هنا.',
         en: 'Until this is done, orders your website sends are refused. You can add them here yourself.',
@@ -116,12 +119,13 @@ const EXAMPLE = `{
 }`;
 
 /**
- * The text a shop gives to its AI tool or developer. What it says about the API is checked against the API itself in
- * `shop-ai-prompt.unit.spec.ts` (backend). It asks for the currency of the store's prices before any change, because
- * writing SYP next to a dollar price would turn 45 dollars into 45 pounds. Keep both languages line by line the same.
+ * The text a shop gives to its developer or to an AI programming agent. It is in English for every shop, because the
+ * code and the field names are, and it asks for answers in the language of the shop owner (user 2027-01-01).
+ * What it says about the API is checked against the API itself in `shop-ai-prompt.unit.spec.ts` (backend). It asks for
+ * the currency of the store's prices before any change: writing SYP next to a dollar price would turn 45 dollars into
+ * 45 pounds.
  */
-export const SHOP_API_PROMPT: GuideText = {
-  en: `You are a senior developer. I own an online store and I am not technical, so explain everything in simple words.
+export const shopApiPrompt = (talkTo: 'Arabic' | 'English'): string => `You are a senior developer. I own an online store and I am not technical. Talk to me in simple ${talkTo}: your questions, explanations and reports. Keep the code and the field names in English.
 
 GOAL
 My store sends its orders to Emdad through the Emdad API. Emdad now accepts new orders only in new Syrian pounds (SYP), not in US dollars. Update my store's code so that its orders are accepted with the right price. Emdad collects from my customer exactly the price you send, so a wrong price is worse than an order that was not sent.
@@ -139,7 +143,7 @@ ${EXAMPLE}
 
 STEP 1: LOOK FIRST
 Change nothing yet. Find every place that sends orders to Emdad, or shows amounts that come back from it. Tell me in a few lines how the price is calculated today.
-If my store uses a ready-made plugin that you cannot change, tell me, and write a message I can send to its maker.
+If you cannot open my store's code, or it uses a ready-made plugin that you cannot change, tell me. Do not guess. Write a message I can send to the person who can change it.
 
 STEP 2: ASK ME
 In which currency are the prices in my store? Show me one product with its price, and wait for my answer.
@@ -167,52 +171,4 @@ STEP 5: ONE REAL ORDER
 Every order you send is a real order. Ask me first, send only one, and wait while I check its price in the Emdad portal. After my yes, turn it on for all orders.
 Then list the orders that Emdad refused before this change, and ask me which ones to send again. I may have added some by hand.
 
-When you finish, tell me what you changed and how to undo it.`,
-  ar: `أنت مبرمج خبير. أنا صاحب متجر إلكتروني ولست مبرمجاً، لذلك اشرح لي كل شيء بكلمات بسيطة.
-
-الهدف
-متجري يرسل الطلبات إلى إمداد عن طريق Emdad API. أصبح إمداد يقبل الطلبات الجديدة بالليرة السورية الجديدة (SYP) فقط، وليس بالدولار. عدّل كود متجري حتى تُقبل طلباته بالسعر الصحيح. يحصّل إمداد من زبوني السعر الذي ترسله تماماً، لذلك السعر الخاطئ أسوأ من طلب لم يُرسل.
-
-واجهة إمداد الآن
-- إنشاء طلب: POST https://client.emdadsy.com/api/v1/oms/orders مع X-API-Key و X-API-Secret في الـ headers، كما يفعل الكود اليوم.
-- العملة "currency": "SYP" إلزامية في كل طلب. يُرفض الطلب بعملة USD أو بدون عملة.
-- السعر "unitPrice" هو سعر القطعة الواحدة بالليرة الجديدة: رقم صحيح بدون كسور.
-- إذا كان "paymentMethod" هو "Prepaid" فلا ترسل "unitPrice".
-- الطلب المرفوض يرجع HTTP 400، وفي "error.fields" ما يجب تصحيحه. هذا الطلب لم يُحفظ.
-- إرسال "externalOrderId" نفسه مرة أخرى لا يضيف طلباً ثانياً أبداً.
-- كل طلب تقرؤه من إمداد له "currency" خاصة به. الطلبات القديمة تبقى بعملة USD.
-مثال:
-${EXAMPLE}
-
-الخطوة 1: افحص أولاً
-لا تغيّر شيئاً بعد. ابحث عن كل مكان يرسل الطلبات إلى إمداد أو يعرض مبالغ راجعة منه. اشرح لي في بضعة أسطر كيف يُحسب السعر اليوم.
-إذا كان متجري يستخدم إضافة جاهزة لا يمكنك تعديلها، فأخبرني واكتب لي رسالة أرسلها إلى صاحب الإضافة.
-
-الخطوة 2: اسألني
-بأي عملة الأسعار في متجري؟ اعرض لي منتجاً واحداً مع سعره، وانتظر جوابي.
-- ليرة جديدة: أرسل السعر كما هو.
-- ليرة قديمة: اقسم على 100.
-- دولار: اطلب مني سعر الصرف، واحفظه في إعداد واحد أستطيع تغييره. لا تختر سعر صرف بنفسك أبداً.
-
-الخطوة 3: نفّذ التعديل
-- احسب السعر في مكان واحد، واستخدمه لكل الطلبات.
-- قرّب سعر القطعة إلى ليرة صحيحة.
-- إذا كان السعر أو سعر الصرف غير موجود فلا ترسل الطلب، وأخبرني.
-- لا ترسل رقماً بالدولار على أنه ليرة: 45 دولاراً لا تصبح 45 ليرة.
-- لا تجمع USD مع SYP أبداً.
-- اترك الباقي كما هو: بيانات الزبون و "externalOrderId" ومفتاح API. لا تعرض سر API أبداً.
-
-الخطوة 4: اختبر بدون إرسال
-اعرض لي جدولاً فيه النتيجة المتوقعة والنتيجة الفعلية للحالات التي تناسب متجري:
-1. قطعتان بسعر 1500 ليرة جديدة: يدفع الزبون 3000.
-2. سعر 150000 ليرة قديمة: يصبح "unitPrice" هو 1500.
-3. سعر بالدولار: السعر × سعر الصرف الذي أعطيتك إياه، رقماً صحيحاً.
-4. طلب Prepaid: فيه "currency" بقيمة "SYP" وليس فيه "unitPrice".
-ثم اعرض لي نص طلب كامل من متجري.
-
-الخطوة 5: طلب حقيقي واحد
-كل طلب ترسله هو طلب حقيقي. اسألني أولاً، وأرسل طلباً واحداً فقط، وانتظر حتى أتأكد من سعره في بوابة إمداد. بعد موافقتي شغّل التعديل لكل الطلبات.
-ثم اعرض لي الطلبات التي رفضها إمداد قبل هذا التعديل، واسألني أيها ترسله من جديد، فربما أضفت بعضها بيدي.
-
-عندما تنتهي، أخبرني بما غيّرته وكيف نتراجع عنه.`,
-};
+When you finish, tell me what you changed and how to undo it.`;

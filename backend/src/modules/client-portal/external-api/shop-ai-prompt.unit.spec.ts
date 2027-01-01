@@ -1,5 +1,5 @@
 /**
- * D-190: a shop copies a text from the portal into its AI tool, which then changes the shop's program by it. So what the
+ * D-190: a shop gives a text from the portal to its developer or AI programming agent, who changes the shop's program by it. So what the
  * text says about this API is checked here against the API itself: the example order, the address, the headers.
  */
 import { readFileSync } from 'node:fs';
@@ -38,7 +38,7 @@ function api(existing: object | null = null) {
 }
 const fieldsOf = (p: Promise<unknown>) => p.then(() => null, (e: { getResponse: () => { fields: Record<string, string> } }) => e.getResponse().fields);
 
-describe('the text for the AI tool of a shop says what this API does', () => {
+describe('the text for the developer of a shop says what this API does', () => {
   it('its example order is accepted as it is, and the customer pays 2 x 1500', async () => {
     const { oms, send } = api();
     await expect(send()).resolves.toMatchObject({ orderNumber: 'OMS-1', idempotentReplay: false });
@@ -65,12 +65,12 @@ describe('the text for the AI tool of a shop says what this API does', () => {
     expect(oms.createFromApi).not.toHaveBeenCalled();
   });
 
-  it('the address and the headers are the real ones, in both languages', () => {
-    expect(source.split(`POST ${API_BASE_URL}/oms/orders`)).toHaveLength(3);
+  it('the address and the headers are the real ones', () => {
+    expect(source.split(`POST ${API_BASE_URL}/oms/orders`)).toHaveLength(2);
     const guard = readFileSync(resolve(__dirname, 'api-key.guard.ts'), 'utf8').toLowerCase();
     expect(guard).toContain('x-api-key');
     expect(guard).toContain('x-api-secret');
-    expect(source.split('X-API-Key')).toHaveLength(3);
-    expect(source.split('X-API-Secret')).toHaveLength(3);
+    expect(source.split('X-API-Key')).toHaveLength(2);
+    expect(source.split('X-API-Secret')).toHaveLength(2);
   });
 });

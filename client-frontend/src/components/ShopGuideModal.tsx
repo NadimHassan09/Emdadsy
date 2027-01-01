@@ -3,27 +3,27 @@ import { useEffect, useRef, useState, type ReactElement } from 'react';
 
 import { Button, Modal } from '@ds';
 
-import { SHOP_API_PROMPT, SHOP_GUIDE, SHOP_GUIDE_STEPS, notSeenYet, shouldShowShopGuide, type GuideStep } from '../data/shop-guide';
+import { SHOP_GUIDE, SHOP_GUIDE_STEPS, notSeenYet, shopApiPrompt, shouldShowShopGuide, type GuideStep } from '../data/shop-guide';
 import { ORDER_CURRENCY_QUERY } from '../services/clientMoneyService';
 import { copyText } from './CopyEmailButton';
 
 const BOX = 'my-4 rounded-xl border border-border bg-surface-card-muted px-4 py-4';
 
-/** The text for the shop's AI tool or developer. It can be read and selected too, when the browser refuses to copy. */
+/** The text for the shop's developer or AI programming agent. It can be read and selected too, when the browser refuses to copy. */
 function ApiPrompt({ isArabic }: { isArabic: boolean }): ReactElement {
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
-  const text = SHOP_API_PROMPT[isArabic ? 'ar' : 'en'];
+  const text = shopApiPrompt(isArabic ? 'Arabic' : 'English');
   const copy = () => copyText(text).then(() => setState('copied'), () => setState('failed'));
   return (
     <div className={BOX}>
-      {/* Each line has its own direction: the example is code inside Arabic. The height cuts a line in half, so it is clear that there is more. */}
-      <pre tabIndex={0} className="m-0 max-h-[150px] overflow-y-auto whitespace-pre-wrap break-words text-start font-sans [unicode-bidi:plaintext] text-xs leading-5 text-text-body">
+      {/* The height cuts a line in half, so it is clear that there is more. */}
+      <pre tabIndex={0} dir="ltr" lang="en" className="m-0 max-h-[150px] overflow-y-auto whitespace-pre-wrap break-words pe-3 text-start font-sans text-xs leading-5 text-text-body">
         {text}
       </pre>
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <Button variant="secondary" size="sm" onClick={() => void copy()}>{isArabic ? 'نسخ النص' : 'Copy the text'}</Button>
         <span role="status" className="text-xs text-text-body">
-          {state === 'copied' && (isArabic ? 'تم النسخ. الصقه الآن في أداتك.' : 'Copied. Now paste it into your tool.')}
+          {state === 'copied' && (isArabic ? 'تم النسخ. أعطه الآن للمبرمج أو لوكيل البرمجة.' : 'Copied. Now give it to your developer or programming agent.')}
           {state === 'failed' && (isArabic ? 'لم يتم النسخ. حدّد النص وانسخه بنفسك.' : 'Not copied. Select the text and copy it yourself.')}
         </span>
       </div>

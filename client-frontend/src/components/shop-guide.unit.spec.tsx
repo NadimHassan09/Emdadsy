@@ -18,7 +18,7 @@ const post = vi.hoisted(() => vi.fn());
 vi.mock('../services/apiClient', () => ({ apiClient: { get, post }, setUnauthorizedHandler: vi.fn() }));
 vi.mock('../services/clientMoneyService', () => ({ ORDER_CURRENCY_QUERY: { queryKey: ['client', 'order-currency'], queryFn: currency, retry: false } }));
 
-import { SHOP_API_PROMPT, SHOP_GUIDE, SHOP_GUIDE_STEPS, shouldShowShopGuide } from '../data/shop-guide';
+import { SHOP_GUIDE, SHOP_GUIDE_STEPS, shopApiPrompt, shouldShowShopGuide } from '../data/shop-guide';
 import { fetchCurrentUser, login } from '../services/authService';
 import { ShopGuideModal } from './ShopGuideModal';
 
@@ -138,10 +138,10 @@ describe('going through it', () => {
   });
 });
 
-describe('the text for the AI tool', () => {
+describe('the text for the developer or the programming agent', () => {
   const body = (text: string) => JSON.parse(text.slice(text.indexOf('{\n'), text.indexOf('\n}') + 2));
 
-  it.each([[false, 'Copy the text', 'Copied', 'en'], [true, 'نسخ النص', 'تم النسخ', 'ar']] as const)('one click copies all of it, in the language of the page (Arabic: %s)', async (ar, button, done, lang) => {
+  it.each([[false, 'Copy the text', 'Copied', 'English'], [true, 'نسخ النص', 'تم النسخ', 'Arabic']] as const)('one click copies all of it; it asks for answers in the language of the page (Arabic: %s)', async (ar, button, done, language) => {
     const write = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: write } });
     show(USER, ar);
@@ -149,7 +149,8 @@ describe('the text for the AI tool', () => {
     click(ar ? 'التالي' : 'Next');
     click(button);
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(done));
-    expect(write).toHaveBeenCalledExactlyOnceWith(SHOP_API_PROMPT[lang]);
+    expect(write).toHaveBeenCalledExactlyOnceWith(shopApiPrompt(language));
+    expect(write.mock.calls[0][0]).toContain(`Talk to me in simple ${language}:`);
     vi.unstubAllGlobals();
   });
 
@@ -164,27 +165,28 @@ describe('the text for the AI tool', () => {
     vi.unstubAllGlobals();
   });
 
-  it.each(['en', 'ar'] as const)('looks first, asks, changes, tests without sending, then sends one order (%s)', (lang) => {
-    const text = SHOP_API_PROMPT[lang];
+  it('looks first, asks, changes, tests without sending, then sends one order', () => {
+    const text = shopApiPrompt('Arabic');
     expect(body(text)).toMatchObject({ currency: 'SYP', paymentMethod: 'COD', lines: [{ quantity: 2, unitPrice: 1500 }] });
-    const at = [1, 2, 3, 4, 5].map((n) => text.indexOf(`${lang === 'en' ? 'STEP' : 'الخطوة'} ${n}`));
+    const at = [1, 2, 3, 4, 5].map((n) => text.indexOf(`STEP ${n}`));
     expect(at.every((n) => n > 0)).toBe(true);
     expect([...at].sort((x, y) => x - y)).toEqual(at);
   });
 
-  it.each(['en', 'ar'] as const)('protects the money and the secret (%s)', (lang) => {
-    const text = SHOP_API_PROMPT[lang];
-    const rules = lang === 'en'
-      ? [/Change nothing yet/, /wait for my answer/, /Never choose a rate yourself/, /45 dollars must not become 45 pounds/, /do not send the order/, /Ask me first, send only one/, /added some by hand/, /Never show the API secret/, /how to undo it/]
-      : [/لا تغيّر شيئاً بعد/, /انتظر جوابي/, /لا تختر سعر صرف بنفسك/, /45 دولاراً لا تصبح 45 ليرة/, /فلا ترسل الطلب/, /اسألني أولاً، وأرسل طلباً واحداً فقط/, /أضفت بعضها بيدي/, /لا تعرض سر API/, /كيف نتراجع عنه/];
-    for (const rule of rules) expect(text).toMatch(rule);
+  it('protects the money and the secret', () => {
+    const text = shopApiPrompt('Arabic');
+    for (const rule of [/Change nothing yet/, /wait for my answer/, /Never choose a rate yourself/, /45 dollars must not become 45 pounds/, /do not send the order/, /Ask me first, send only one/, /added some by hand/, /Never show the API secret/, /how to undo it/])
+      expect(text).toMatch(rule);
     // Emdad never gives a shop an exchange rate.
-    expect(text).not.toMatch(/(1|one) (USD|dollar) ?=|دولار ?= ?\d/i);
+    expect(text).not.toMatch(/(1|one) (USD|dollar) ?=/i);
   });
 
-  it('says the same in both languages', () => {
-    const shape = (t: string) => ({ steps: t.match(/^(STEP|الخطوة) \d/gm)?.length, lines: t.split('\n').length, cases: t.match(/^\d\. /gm)?.length });
-    expect(shape(SHOP_API_PROMPT.ar)).toEqual(shape(SHOP_API_PROMPT.en));
+  it('is in English for every shop: only the example order has Arabic in it', () => {
+    const text = shopApiPrompt('Arabic');
+    const example = text.slice(text.indexOf('{\n'), text.indexOf('\n}') + 2);
+    expect(text.replace(example, '')).not.toMatch(/[\u0600-\u06FF]/);
+    // The Arabic page says so, because the reader copies a text that he may not understand.
+    expect(SHOP_GUIDE_STEPS[1].points[0].ar).toMatch(/بالإنجليزية.*بالعربية/);
   });
 });
 
@@ -199,7 +201,7 @@ describe('what it says', () => {
         expect(t.en.length).toBeLessThanOrEqual(190);
       }
     }
-    const everything = JSON.stringify([SHOP_GUIDE_STEPS, SHOP_API_PROMPT]);
+    const everything = JSON.stringify([SHOP_GUIDE_STEPS, shopApiPrompt('Arabic')]);
     expect(everything).not.toMatch(/carrier|courier|provider|ناقل|شركة الشحن|شركات الشحن|بابل|صلة|babel|sila|joud|fatih/i);
     expect(everything).not.toMatch(/super admin|مدير النظام|profit|ربح|SYP_NEW|ل\.س/i);
     // The exchange rate is only named where the shop is asked for its own.
@@ -209,6 +211,12 @@ describe('what it says', () => {
   it('technical words stay on the API page', () => {
     const plain = JSON.stringify(SHOP_GUIDE_STEPS.filter((s) => s.key !== 'api'));
     expect(plain).not.toMatch(/API|currency|unitPrice|developer|المبرمج/);
+  });
+
+  it('names no AI product: a chat cannot open the code of a shop, and names go out of date', () => {
+    expect(JSON.stringify([SHOP_GUIDE_STEPS, shopApiPrompt('Arabic')])).not.toMatch(/chatgpt|openai|claude|codex|gemini|copilot|cursor/i);
+    expect(SHOP_GUIDE_STEPS[1].points[1].en).toMatch(/developer.*programming agent that can open your website’s code/);
+    expect(shopApiPrompt('Arabic')).toContain("If you cannot open my store's code");
   });
 
   it('names the buttons as the pages do', () => {
