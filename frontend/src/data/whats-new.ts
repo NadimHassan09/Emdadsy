@@ -21,37 +21,36 @@ export type WhatsNewNote = {
 };
 
 export const WHATS_NEW: WhatsNewNote | null = {
-  id: '2027-01-01-lira',
+  id: '2027-01-01-stock-warehouses',
   date: '2027-01-01',
-  title: { ar: 'الطلبات بالليرة السورية الجديدة', en: 'Orders in new Syrian pounds' },
+  title: { ar: 'تحسينات في المخزون والمستودعات', en: 'Better stock and warehouse pages' },
   text: {
-    ar: 'صار النظام جاهزاً للعمل بالليرة السورية الجديدة. تبقى الطلبات الجديدة بالدولار حتى يبدّل مدير النظام العملة، والطلبات القديمة تبقى بالدولار دائماً.',
-    en: 'The system is ready for new Syrian pounds. New orders stay in dollars until the super admin changes the currency, and old orders stay in dollars for good.',
+    ar: 'المنتجات التي نفد مخزونها تبقى ظاهرة في قائمة المخزون مع كل حركاتها.',
+    en: 'Products that are out of stock stay in the stock list, with all their movements.',
   },
   more: [
     {
-      title: { ar: 'كل مبلغ بعملته', en: 'Every amount in its own currency' },
+      title: { ar: 'كل المستودعات في مكان واحد', en: 'All warehouses in one place' },
       text: {
-        ar: 'يظهر SYP أو $ بجانب المبلغ، ولا يُجمع الدولار مع الليرة في أي مجموع.',
-        en: 'SYP or $ stands next to the amount. Dollars and pounds are never added together.',
+        ar: 'طلبات الوارد والصادر وسجل المخزون تعرض كل المستودعات، مع فلتر لاختيار مستودع معيّن.',
+        en: 'Inbound orders, outbound orders and the inventory ledger show every warehouse. Use the filter to pick one.',
       },
     },
     {
-      title: { ar: 'تسوية واحدة للعملتين', en: 'One settlement for both currencies' },
+      title: { ar: 'حركة المرتجع أوضح', en: 'Clearer return movements' },
       text: {
-        ar: 'لكل عملة مجموعها ودفعتها. يثبت سعر الصرف عند إصدار التسوية.',
-        en: 'Each currency has its own total and its own payment. Issuing the settlement fixes the exchange rate.',
+        ar: 'تعرض رقم المرتجع ورقم الطلب، وتفتح الصفحة الصحيحة.',
+        en: 'They show the return number and the order number, and open the right page.',
       },
     },
     {
-      title: { ar: 'المتاجر ترى شرحاً للتغيير', en: 'Shops get a short guide' },
+      title: { ar: 'الكمية الصحيحة في حركة الوارد', en: 'The right quantity on an inbound movement' },
       text: {
-        ar: 'بعد تبديل العملة، يرى كل متجر عند دخوله شرحاً قصيراً مرة واحدة: ماذا يتغير في API وفي ملف Excel وعند إضافة الطلب.',
-        en: 'Once the currency changes, each shop sees a short guide when it signs in: what is different for the API, for Excel and when adding an order.',
+        ar: 'إذا دخلت 100 قطعة وبيع منها 98، تعرض الحركة 100، وليس 2 المتبقية.',
+        en: 'If 100 pieces came in and 98 were sold, the movement shows 100, not the 2 that are left.',
       },
     },
   ],
-  action: { label: { ar: 'عملة الطلبات', en: 'Order currency' }, to: '/settings/order-currency' },
 };
 
 /** After this many days a note is old news and is shown to nobody. */
