@@ -749,6 +749,77 @@ async function runTests() {
     assert.equal(outRows.items[0]!.referenceId, standaloneOutboundId);
     console.log('✓ 6. Inventory Stock Movement Adjustment & OMS vs Outbound differentiation verified');
   }
+
+  // 7. A return movement names its return (client report 2027-01-01: the screen showed an internal code,
+  //    and its link opened the warehouse returns page, where an online-order return does not exist).
+  {
+    const omsReturn = await raw.omsReturn.create({
+      data: { companyId, omsOrderId, status: 'completed', createdBy: adminUserId, reason: 'M1-04 return reference' },
+      select: { id: true, returnNumber: true },
+    });
+    assert.match(omsReturn.returnNumber, /^OR-/);
+    const omsOrder = await raw.omsOrder.findUniqueOrThrow({ where: { id: omsOrderId }, select: { orderNumber: true } });
+    const warehouseReturn = await raw.returnOrder.findFirstOrThrow({
+      where: { id: { in: createdReturnIds } },
+      select: { id: true, orderNumber: true },
+    });
+    for (const referenceId of [omsReturn.id, warehouseReturn.id]) {
+      await raw.inventoryLedger.create({
+        data: {
+          companyId,
+          productId: stdProductId,
+          toLocationId: locationId,
+          movementType: MovementType.return_receive,
+          quantity: new Prisma.Decimal(1),
+          referenceType: LedgerRefType.return_order,
+          referenceId,
+          operatorId: adminUserId,
+        },
+      });
+    }
+    const fromOms = {
+      source: 'oms',
+      number: omsReturn.returnNumber,
+      omsOrderId,
+      omsOrderNumber: omsOrder.orderNumber,
+    };
+    const fromWarehouse = {
+      source: 'warehouse',
+      number: warehouseReturn.orderNumber,
+      omsOrderId: null,
+      omsOrderNumber: null,
+    };
+
+    const page = { companyId, warehouseId, productId: stdProductId, limit: 50, offset: 0 };
+    const list = await inventoryService.ledger(user, { ...page, movementType: 'return' });
+    const rowOf = (referenceId: string) => list.items.find((r) => r.referenceId === referenceId)!;
+    assert.deepEqual(rowOf(omsReturn.id).returnReference, fromOms);
+    assert.deepEqual(rowOf(warehouseReturn.id).returnReference, fromWarehouse);
+    assert.equal(rowOf(omsReturn.id).isOms, false, 'a return stays a return, not an OMS sale');
+
+    for (const [referenceId, expected] of [
+      [omsReturn.id, fromOms],
+      [warehouseReturn.id, fromWarehouse],
+    ] as const) {
+      const row = rowOf(referenceId);
+      const entry = await inventoryService.ledgerEntry(user, {
+        ledgerId: row.id,
+        createdAt: new Date(row.createdAt).toISOString(),
+        warehouseId,
+      });
+      assert.deepEqual(entry.lines[0]!.returnReference, expected, 'the movement page says the same');
+    }
+
+    const sales = await inventoryService.ledger(user, { ...page, movementType: 'oms' });
+    assert.equal(sales.items[0]!.returnReference, null, 'only returns carry a return reference');
+
+    // The numbers now shown can also be searched.
+    for (const referenceSearch of [omsReturn.returnNumber, omsOrder.orderNumber]) {
+      const found = await inventoryService.ledger(user, { ...page, movementType: 'return', referenceSearch });
+      assert.deepEqual(found.items.map((r) => r.referenceId), [omsReturn.id], `search "${referenceSearch}"`);
+    }
+    console.log('✓ 7. Return movements carry the return and order numbers of the right kind of return');
+  }
 }
 
 async function main() {

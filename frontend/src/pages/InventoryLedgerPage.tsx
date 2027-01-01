@@ -28,12 +28,12 @@ import { BarcodeScanModal } from '../components/BarcodeScanModal';
 import { ListExportButtonsDs5 } from '../components/ListExportButtonsDs5';
 import { useToast } from '../components/ToastProvider';
 import { QK } from '../constants/query-keys';
-import { useDefaultWarehouseId } from '../hooks/useDefaultWarehouse';
 import {
   CHUNK_SIZE_STANDARD,
   useChunkedServerPagination,
 } from '../hooks/useChunkedServerPagination';
 import { useFilters } from '../hooks/useFilters';
+import { useWarehouseFilter } from '../hooks/useWarehouseFilter';
 import { downloadListExport } from '../lib/download-export';
 import {
   fmtSignedDelta,
@@ -43,6 +43,7 @@ import {
   ledgerSignedChange,
 } from '../lib/ledger-display';
 import { ClientFilterSelect } from '../components/ClientFilterSelect';
+import { WarehouseFilterSelect } from '../components/WarehouseFilterSelect';
 
 type LedgerSearchCategory = 'name' | 'sku' | 'barcode';
 
@@ -54,6 +55,8 @@ type LedgerDraft = {
   companyId: string;
   createdFrom: string;
   createdTo: string;
+  /** '' = every warehouse. */
+  warehouseId: string;
 };
 
 function ledgerSearchParams(filters: LedgerDraft, warehouseId: string | undefined) {
@@ -90,7 +93,7 @@ export function InventoryLedgerPage() {
   const navigate = useNavigate();
   const toast = useToast();
   const [scanOpen, setScanOpen] = useState(false);
-  const { warehouseId: wid } = useDefaultWarehouseId();
+  const warehouses = useWarehouseFilter(t('All warehouses', 'كل المستودعات'));
   const initial = useMemo<LedgerDraft>(
     () => ({
       searchQuery: '',
@@ -100,6 +103,7 @@ export function InventoryLedgerPage() {
       companyId: '',
       createdFrom: '',
       createdTo: '',
+      warehouseId: '',
     }),
     [],
   );
@@ -141,9 +145,10 @@ export function InventoryLedgerPage() {
     { value: 'adjustment', label: t('Adjustment', 'تعديل') },
   ];
 
+  const warehouseId = warehouses.idOf(appliedFilters.warehouseId);
   const ledgerParams = useMemo(
-    () => ledgerSearchParams(appliedFilters, wid || undefined),
-    [appliedFilters, wid],
+    () => ledgerSearchParams(appliedFilters, warehouseId),
+    [appliedFilters, warehouseId],
   );
 
   const pagination = useChunkedServerPagination<LedgerRow>({
@@ -152,7 +157,7 @@ export function InventoryLedgerPage() {
     fetchChunk: (offset, limit) => InventoryApi.ledger({ ...ledgerParams, offset, limit }),
     rtQueryKeyPrefix: QK.ledger,
     chunkQueryKeyPrefix: 'ledger-chunk',
-    enabled: !!wid,
+    enabled: warehouses.ready,
   });
 
   const columns: DataColumn<LedgerRow>[] = [
@@ -201,6 +206,13 @@ export function InventoryLedgerPage() {
       value: movementOptions.find((o) => o.value === appliedFilters.movementType)?.label ?? appliedFilters.movementType,
       onRemove: () => applyPatch({ movementType: '' }),
     });
+  if (warehouseId)
+    chips.push({
+      key: 'warehouse',
+      label: t('Warehouse', 'المستودع'),
+      value: warehouses.labelOf(warehouseId),
+      onRemove: () => applyPatch({ warehouseId: '' }),
+    });
   if (appliedFilters.companyId)
     chips.push({
       key: 'client',
@@ -243,6 +255,15 @@ export function InventoryLedgerPage() {
     </>
   );
 
+  const warehouseFilter = (
+    <WarehouseFilterSelect
+      label={t('Warehouse', 'المستودع')}
+      options={warehouses.options}
+      value={warehouses.idOf(draftFilters.warehouseId)}
+      onChange={(id) => setDraft({ warehouseId: id })}
+    />
+  );
+
   const typeFilter = (
     <Select
       aria-label={t('Movement type', 'نوع الحركة')}
@@ -265,13 +286,11 @@ export function InventoryLedgerPage() {
         actions={
           <ListExportButtonsDs5
             isArabic={isArabic}
-            disabled={!wid}
+            disabled={!warehouses.ready}
             onExport={(format) => downloadListExport('/inventory/ledger/export', ledgerParams, format, 'inventory-ledger')}
           />
         }
       />
-
-      {!wid ? <p className="ed-card-sub">Resolve warehouse configuration…</p> : null}
 
       <FilterBar
         search={{
@@ -283,6 +302,7 @@ export function InventoryLedgerPage() {
         quick={
           <>
             {typeFilter}
+            {warehouseFilter}
             <ClientFilterSelect
               label={t('Client', 'العميل')}
               allLabel={t('All clients', 'كل العملاء')}
@@ -309,6 +329,7 @@ export function InventoryLedgerPage() {
         chips={chips}
         chipEditors={{
           type: () => typeFilter,
+          warehouse: () => warehouseFilter,
           client: (close) => (
           <ClientFilterSelect
             inTag
@@ -336,8 +357,8 @@ export function InventoryLedgerPage() {
         rows={pagination.rows}
         rowKey={ledgerRowKey}
         rowLabel={(r) => r.product.name}
-        loading={pagination.isInitialLoading || !wid}
-        empty={<EmptyState icon="scroll-text" title={wid ? 'No ledger rows for the current filters.' : 'Warehouse not resolved yet.'} />}
+        loading={pagination.isInitialLoading || !warehouses.ready}
+        empty={<EmptyState icon="scroll-text" title={t('No movements match the filters.', 'لا توجد حركات مطابقة للفلاتر.')} />}
         onRowClick={(r) => navigate(ledgerEntryDetailPath(r.id, r.createdAt, r.companyId))}
         pager={pagination.serverPagination}
         labels={isArabic ? DATA_TABLE_LABELS_AR : DATA_TABLE_LABELS_EN}

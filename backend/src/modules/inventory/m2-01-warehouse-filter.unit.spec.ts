@@ -93,3 +93,38 @@ describe('M2-01 C1/C4 — the stock query', () => {
     expect(where).toContain('p.sku ILIKE %SKU-9%');
   });
 });
+
+describe('sold-out products on the stock list (client report 2027-01-01)', () => {
+  const where = async (query: Record<string, unknown>) =>
+    sqlText(
+      (await buildStockByProductSqlContext(prisma, companyAccess, admin, Object.assign(new StockQueryDto(), query)))
+        .where,
+    );
+
+  it('without includeZero only products with pieces in the warehouse are listed', async () => {
+    expect(await where({})).toContain('cs.quantity_on_hand > 0');
+    expect(await where({ includeZero: false })).toBe(await where({}));
+  });
+
+  it('includeZero also lists products that ran out, but not archived ones', async () => {
+    const sql = await where({ includeZero: true });
+    expect(sql).toContain("(cs.quantity_on_hand > 0 OR p.status <> 'archived'::product_status)");
+  });
+
+  it('includeZero keeps the client limit and the other filters', async () => {
+    const sql = await where({ includeZero: true, companyId: CO, warehouseId: WH, sku: 'SKU-9' });
+    expect(sql).toContain(`cs.company_id = ${CO}`);
+    expect(sql).toContain(`cs.warehouse_id = ${WH}`);
+    expect(sql).toContain('p.sku ILIKE %SKU-9%');
+  });
+
+  it.each([
+    ['true', true],
+    ['false', false],
+    ['', undefined],
+  ])('the request value "%s" is read as %s', async (raw, parsed) => {
+    const { dto, errors } = await dtoErrors({ includeZero: raw });
+    expect(errors).toEqual([]);
+    expect(dto.includeZero).toBe(parsed);
+  });
+});

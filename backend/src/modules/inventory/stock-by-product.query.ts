@@ -109,7 +109,12 @@ export async function buildStockByProductSqlContext(
     Prisma.sql`INNER JOIN companies c ON c.id = p.company_id`,
   ];
 
-  const conditions: Prisma.Sql[] = [Prisma.sql`cs.quantity_on_hand > 0`];
+  // A sold-out product keeps its current_stock rows at zero, so it can still be listed with its history.
+  const conditions: Prisma.Sql[] = [
+    query.includeZero
+      ? Prisma.sql`(cs.quantity_on_hand > 0 OR p.status <> 'archived'::product_status)`
+      : Prisma.sql`cs.quantity_on_hand > 0`,
+  ];
   if (companyId) {
     conditions.push(Prisma.sql`cs.company_id = ${companyId}::uuid`);
   }

@@ -225,6 +225,12 @@ export async function buildLedgerListSqlContext(
         SELECT 1 FROM return_orders ro
          WHERE ro.id = il.reference_id AND ro.order_number ILIKE ${pattern}
       )
+      OR EXISTS (
+        SELECT 1 FROM oms_returns omr
+          INNER JOIN oms_orders omo ON omo.id = omr.oms_order_id
+         WHERE (omr.id = il.reference_id OR omr.warehouse_return_id = il.reference_id)
+           AND (omr.return_number ILIKE ${pattern} OR omo.order_number ILIKE ${pattern})
+      )
     )`);
   }
 
