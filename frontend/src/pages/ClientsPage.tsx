@@ -462,7 +462,7 @@ export function ClientsPage() {
           </>
         }
       >
-        <form id="create-company" onSubmit={submitCreate} className="max-h-[calc(100vh-220px)] space-y-3 overflow-y-auto pr-1" noValidate>
+        <form id="create-company" onSubmit={submitCreate} className="space-y-3" noValidate>
           <ImageUploadField
             label={t('Company logo', 'شعار الشركة')}
             hint={t('Optional. Images are compressed before saving.', 'اختياري. يتم ضغط الصور قبل الحفظ.')}

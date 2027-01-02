@@ -88,8 +88,25 @@ export function OmsBulkCartonModal({
           : `Package & Product Breakdown — Order #${orderNumber}`
       }
       widthClass="max-w-3xl"
+      footer={
+        <>
+          <Button variant="secondary" size="sm" onClick={onClose}>
+            {isArabic ? 'إلغاء' : 'Cancel'}
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={Boolean(isBabel && validationError)}
+            onClick={handleSave}
+            className="bg-primary hover:bg-primary-hover text-white font-semibold"
+          >
+            <i className="fa-solid fa-check text-xs me-1.5" />
+            <span>{isArabic ? 'حفظ وتوزيع الطرود' : 'Save Packages'}</span>
+          </Button>
+        </>
+      }
     >
-      <div className="space-y-4 max-h-[75vh] overflow-y-auto p-1">
+      <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-sunken p-3 text-xs">
           <div>
             <span className="text-text-muted">{isArabic ? 'العميل: ' : 'Client: '}</span>
@@ -174,22 +191,6 @@ export function OmsBulkCartonModal({
           isArabic={isArabic}
           onChange={setCartons}
         />
-      </div>
-
-      <div className="mt-5 flex justify-end gap-2 border-t border-border-subtle pt-3">
-        <Button variant="secondary" size="sm" onClick={onClose}>
-          {isArabic ? 'إلغاء' : 'Cancel'}
-        </Button>
-        <Button
-          variant="primary"
-          size="sm"
-          disabled={Boolean(isBabel && validationError)}
-          onClick={handleSave}
-          className="bg-primary hover:bg-primary-hover text-white font-semibold"
-        >
-          <i className="fa-solid fa-check text-xs me-1.5" />
-          <span>{isArabic ? 'حفظ وتوزيع الطرود' : 'Save Packages'}</span>
-        </Button>
       </div>
     </Modal>
   );
