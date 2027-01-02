@@ -728,7 +728,7 @@ function CreateProductModal({
         </>
       }
     >
-      <form id="create-product" onSubmit={submit} className="max-h-[calc(100vh-220px)] space-y-3 overflow-y-auto pr-1">
+      <form id="create-product" onSubmit={submit} className="space-y-3">
         <Combobox
           label={t(['Client', 'العميل'])}
           required

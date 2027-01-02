@@ -239,7 +239,7 @@ export function PackageDetailsModal({
           </div>
         }
       >
-        <div className="max-h-[min(70vh,640px)] space-y-5 overflow-y-auto pe-1 text-sm">
+        <div className="space-y-5 text-sm">
           <section className="space-y-3 rounded-lg border border-border-subtle bg-surface-card-muted/50 p-3">
             <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">
               {t(['Package details', 'تفاصيل الطرد'])}

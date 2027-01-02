@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ADJUSTMENT_CANCEL_BUTTON_CLASS } from './adjustment-button-styles';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { AdjustmentsApi, type AddAdjustmentLineInput } from '../../api/adjustments';
 import { CompaniesApi } from '../../api/companies';
@@ -49,8 +49,6 @@ export function NewAdjustmentModal({
   const [newCompanyId, setNewCompanyId] = useState('');
   const [newReason, setNewReason] = useState('');
   const [pendingRows, setPendingRows] = useState<PendingAdjustmentRow[]>([]);
-  const [isClientComboboxActive, setIsClientComboboxActive] = useState(false);
-  const clientComboboxWrapRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) {
@@ -251,11 +249,7 @@ export function NewAdjustmentModal({
       footer={footer}
     >
       {step === 1 ? (
-        <div
-          className={`space-y-4 text-sm ${
-            isClientComboboxActive ? 'overflow-visible' : 'max-h-[calc(100vh-220px)] overflow-y-auto'
-          } pr-1`}
-        >
+        <div className="space-y-4 text-sm">
           {!warehouseId ? (
             <p className="text-sm text-status-danger-fg">
               {t(
@@ -264,30 +258,18 @@ export function NewAdjustmentModal({
               )}
             </p>
           ) : null}
-          <div
-            ref={clientComboboxWrapRef}
-            onFocusCapture={() => setIsClientComboboxActive(true)}
-            onBlurCapture={() => {
-              window.setTimeout(() => {
-                if (!clientComboboxWrapRef.current?.contains(document.activeElement)) {
-                  setIsClientComboboxActive(false);
-                }
-              }, 0);
-            }}
-          >
-            <Combobox
-              label={t('Client', 'العميل')}
-              required
-              value={newCompanyId}
-              onChange={setNewCompanyId}
-              dropdownInFlow
-              options={(companies.data ?? []).map((c) => ({
-                value: c.id,
-                label: c.name,
-              }))}
-              placeholder={t('Select client…', 'اختر العميل…')}
-            />
-          </div>
+          <Combobox
+            label={t('Client', 'العميل')}
+            required
+            value={newCompanyId}
+            onChange={setNewCompanyId}
+            dropdownInFlow
+            options={(companies.data ?? []).map((c) => ({
+              value: c.id,
+              label: c.name,
+            }))}
+            placeholder={t('Select client…', 'اختر العميل…')}
+          />
           <TextField
             label={t('Reason', 'السبب')}
             required
@@ -297,7 +279,7 @@ export function NewAdjustmentModal({
           />
         </div>
       ) : (
-        <div className="max-h-[calc(100vh-220px)] space-y-4 overflow-y-auto pr-1 text-sm">
+        <div className="space-y-4 text-sm">
           {newCompanyId.trim() ? (
             <AddAdjustmentLineForm
               scope={{ warehouseId, companyId: newCompanyId.trim() }}

@@ -5,6 +5,7 @@ import type { OmsOrderListItem } from '../../api/oms';
 import { LocationsApi } from '../../api/locations';
 import { WarehousesApi } from '../../api/warehouses';
 import type { BulkProcessOutboundItem } from '../../api/outbound';
+import { Button } from '../Button';
 import { Modal } from '../Modal';
 import { QK } from '../../constants/query-keys';
 import { tr } from '../../lib/ui-text';
@@ -175,26 +176,36 @@ export function OmsBulkExecutionPlanModal({
   const warehouses = warehousesQuery.data ?? [];
 
   return (
-    <Modal open={open} onClose={onClose} title={tr('Bulk Process Orders', 'معالجة جماعية للطلبات')}>
-      <div className="flex flex-col gap-5 p-6 w-full max-w-4xl max-h-[90vh] overflow-hidden">
-        {/* Header */}
-        <div className="flex items-center justify-between shrink-0">
-          <div>
-            <h2 className="text-lg font-semibold text-text-strong">{tr('Bulk Process Orders', 'معالجة جماعية للطلبات')}</h2>
-            <p className="text-sm text-text-muted mt-0.5">{tr('Review and configure the execution plan for each order before confirming.', 'راجع واضبط خطة التنفيذ لكل طلب قبل التأكيد.')}</p>
-          </div>
-          <button
-            onClick={onClose}
-            disabled={loading}
-            aria-label={tr('Close', 'إغلاق')}
-            className="rounded p-1 hover:bg-surface-hover text-text-faint disabled:opacity-50"
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={tr('Bulk Process Orders', 'معالجة جماعية للطلبات')}
+      widthClass="max-w-4xl"
+      footer={
+        <>
+          <span className="me-auto text-sm text-text-muted">
+            {eligibleRows.length}{tr(' eligible · ', ' مؤهلة · ')}{ineligibleRows.length}{tr(' skipped', ' متخطاة')}</span>
+          <Button variant="secondary" size="sm" onClick={onClose} disabled={loading}>
+            {tr('Cancel', 'إلغاء')}
+          </Button>
+          <Button
+            id="bulk-process-confirm-btn"
+            variant="primary"
+            size="sm"
+            onClick={handleConfirm}
+            disabled={loading || !canConfirm}
           >
-            <i className="fa-solid fa-xmark text-sm" />
-          </button>
-        </div>
+            {loading && <i className="fa-solid fa-spinner fa-spin text-xs me-1.5" />}
+            <span>{tr('Process ', 'معالجة ')}{eligibleRows.length}{tr(' Orders', ' طلبات')}</span>
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-5">
+        <p className="text-sm text-text-muted">{tr('Review and configure the execution plan for each order before confirming.', 'راجع واضبط خطة التنفيذ لكل طلب قبل التأكيد.')}</p>
 
         {/* Global settings */}
-        <div className="rounded-lg border border-border-base bg-surface-muted p-4 shrink-0">
+        <div className="rounded-lg border border-border-base bg-surface-muted p-4">
           <p className="text-xs font-semibold text-text-muted uppercase tracking-wide mb-3">{tr('Apply to all eligible orders', 'تطبيق على جميع الطلبات المؤهلة')}</p>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             <div>
@@ -267,14 +278,13 @@ export function OmsBulkExecutionPlanModal({
               </div>
             )}
           </div>
-          <button
-            onClick={applyGlobals}
-            className="mt-3 text-xs rounded px-3 py-1.5 bg-brand text-white hover:bg-brand-hover transition-colors"
-          >{tr('Apply to all eligible', 'تطبيق على جميع المؤهلة')}</button>
+          <Button size="sm" onClick={applyGlobals} className="mt-3">
+            {tr('Apply to all eligible', 'تطبيق على جميع المؤهلة')}
+          </Button>
         </div>
 
         {/* Per-order table */}
-        <div className="flex-1 overflow-y-auto min-h-0">
+        <div>
           {/* Eligible rows */}
           {eligibleRows.length > 0 && (
             <div className="overflow-x-auto rounded-lg border border-border-base">
@@ -402,26 +412,6 @@ export function OmsBulkExecutionPlanModal({
           {eligibleRows.length === 0 && (
             <div className="text-center py-10 text-sm text-text-muted">{tr('None of the selected orders are eligible for processing.', 'لا يوجد بين الطلبات المحددة ما هو مؤهل للمعالجة.')}</div>
           )}
-        </div>
-
-        {/* Footer actions */}
-        <div className="flex items-center justify-between shrink-0 border-t border-border-base pt-4">
-          <span className="text-sm text-text-muted">
-            {eligibleRows.length}{tr(' eligible · ', ' مؤهلة · ')}{ineligibleRows.length}{tr(' skipped', ' متخطاة')}</span>
-          <div className="flex gap-3">
-            <button
-              onClick={onClose}
-              disabled={loading}
-              className="rounded-lg border border-border-base px-4 py-2 text-sm font-medium text-text-strong hover:bg-surface-hover transition-colors disabled:opacity-50"
-            >{tr('Cancel', 'إلغاء')}</button>
-            <button
-              id="bulk-process-confirm-btn"
-              onClick={handleConfirm}
-              disabled={loading || !canConfirm}
-              className="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-hover transition-colors disabled:opacity-50 flex items-center gap-2"
-            >
-              {loading && <i className="fa-solid fa-spinner fa-spin text-xs" />}{tr('Process ', 'معالجة ')}{eligibleRows.length}{tr(' Orders', ' طلبات')}</button>
-          </div>
         </div>
       </div>
     </Modal>

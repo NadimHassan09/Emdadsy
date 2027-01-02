@@ -104,6 +104,23 @@ test.describe('M8 billing plan (browser)', () => {
     await expect(page.getByRole('dialog').getByText('Billing plan', { exact: true })).toBeVisible();
   });
 
+  test('the New company window has one scroll bar', async ({ page }) => {
+    await page.setViewportSize({ width: 1400, height: 800 });
+    await loginAdmin(page);
+    await page.goto('/billing/plans/new');
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByText('Billing plan', { exact: true })).toBeVisible();
+    const scrollAreas = await dialog.evaluate((root) =>
+      [...root.querySelectorAll('*')].filter(
+        (el) =>
+          el.tagName !== 'TEXTAREA' &&
+          ['auto', 'scroll'].includes(getComputedStyle(el).overflowY) &&
+          el.scrollHeight > el.clientHeight,
+      ).length,
+    );
+    expect(scrollAreas).toBe(1);
+  });
+
   test('FIN-0144 the client billing page shows the rates of each order type and the COD fee', async ({ browser, request }) => {
     await ensureAcmePlan(request);
     const ctx = await browser.newContext({ baseURL: CLIENT_URL, viewport: { width: 1400, height: 1000 } });

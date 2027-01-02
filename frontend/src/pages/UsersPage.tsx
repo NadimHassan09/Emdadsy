@@ -607,7 +607,7 @@ function UsersPageContent({ variant }: { variant: UsersPageVariant }) {
         <form
           id="create-user"
           onSubmit={submitCreate}
-          className="max-h-[calc(100vh-220px)] space-y-3 overflow-y-auto pr-1"
+          className="space-y-3"
         >
           <TextField
             label={t('Email', 'البريد الإلكتروني')}
